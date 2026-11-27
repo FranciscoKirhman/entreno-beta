@@ -12,6 +12,7 @@ import { duracionEstimada, minutosCardio } from './motor-plan.js';
 import { minutosCalentamiento } from './calentamiento-sesion.js';
 import { SERIES_SESION } from './fatiga-sesion.js';
 import { tipoDe } from './registro.js';
+import { mismoMovimiento } from './movimientos.js';
 
 export const RUEDA = { min: 15, max: 150, paso: 5 };
 const MAX_SERIES = 5, CARDIO_MIN = 10, CARDIO_EXTRA = 15, CARDIO_TOPE = 45;
@@ -282,7 +283,12 @@ export function accesoriosParaDia({ dia, porId, ejercicios, puede = () => true, 
     const patron = objetivo === 'hombro_posterior' ? 'hombro_posterior' : objetivo === 'hombro' ? 'hombro_aislado' : null;
     // El core rota: si ya hay uno del día o elegido, otro tipo (flexión, estabilidad, antirrotación).
     const tiposCore = new Set([...usados].map(id => porId.get(id)).filter(ej => ej?.tipo === 'core').map(ej => ej.patron));
+    // Un aislado de un movimiento que el día ya trae no suma: era repetir el ejercicio. El 25 de noviembre de 2026 un día
+    // con elevaciones laterales sentado y en polea sumó "a un brazo en polea", la misma (Francisco: "ambas son la misma").
+    const patrones = new Set([...usados].map(id => porId.get(id)).filter(ej => ej?.tipo === 'aislamiento').map(ej => ej.patron));
+    if (musculo !== 'core' && patron && patrones.has(patron)) continue;
     const c = ejercicios.filter(ej => !usados.has(ej.id) && !ej.propio && !ej.extra && puede(ej)
+      && ![...usados].some(id => mismoMovimiento(id, ej.id)) && (ej.tipo !== 'aislamiento' || !patrones.has(ej.patron))
       && (musculo === 'core' ? ej.tipo === 'core' && !tiposCore.has(ej.patron) : ej.tipo === 'aislamiento' && ej.musculos_primarios[0] === musculo)
       && (!patron || ej.patron === patron) && ej.medida !== 'seg')
       .sort((a, b) => (conHistorial.has(b.id) - conHistorial.has(a.id)) || a.preferencia - b.preferencia || a.id.localeCompare(b.id))[0];

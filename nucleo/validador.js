@@ -5,6 +5,7 @@ import { incrementoPara, duracionSesion, volumenParaTopes, lugaresDe, topeMancue
 import { grupos } from './superseries.js';
 import { conSemanasPrevias } from './semanas-plan.js';
 import { seriesPorMusculo, SERIES_SESION } from './fatiga-sesion.js';
+import { repetidosDelDia } from './movimientos.js';
 
 const CONTADOS = ['femoral', 'gluteo', 'cuadriceps', 'aductor_abductor', 'espalda', 'pecho', 'hombro', 'biceps', 'triceps'];
 
@@ -92,6 +93,12 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
         if (n <= SERIES_SESION.aviso) continue;
         const texto = `${dia.fecha}: ${n} series de ${m} en una sola sesión. Sobre ${SERIES_SESION.aviso}, cada serie extra rinde poco y cansa igual.`;
         (n > SERIES_SESION.tope && !edicionPersona ? err : adv)('series_sesion', texto, { ...donde, musculo: m, valor: n });
+      }
+      // Dos ejercicios del mismo movimiento el mismo día (nucleo/movimientos.js): es repetir el ejercicio. Se avisa; la
+      // sesión en curso los junta (nucleo/sesion-viva.js) y la app no los vuelve a sumar.
+      for (const { queda, sobra } of repetidosDelDia(dia.ejercicios || [])) {
+        const n = id => indice.porId.get(id)?.nombre || id;
+        adv('ejercicio_repetido', `${dia.fecha}: ${n(sobra.ejercicio_id)} es el mismo ejercicio que ${n(queda.ejercicio_id)}. Mejor uno solo con las series de los dos.`, { ...donde, ejercicio_id: sobra.ejercicio_id });
       }
       // Un básico casi al fallo temprano, con más trabajo del mismo músculo después, deja sin margen lo que sigue. La
       // semana 3 baja la reserva a propósito.

@@ -1,0 +1,52 @@
+// Ejercicios que son el mismo movimiento: cambian solo en hacerlo a un brazo o a dos, sentado o de pie, o con la polea
+// un poco más arriba o más abajo. En un mismo día no van dos de la misma familia: es repetir el ejercicio, y si la
+// persona hace solo uno se queda con menos series de las planeadas. Pedido de Francisco, 26 de noviembre de 2026, con
+// "Elevaciones laterales en polea" y "Elevación lateral a un brazo en polea" el mismo día: "ambas son la misma".
+// Dos ejercicios distintos para el mismo músculo (aperturas en máquina y cruce de poleas, curl con barra y predicador)
+// no son una familia: trabajan distinto y pueden ir juntos.
+
+export const FAMILIAS = Object.freeze([
+  ['elevaciones_laterales_polea', 'elevacion_lateral_un_brazo'],
+  ['elevaciones_laterales', 'elevaciones_laterales_sentado'],
+  ['cruce_poleas', 'cruce_poleas_bajo'],
+  ['triceps_polea', 'triceps_polea_unilateral', 'triceps_cuerda'],
+  ['triceps_sobre_cabeza', 'triceps_sobre_cabeza_unilateral'],
+  ['triceps_mancuerna', 'triceps_mancuerna_unilateral'],
+  ['curl_predicador_barra', 'curl_predicador_ez', 'curl_predicador_mancuerna', 'curl_predicador_maquina', 'curl_predicador_maquina_unilateral'],
+  ['curl_femoral_acostado', 'curl_femoral_sentado'],
+  ['jalon_polea', 'jalon_maquina', 'jalon_un_brazo'],
+  ['remo_polea', 'remo_polea_un_brazo'],
+  ['prensa', 'prensa_horizontal', 'prensa_unilateral'],
+  ['crunch', 'crunch_lastre'],
+  ['elevacion_rodillas_paralelas', 'elevacion_piernas_paralelas'],
+  ['elevacion_rodillas_suelo', 'elevacion_piernas_suelo'],
+  ['plancha', 'plancha_rodillas'],
+  ['plancha_lateral', 'plancha_lateral_elevacion'],
+]);
+
+const FAMILIA = new Map(FAMILIAS.flatMap((f, i) => f.map(id => [id, i])));
+
+/** La familia de un ejercicio (su propio id si no tiene). */
+export const familiaDe = id => (FAMILIA.has(id) ? `familia:${FAMILIA.get(id)}` : id);
+
+/** ¿Son el mismo movimiento? El mismo ejercicio también cuenta. */
+export const mismoMovimiento = (a, b) => Boolean(a && b) && familiaDe(a) === familiaDe(b);
+
+/**
+ * Los repetidos de un día, en orden: para cada uno, cuál queda (el primero, o el que ya se empezó) y cuál sobra.
+ * @param ejercicios  los del día, en orden ({ejercicio_id, series})
+ * @param empezado    (ejercicio_id) => true si ya tiene series hechas hoy
+ * @returns {{queda, sobra}[]} con los ejercicios del día (no copias)
+ */
+export function repetidosDelDia(ejercicios = [], empezado = () => false) {
+  const vistos = new Map(), pares = [];
+  for (const e of ejercicios) {
+    const f = familiaDe(e.ejercicio_id), otro = vistos.get(f);
+    if (!otro) { vistos.set(f, e); continue; }
+    // Queda el que ya tiene series hechas; si ninguno o los dos, el primero.
+    const [queda, sobra] = empezado(e.ejercicio_id) && !empezado(otro.ejercicio_id) ? [e, otro] : [otro, e];
+    pares.push({ queda, sobra });
+    vistos.set(f, queda);
+  }
+  return pares;
+}

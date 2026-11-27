@@ -8,6 +8,7 @@ import { conFatigaPrevia } from './fatiga-sesion.js';
 import { grupos } from './superseries.js';
 import { nivelAlcanza, tieneEquipo, articulacionesBloqueadas, cargaZonaBloqueada, esAsistido } from './catalogo.js';
 import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
+import { mismoMovimiento } from './movimientos.js';
 
 // ── Plantillas de día ───────────────────────────────────────────────────────
 // Cada hueco es [patrón, prioridad]. Prioridad 1 va primero y es lo último que se salta si falta tiempo.
@@ -403,7 +404,9 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     const tecnicaFloja = ['no', 'mas_o_menos'].includes(tecnica[TECNICA_DE[patron]]);
     const cand = indice.ejercicios.filter(e => e.patron === patron && tieneEquipo(e, equipo)
       && nivelAlcanza(d.nivel, e.nivel_minimo) && !prohibidos.has(e.id)
-      && !cargaZonaBloqueada(e, bloqueadas) && !usadosDia.has(e.id));
+      && !cargaZonaBloqueada(e, bloqueadas) && !usadosDia.has(e.id)
+      // Nunca dos del mismo movimiento el mismo día (nucleo/movimientos.js): lateral en polea a uno y a dos brazos es repetir.
+      && ![...usadosDia].some(id => mismoMovimiento(id, e.id)));
     if (!cand.length) return null;
     const puntaje = e => {
       let p = e.preferencia * 10;

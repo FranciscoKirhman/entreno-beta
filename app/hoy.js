@@ -19,7 +19,9 @@ import { incrementoPara, cargaSugerida, registrosParaCarga, prescripcion, repsOb
 import { prioridadEsfuerzo, consejoSerie } from '../nucleo/series.js';
 import { ajusteDelDia, previasDeHoy } from '../nucleo/fatiga-sesion.js';
 import { redDePeso } from '../nucleo/red-peso.js';
+import { pesoDePartida, textoPartida } from '../nucleo/peso-partida.js';
 import { sesionViva, aplicarViva } from '../nucleo/sesion-viva.js';
+import { mismoMovimiento } from '../nucleo/movimientos.js';
 import { restanAceptar, contarSegundo, huellaAjuste, ajusteVigente } from '../nucleo/cuenta-viva.js';
 import { alternativas } from '../nucleo/checkin.js';
 import { lugarDeSesion, puedeElegirLugar, elegirLugar, sinEquipoEn } from '../nucleo/lugar-sesion.js';
@@ -58,7 +60,7 @@ import { descansoHtml, sesionCompletaHtml } from './estados-visuales.js';
 import { repintarConservando, celebrar, sinMovimiento, entrarPaso, selectorDe } from './movimiento.js';
 import { activarTecladoSeries } from './teclado-series.js';
 import { mandarAlCoach, respuestaCoachHtml, elegirOpcionNota } from './coach-ui.js';
-import { mensajeNotaEjercicio, respuestaDeNota, idsConNota } from '../nucleo/nota-al-coach.js';
+import { mensajeNotaEjercicio, respuestaDeNota, idsConNota, pesoParaTabla } from '../nucleo/nota-al-coach.js';
 import { mensajeSesionCoach } from './resumen.js';
 import { notasDeSesionTexto, huellaNotas } from '../nucleo/revision-semanal.js';
 import { msActivos, msPausa, minutosAlGuardar, alternarPausa } from '../nucleo/duracion-sesion.js';
@@ -352,16 +354,42 @@ function respuestaNotaHtml(f, idEj) {
 // Mientras alguna nota espera respuesta, se mira el chat y se actualiza solo ese recuadro (sin repintar la sesión,
 // para no cortar lo que se está escribiendo).
 let vigiaNotas = null;
-function vigilarNotas(f) {
+function vigilarNotas(f, repintar = null) {
   clearInterval(vigiaNotas);
   const esperando = () => (E.chat || []).some(m => m.rol === 'persona' && m.notaEj?.fecha === f && ['cola', 'pensando'].includes(respuestaDeNota(E.chat, m.notaEj).estado));
   if (!esperando()) return;
+  const conPeso = () => JSON.stringify(Object.keys(pesosDeNotas(f)));
+  const antes = conPeso();
   vigiaNotas = setInterval(() => {
     const cajas = document.querySelectorAll('#vista-hoy [data-respuesta-nota]');
     if (!cajas.length) return clearInterval(vigiaNotas);
     cajas.forEach(c => { const h = respuestaNotaHtml(f, c.dataset.respuestaNota); if (c.innerHTML !== h) { c.innerHTML = h; c.classList.add('recien'); } });
+    // Llegó una respuesta con "Para la tabla": se repinta para que el peso pase a la tabla como ajuste en vivo, salvo
+    // que la persona esté escribiendo (se verá al siguiente dibujo).
+    if (repintar && conPeso() !== antes && !document.activeElement?.matches?.('input, textarea')) { clearInterval(vigiaNotas); return repintar(); }
     if (!esperando()) clearInterval(vigiaNotas);
   }, 1200);
+}
+/**
+ * Los pesos que el coach dejó para la tabla en sus respuestas a notas de hoy ("Para la tabla: 34,5 kg × 8"), por
+ * ejercicio: {[ejercicio_id]: {kg, reps, indice}}. Antes respondía el peso en el texto y la tabla seguía vacía o con otro.
+ */
+function pesosDeNotas(f) {
+  const out = {};
+  for (const m of E.chat || []) {
+    if (m.rol !== 'persona' || m.notaEj?.fecha !== f) continue;
+    const r = respuestaDeNota(E.chat, m.notaEj);
+    const p = r.estado === 'respondida' ? pesoParaTabla(r.texto) : null;
+    if (p) out[m.notaEj.id] = { ...p, indice: r.indice };
+  }
+  return out;
+}
+/** De dónde sale el peso en gris, en pocas palabras, para que el coach parta de ahí. */
+function origenCarga(e, c) {
+  if (c.partida) return textoPartida({ ...c.partida, kg: c.kg }).replace(/^Peso de partida [^:]+: sale /, '').replace(/\. Tómalo.*$/, '');
+  if (c.fatiga) return 'más liviano por lo que ya hice del mismo músculo hoy';
+  if (c.red) return 'el plan pedía más, pero lo bajé a lo levantado hace poco';
+  return e.carga_kg != null ? 'del plan' : 'de mis series recientes';
 }
 /** El primer ejercicio de la sesión con series de trabajo por hacer: ahí va la frase del récord al alcance. */
 const esElQueSigue = (dia, f, k) => dia.ejercicios.findIndex((x, j) => filasDe(f, x, j).some(y => !y.hecho && deTrabajo(tipoDe(y)))) === k;
@@ -400,7 +428,24 @@ function cargaPlanDe(e, dia, f) {
   if (e.carga_kg != null && e.ejercicio_id) return redDe(e, dia, f)?.kg ?? e.carga_kg;
   if (e.carga_kg != null || !e.ejercicio_id) return e.carga_kg ?? null;
   return cargaSugerida({ e, ej: indice.porId.get(e.ejercicio_id), lugar: lugarDe(dia),
-    registros: registrosParaCarga(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) });
+    registros: registrosParaCarga(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) }) ?? partidaDe(e, dia, f)?.kg ?? null;
+}
+// Peso de partida (nucleo/peso-partida.js) cuando ni el plan ni el historial reciente del ejercicio traen uno: de la
+// misma máquina hace meses, de otro ejercicio del mismo movimiento o de uno parecido. Antes la casilla quedaba vacía.
+const partidaGuardada = new Map();
+function partidaDe(e, dia, f) {
+  if (e.carga_kg != null || !e.ejercicio_id) return null;
+  const lugar = lugarDe(dia);
+  const clave = [e.ejercicio_id, f, e.reps_min, e.reps_max, e.rir, e.unidad, lugar?.nombre, E.sesiones.length].join('|');
+  if (!partidaGuardada.has(clave)) {
+    if (partidaGuardada.size > 300) partidaGuardada.clear();
+    const ej = indice.porId.get(e.ejercicio_id);
+    // Las máquinas de otro gimnasio no sirven (nucleo/motor-plan.js: delMismoLugar).
+    const series = seriesAnotadas(E.sesiones, {}).filter(s => !s.lugar || !lugar?.nombre || s.lugar === lugar.nombre || !deMaquina(indice.porId.get(s.ejercicio_id)));
+    const desdeHistorial = cargaSugerida({ e, ej, lugar, registros: registrosParaCarga(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) });
+    partidaGuardada.set(clave, desdeHistorial != null ? null : pesoDePartida({ e, ej, lugar, series, fecha: f, ejercicios: indice.ejercicios }));
+  }
+  return partidaGuardada.get(clave);
 }
 /**
  * La carga de hoy: la del plan, con menos peso si lo ya hecho hoy de otro ejercicio del mismo músculo salió más duro de
@@ -411,17 +456,18 @@ function cargaHoyDe(e, dia, f) {
   const base = cargaPlanDe(e, dia, f);
   const k = dia.ejercicios.indexOf(e), ej = indice.porId.get(e.ejercicio_id);
   const red = redDe(e, dia, f);
-  if (base == null || k < 0 || !ej || esAsistido(ej)) return { kg: base, fatiga: null, red };
+  const partida = partidaDe(e, dia, f);
+  if (base == null || k < 0 || !ej || esAsistido(ej)) return { kg: base, fatiga: null, red, partida };
   const a = ajusteDelDia(dia.ejercicios, k, indice.porId, E.registro[f] || {});
   // Además, lo ya hecho del mismo músculo que en la lista va más abajo (subido sobre uno ya hecho, o hecho fuera de
   // orden) también cansa: la carga del plan solo supone lo de arriba (nucleo/fatiga-sesion.js: previasDeHoy).
   const p = previasDeHoy(dia.ejercicios, k, indice.porId, E.registro[f] || {});
-  if (a.factor >= 1 && p.factor >= 1) return { kg: base, fatiga: null, red };
+  if (a.factor >= 1 && p.factor >= 1) return { kg: base, fatiga: null, red, partida };
   const inc = incrementoPara(ej, lugarDe(dia)) || 2.5;
   // Con esfuerzo de más, hacia abajo como siempre; solo por volumen, al escalón más cercano (como al mover).
   const redondeo = a.factor < 1 ? Math.floor : Math.round;
   const kg = Number(Math.max(inc, redondeo((base * a.factor * p.factor) / inc + 1e-9) * inc).toFixed(2));
-  return kg < base ? { kg, fatiga: { ...a, base, porVolumen: p.factor < 1, hechas: p.hechas }, red } : { kg: base, fatiga: null, red };
+  return kg < base ? { kg, fatiga: { ...a, base, porVolumen: p.factor < 1, hechas: p.hechas }, red, partida } : { kg: base, fatiga: null, red, partida };
 }
 /** Por qué parte más liviano: por lo que ya hiciste del mismo músculo (volumen), porque salió más duro de lo pedido, o
  *  las dos cosas. Solo dice "más duro" cuando lo fue. */
@@ -843,7 +889,8 @@ function detallesSesionHtml(dia) {
   const ejs = dia.ejercicios.map(e => indice.porId.get(e.ejercicio_id)).filter(Boolean);
   const prim = [...new Set(ejs.flatMap(ej => ej.musculos_primarios))];
   const sec = [...new Set(ejs.flatMap(ej => ej.musculos_secundarios))].filter(m => !prim.includes(m));
-  const eligePeso = dia.ejercicios.some(e => /^Elige un peso/.test(e.nota || ''));
+  // Solo donde de verdad no hay peso: con el peso de partida (nucleo/peso-partida.js) ya hay uno en gris.
+  const eligePeso = dia.ejercicios.some(e => /^Elige un peso/.test(e.nota || '') && cargaPlanDe(e, dia, f) == null);
   // La duración cuenta el calentamiento solo si hoy lo hay (en una sesión desde cero, cuando se agregó).
   const calentamiento = pasosDe(dia, f, 'cal').length ? calentamientoCompleto(dia, f) : [];
   return `    <p class="suave pequeno">${dia.hora ? `${esc(dia.hora)} · ` : ''}~${minutosARitmo({ ...dia, calentamiento })} min · ${dia.ejercicios.length} ejercicio${dia.ejercicios.length === 1 ? '' : 's'}</p>
@@ -952,8 +999,11 @@ function vivaDe(dia, f) {
   const lugar = lugarDe(dia), equipo = lugar?.equipamiento || [];
   const enPlan = new Set((E.plan?.dias || []).flatMap(d => d.ejercicios.map(e => e.ejercicio_id)));
   const conHistorial = new Set(seriesAnotadas(E.sesiones, {}).map(s => s.ejercicio_id));
+  // Nunca otro del mismo movimiento que el día ya trae (nucleo/movimientos.js): sería repetir el ejercicio.
+  const patronesDia = new Set(dia.ejercicios.map(e => indice.porId.get(e.ejercicio_id)).filter(ej => ej?.tipo === 'aislamiento').map(ej => ej.patron));
   const candidato = (m, excluir) => indice.ejercicios
-    .filter(ej => ej.musculos_primarios[0] === m && ej.tipo === 'aislamiento' && !ej.propio && !ej.extra && !excluir.has(ej.id) && tieneEquipo(ej, equipo))
+    .filter(ej => ej.musculos_primarios[0] === m && ej.tipo === 'aislamiento' && !ej.propio && !ej.extra && !excluir.has(ej.id) && tieneEquipo(ej, equipo)
+      && !patronesDia.has(ej.patron) && ![...excluir].some(id => mismoMovimiento(id, ej.id)))
     .sort((a, b) => (enPlan.has(b.id) - enPlan.has(a.id)) || (conHistorial.has(b.id) - conHistorial.has(a.id)) || a.preferencia - b.preferencia)[0] || null;
   const alternativa = (id, excluir) => alternativas(id, { indice, equipamiento: equipo, bloqueadas: articulacionesBloqueadas(R().lesiones, f), nivel: D().nivel, excluir: [...excluir] })[0] || null;
   const g = E.tiempoHoy?.[f];
@@ -972,7 +1022,20 @@ function vivaDe(dia, f) {
   if (!ajusteVigente(E.vivaPend?.[f], huella)) { delete E.vivaPend[f]; guardar(); }
   // El ajuste de tiempo va primero: después, lo de cada ejercicio.
   const tiempo = ya[`tiempo:${f}`] || E.vivaPend?.[f] ? null : propuestaTiempo(dia, f);
-  const nuevas = [...(tiempo ? [tiempo] : []), ...v.propuestas].filter(p => !ya[p.id]);
+  // Lo que el coach dejó para la tabla en su respuesta a una nota: pasa al ejercicio como ajuste en vivo (con el antes,
+  // el después y Rechazar), siempre que le queden series y el peso sea otro que el de la tabla.
+  const delCoach = Object.entries(pesosDeNotas(f)).flatMap(([id, p]) => {
+    const e = dia.ejercicios.find(x => x.ejercicio_id === id);
+    if (!e || (e.unidad || 'reps') !== 'reps') return [];
+    const hechas = (E.registro[f]?.[id] || []).filter(x => x?.hecho && deTrabajo(tipoDe(x))).length;
+    if (hechas >= (Number(e.series) || 0)) return [];
+    const actual = cargaHoyDe(e, dia, f).kg;
+    if (actual != null && Math.abs(Number(actual) - p.kg) < 0.01) return []; // lo confirmó: no hay nada que cambiar
+    const kg = `${coma(enUnidad(p.kg))} ${unidadPeso()}`;
+    return [{ id: `coach-peso:${id}:${p.kg}:${p.indice}`, tipo: 'ajustar', ejercicio_id: id, nombre: nombreDe(e), carga_kg: p.kg,
+      accion: `poner ${kg} en lo que queda`, hecho: `Puse ${kg} en lo que queda`, motivo: `${nombreAsistente()} lo recomendó en su respuesta a tu nota` }];
+  });
+  const nuevas = [...(tiempo ? [tiempo] : []), ...delCoach, ...v.propuestas].filter(p => !ya[p.id]);
   if (!E.vivaPend?.[f] && nuevas.length) { (E.vivaPend ||= {})[f] = { ...nuevas[0], desde: Date.now(), ...(nuevas[0].tipo === 'tiempo' ? { huella } : {}) }; guardar(); }
   // Vista previa del cambio pendiente: lo que hay y lo que quedaría, siempre a la vista.
   const pend = E.vivaPend?.[f] || null;
@@ -1215,6 +1278,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     <div class="nota-respuesta" data-respuesta-nota="${id}" aria-live="polite">${respuestaNotaHtml(f, id)}</div>
     ${vivaHtml(vivaActual, e.ejercicio_id)}
     ${cargaHoy.red && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo bajar" data-red-peso>${esc(textoRed(cargaHoy.red))}</p>` : ''}
+    ${cargaHoy.partida && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo" data-peso-partida>${esc(textoPartida({ ...cargaHoy.partida, kg: cargaHoy.kg ?? cargaHoy.partida.kg }, kg => `${coma(enUnidad(kg))} ${unidadPeso()}`))}</p>` : ''}
     ${cargaHoy.fatiga && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo bajar">${esc(textoFatiga(cargaHoy))}</p>` : ''}
     ${calentarCorporal(ejCat, aprox, filas) ? `<p class="nota-sesion pequeno"><strong>Calentamiento, fila C:</strong> ${esc(textoCalentamientoCorporal(aprox, modoCalentamiento(ejCat)))}</p>` : ''}
     ${tecnicaHtml(e, id, nota, ej)}
@@ -2053,7 +2117,13 @@ function enlazar(ir, dia) {
   // Enviar: la nota sale por la cola del chat (sin señal o sin cuenta queda por enviar) y la respuesta llega aquí mismo.
   raiz.querySelectorAll('[data-nota-enviar]').forEach(b => b.onclick = () => {
     const id = b.dataset.notaEnviar, { e, k } = ejercicioDe(id), campo = campoNota(id);
-    const m = e && mensajeNotaEjercicio({ nombre: nombreDe(e), foco: dia.foco, nota: campo?.value, e, hechas: filasDe(f, e, k).filter(x => x.hecho).map(x => ({ kg: x.kg ?? null, reps: x.reps ?? null, rir: x.rir ?? (x.rpe != null ? 10 - x.rpe : null), tipo: tipoDe(x) })) });
+    // Lo que la tabla muestra en gris para la próxima serie: con una ya hecha, el peso que dejó su consejo.
+    const cargaTabla = e ? cargaHoyDe(e, dia, f) : null, filasTabla = e ? filasDe(f, e, k) : [];
+    const proxima = filasTabla.findIndex(x => !x.hecho && deTrabajo(tipoDe(x)));
+    const empezado = filasTabla.some(x => x.hecho && deTrabajo(tipoDe(x)));
+    const kgTabla = proxima >= 0 ? sugerencia(e, filasTabla, proxima).kg : cargaTabla?.kg;
+    const tabla = kgTabla > 0 ? { kg: kgTabla, origen: empezado ? 'lo que dejó el consejo de mi serie anterior' : origenCarga(e, cargaTabla) } : null;
+    const m = e && mensajeNotaEjercicio({ nombre: nombreDe(e), foco: dia.foco, nota: campo?.value, e, tabla, hechas: filasDe(f, e, k).filter(x => x.hecho).map(x => ({ kg: x.kg ?? null, reps: x.reps ?? null, rir: x.rir ?? (x.rpe != null ? 10 - x.rpe : null), tipo: tipoDe(x) })) });
     if (!m) return;
     if (respuestaDeNota(E.chat || [], { fecha: f, id }).nota === campo.value.trim() && respuestaDeNota(E.chat, { fecha: f, id }).estado !== 'respondida') return avisar('Esa nota ya está enviada.', 'neutro');
     guardarNota(id, 'nota', campo.value);
@@ -2092,7 +2162,7 @@ function enlazar(ir, dia) {
       if (await elegirOpcionNota(Number(b.dataset.msg), Number(b.dataset.opcion), ir, { fecha: f, id })) repintar();
     };
   });
-  vigilarNotas(f);
+  vigilarNotas(f, repintar);
 
   // Calculadora de discos, como Hevy: para la próxima serie sin marcar (lo escrito o lo que está en gris), cuánto va a
   // cada lado de la barra. La barra se elige y queda guardada para ese ejercicio.

@@ -7,6 +7,7 @@
 // El peso y las repeticiones de la serie siguiente los ajusta además el consejo de cada serie (nucleo/series.js), y el
 // peso de partida de cada ejercicio, nucleo/fatiga-sesion.js.
 import { SERIES_SESION } from './fatiga-sesion.js';
+import { repetidosDelDia } from './movimientos.js';
 
 export const SEGUNDOS_PARA_ACEPTAR = 10;
 const TRABAJO = new Set(['normal', 'fallo']);
@@ -79,6 +80,18 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
   }
   const empezada = ejs.some(e => filas(e).some(s => s?.hecho)) || Object.values(notas).some(Boolean);
   const propuestas = [];
+  // Dos ejercicios que son el mismo movimiento (nucleo/movimientos.js): se juntan en uno con las series de los dos, para
+  // no repetir el ejercicio ni perder series. Va desde que la sesión está en curso, antes de la primera serie.
+  for (const { queda, sobra } of repetidosDelDia(ejs, id => (registro[id] || []).some(s => s?.hecho))) {
+    if (hechasDe(sobra).length) continue;
+    const sumadas = Number(sobra.series) || 0, nombreQueda = porId.get(queda.ejercicio_id)?.nombre || queda.ejercicio_id;
+    const nombreSobra = porId.get(sobra.ejercicio_id)?.nombre || sobra.ejercicio_id;
+    propuestas.push({ id: `juntar:${sobra.ejercicio_id}:${queda.ejercicio_id}`, tipo: 'juntar', ejercicio_id: queda.ejercicio_id, sobra: sobra.ejercicio_id, nombre: nombreQueda,
+      series: Math.min(6, (Number(queda.series) || 0) + sumadas),
+      accion: `juntar ${nombreSobra} con ${nombreQueda}: ${Math.min(6, (Number(queda.series) || 0) + sumadas)} series en total`,
+      hecho: `Junté ${nombreSobra} con ${nombreQueda}`,
+      motivo: 'son el mismo ejercicio, y así no pierdes series' });
+  }
   if (!empezada) return { propuestas, hechas };
   const lleno = (ej, n) => ej.musculos_primarios.every(m => (hechas[m] || 0) >= n);
   const minimoHechas = ej => Math.min(...ej.musculos_primarios.map(m => hechas[m] || 0));
@@ -192,6 +205,14 @@ export function aplicarViva(ejercicios, p, registro = {}, nuevoEjercicio = null)
   let ahora = antes;
   if (p.tipo === 'quitar_series' && i >= 0) { lista[i].series = Math.max(hechas(lista[i].ejercicio_id), Math.min(lista[i].series, p.series)); ahora = describir(lista[i]); }
   else if (p.tipo === 'quitar_ejercicio' && i >= 0 && !hechas(lista[i].ejercicio_id)) { lista.splice(i, 1); ahora = 'fuera por hoy'; }
+  else if (p.tipo === 'juntar' && i >= 0) {
+    const j = lista.findIndex(e => e.ejercicio_id === p.sobra);
+    if (j >= 0 && !hechas(p.sobra)) {
+      lista[i].series = Math.max(hechas(lista[i].ejercicio_id), p.series);
+      lista.splice(j, 1);
+      ahora = describir(lista[j < i ? i - 1 : i]);
+    }
+  }
   else if (p.tipo === 'agregar_serie' && i >= 0) { lista[i].series += 1; if (p.carga_kg) lista[i].carga_kg = p.carga_kg; ahora = describir(lista[i]); }
   else if (p.tipo === 'ajustar' && i >= 0) { if (p.carga_kg != null) lista[i].carga_kg = p.carga_kg; if (p.rir != null) lista[i].rir = p.rir; ahora = describir(lista[i]); }
   else if (p.tipo === 'reemplazar' && i >= 0 && !hechas(lista[i].ejercicio_id) && nuevoEjercicio) {
