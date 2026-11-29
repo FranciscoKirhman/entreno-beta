@@ -196,6 +196,11 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
       <figcaption>${figura.pendiente ? '<small>Figura en revisión</small>' : ''}${esc(figura.detalle)}
       ${figura.principal ? `<small><i class="figura-principal"></i>Principal · ${esc(figura.principal)}</small>` : ''}
       ${figura.secundario ? `<small><i class="figura-secundario"></i>Secundario · ${esc(figura.secundario)}</small>` : ''}</figcaption>
+      ${figura.guia ? `<details class="extra ficha-guia-figura"><summary>Apoyos, agarre y recorrido</summary>
+        <p>${esc(figura.guia.preparacion)}</p><p><strong>Agarre.</strong> ${esc(figura.guia.agarre)}</p>
+        <img loading="lazy" class="ficha-agarre" width="480" height="360" src="img/figuras/${id}-agarre.webp" alt="Detalle del agarre en ${esc(ej.nombre)}">
+        <p>${esc(figura.guia.movimiento)}</p><p>${esc(figura.guia.retorno)}</p>
+        <a href="${esc(figura.guia.fuente)}" target="_blank" rel="noopener">Ver referencia de técnica</a></details>` : ''}
     </figure>` : anim ? '<div class="ficha-animacion" id="ficha-animacion"></div>' : dibujo ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
     ${anim && dibujo ? `<details class="extra ficha-ilustracion"><summary>Ver la ilustración de las dos posiciones</summary><img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640" loading="lazy"></details>` : ''}
     <h1>${esc(ej.nombre)}</h1>

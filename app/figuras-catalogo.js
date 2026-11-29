@@ -37,6 +37,71 @@ const figuras = {
   elevacion_rodillas_suelo: {"principal": "Abdominales", "secundario": "", "detalle": "Fíjate en cómo se doblan las rodillas al acercar los muslos.", "pendiente": true},
   elevacion_piernas_suelo: {"principal": "Abdominales", "secundario": "", "detalle": "Sigue el arco de los talones con las rodillas casi extendidas.", "pendiente": true},
   separacion_banda: {"principal": "Deltoides, Dorsales y espalda media", "secundario": "Trapecio", "detalle": "Comprueba que la banda se alarga entre las manos y que el tronco permanece quieto.", "pendiente": true},
+  prensa_unilateral: {
+    "principal": "Cuádriceps, Glúteos",
+    "secundario": "Aductores, Isquiotibiales",
+    "detalle": "Observa cuál pie empuja la plataforma y cuál queda en el apoyo fijo. La pelvis mantiene el contacto con el asiento.",
+    "pendiente": true,
+    "guia": {
+      "preparacion": "Ajusta el respaldo, apoya la pelvis y toma las asas laterales. Esta figura muestra una prensa inclinada con un apoyo independiente para el pie libre. El pie que empuja queda entero sobre la plataforma móvil.",
+      "agarre": "Mantén las manos en las asas laterales del asiento. Comprueba que queden quietas mientras el carro sube.",
+      "movimiento": "Extiende la cadera y la rodilla de una pierna para alejar el carro sobre las guías. Los cuádriceps extienden la rodilla y el glúteo contribuye a la extensión de cadera. La rodilla sigue la dirección del pie.",
+      "retorno": "Flexiona la pierna de trabajo dejando que el carro se acerque lentamente. El talón se mantiene apoyado y la pelvis conserva su orientación al cambiar de sentido.",
+      "fuente": "https://www.nasm.org/resource-center/exercise-library/leg-press"
+    }
+  },
+  sentadilla_hack: {
+    "principal": "Cuádriceps, Glúteos",
+    "secundario": "Aductores",
+    "detalle": "Los pies siguen en la plataforma mientras hombros, pelvis y respaldo bajan juntos por las guías.",
+    "pendiente": true,
+    "guia": {
+      "preparacion": "Apoya los pies sobre la plataforma inclinada, acomoda la espalda en el respaldo y coloca ambos hombros bajo las almohadillas. Las manos toman las asas del carro.",
+      "agarre": "Rodea las asas junto a los hombros. Las manos suben y bajan con el respaldo.",
+      "movimiento": "Flexiona rodillas y caderas acompañando el carro. Los cuádriceps y glúteos controlan el descenso. En el punto bajo todavía se ve el contacto de ambos talones con la plataforma.",
+      "retorno": "Empuja la plataforma y extiende las piernas hasta recuperar la posición alta. La espalda y las almohadillas suben por el mismo par de rieles.",
+      "fuente": "https://www.strengthlog.com/hack-squat-machine/"
+    }
+  },
+  remo_landmine: {
+    "principal": "Dorsales y espalda media",
+    "secundario": "Bíceps, Antebrazos, Erectores espinales",
+    "detalle": "Sigue el disco desde el anclaje hasta las manos. Describe un arco mientras el torso conserva su inclinación.",
+    "pendiente": true,
+    "guia": {
+      "preparacion": "Colócate a horcajadas sobre una barra fijada al suelo por un extremo. Toma el agarre estrecho junto al extremo cargado, flexiona un poco las rodillas e inclina el tronco desde la cadera.",
+      "agarre": "Toma las dos empuñaduras con las palmas enfrentadas. Ambas manos siguen el arco de la barra sin deslizarse.",
+      "movimiento": "Lleva los codos hacia atrás y acerca el agarre a la parte baja del tronco. Los dorsales y la espalda media tiran mientras los bíceps ayudan a flexionar los codos.",
+      "retorno": "Extiende los brazos con control. La barra vuelve a bajar alrededor del pivote y el torso conserva la inclinación sin levantarse para impulsar la carga.",
+      "fuente": "https://www.strengthlog.com/t-bar-row/"
+    }
+  },
+  patada_gluteo_polea: {
+    "principal": "Glúteos",
+    "secundario": "Isquiotibiales, Abdominales",
+    "detalle": "El cable sale de la polea baja y llega a la tobillera. La pierna de apoyo y la pelvis se mantienen estables.",
+    "pendiente": true,
+    "guia": {
+      "preparacion": "Coloca la tobillera en la pierna que se mueve, mira hacia la torre y sujeta sus asas. Inclina ligeramente el tronco y reparte el apoyo entre las manos y el pie libre.",
+      "agarre": "Sujeta las dos asas verticales. Las manos permanecen a la misma altura durante la patada y el regreso.",
+      "movimiento": "Lleva el muslo hacia atrás desde la cadera, con la rodilla ligeramente flexionada. El glúteo mayor extiende la cadera mientras el tronco mantiene su inclinación.",
+      "retorno": "Deja avanzar el tobillo controlando la tracción del cable. Detén el regreso antes de que la pierna móvil se cruce con el pie que permanece apoyado.",
+      "fuente": "https://www.strengthlog.com/cable-glute-kickback/"
+    }
+  },
+  lenador: {
+    "principal": "Oblicuos, Abdominales",
+    "secundario": "Deltoides, Glúteos",
+    "detalle": "Sigue la manilla desde el hombro próximo a la polea alta hasta la cadera contraria. El pie del lado de la torre pivota.",
+    "pendiente": true,
+    "guia": {
+      "preparacion": "Ubícate de costado junto a una polea alta. Sujeta la manilla con las dos manos, separa los pies y flexiona un poco las rodillas.",
+      "agarre": "Sujeta la misma manilla con las manos contiguas. Conserva su separación cuando la manilla pasa por delante del pecho.",
+      "movimiento": "Guía las manos en diagonal hacia la cadera opuesta mientras el tórax y la pelvis acompañan el giro. Los oblicuos participan en la rotación. El talón del lado de la torre se libera para permitir el pivote.",
+      "retorno": "Devuelve las manos al punto alto controlando la tensión. El pie vuelve a orientarse con la pelvis y las manos conservan el mismo agarre.",
+      "fuente": "https://www.bodycraft.com/pdfs/exercise/Functional-Trainer-Extras.pdf"
+    }
+  },
 };
 
 export const figuraDe = id => Object.hasOwn(figuras, id) ? figuras[id] : null;

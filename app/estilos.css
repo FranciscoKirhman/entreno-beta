@@ -1108,3 +1108,5 @@ button.ej-semana{min-height:44px}
 .ficha-figura small{display:block;margin:3px 0;color:var(--ink-muted)}
 .ficha-figura i{display:inline-block;width:.75em;height:.75em;margin-right:.3em;border-radius:50%}
 .figura-principal{background:#c7493b}.figura-secundario{background:#df9b57}
+
+.ficha-agarre{display:block;width:100%;max-width:360px;height:auto;margin:8px auto;border-radius:12px}
