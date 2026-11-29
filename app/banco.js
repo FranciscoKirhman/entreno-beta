@@ -6,6 +6,7 @@ import { paraReemplazar, musculosEnComun } from '../nucleo/reemplazar.js';
 import { abrirHoja, cerrarHoja } from './hoja.js';
 import { crearPropio, TIPOS_PROPIO } from '../nucleo/propios.js';
 import { buscarEjercicios, motivoNoAgregar } from '../nucleo/editar-sesion.js';
+import { figuraDe } from './figuras-catalogo.js';
 import { miniatura } from './imagenes.js';
 import { NOMBRE_MUSCULO, mayuscula, nombresMusculos } from './musculos.js';
 import { icono } from './iconos.js';
@@ -14,6 +15,7 @@ import { elegirCardio } from './cardio-ui.js';
 import { pintarRecomendaciones } from './recomendaciones-ui.js';
 import { agregarARutina } from './rutinas.js';
 
+let soloFiguras = false;
 let despuesDe = null;
 // Reemplazar desde la sesión ({ id, fecha }): el banco elige uno y destaca los que trabajan los mismos músculos.
 let reemplazo = null;
@@ -28,7 +30,7 @@ export function vistaBanco(ir, entrada = {}) {
   // Entrar desde un botón (Agregar ejercicio, Agregar ejercicio aquí, Mi plan, una rutina) dice dónde va lo agregado y
   // parte sin la búsqueda de la vez anterior. Volver de una ficha o cambiar un filtro conserva las dos cosas: antes, el
   // "aquí" de una vez anterior se quedaba y "Agregar ejercicio" metía el ejercicio en medio, no al final.
-  if ('despues' in entrada) { texto = ''; reemplazo = entrada.reemplazar || null; if (reemplazo) elegidos.clear(); }
+  if ('despues' in entrada) { soloFiguras = false; texto = ''; reemplazo = entrada.reemplazar || null; if (reemplazo) elegidos.clear(); }
   despuesDe = despues;
   if (desde !== ultimoDesde) elegidos.clear();
   ultimoDesde = desde;
@@ -57,6 +59,7 @@ export function vistaBanco(ir, entrada = {}) {
     <div class="banco-filtros" role="group" aria-label="Filtros del banco">
       <button type="button" class="banco-filtro${equipo ? ' activo' : ''}" data-filtro="equipo" aria-haspopup="dialog">${esc(equipo ? EQUIPO[equipo] || mayuscula(equipo.replaceAll('_', ' ')) : 'Todo el equipo')}</button>
       <button type="button" class="banco-filtro${musculo ? ' activo' : ''}" data-filtro="musculo" aria-haspopup="dialog">${esc(musculo ? mayuscula(NOMBRE_MUSCULO[musculo] || musculo) : 'Todos los músculos')}</button>
+      <label class="banco-filtro banco-filtro-casilla"><input type="checkbox" id="banco-figuras"${soloFiguras ? ' checked' : ''}> Con video anatómico</label>
       <label class="banco-filtro banco-filtro-casilla banco-filtro-fuera${soloFuera ? ' activo' : ''}"><input type="checkbox" id="banco-fuera"${soloFuera ? ' checked' : ''}> Solo los que no están hoy</label>
       <label class="banco-filtro banco-filtro-casilla${conAmpliado ? ' activo' : ''}"><input type="checkbox" id="banco-ampliado"${conAmpliado ? ' checked' : ''}> Incluir el banco ampliado (sin revisión)</label>
     </div>
@@ -96,11 +99,12 @@ export function vistaBanco(ir, entrada = {}) {
     const ctx = ctxNucleo();
     const enHoy = new Set(ctx.plan?.dias.find(d => d.fecha === ctx.hoy)?.ejercicios.map(e => e.ejercicio_id) || []);
     // Al reemplazar, lo que ya está hoy nunca se ofrece (quedaría repetido).
-    let xs = buscarEjercicios(indice, { texto, musculo, equipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).filter(e => (!(soloFuera || base) || !enHoy.has(e.id)) && (conAmpliado || !e.extra));
+    let xs = buscarEjercicios(indice, { texto, musculo, equipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).filter(e => (!(soloFuera || base) || !enHoy.has(e.id)) && (conAmpliado || !e.extra) && (!soloFiguras || figuraDe(e.id)));
     // Mientras escribes, los resultados van justo bajo el buscador, como Hevy: sin los accesos ni las recomendaciones,
     // que los dejaban unos 900 px más abajo, detrás del teclado.
-    const buscando = Boolean(texto.trim());
-    $('vista-banco').classList.toggle('buscando', buscando);
+    const buscando = Boolean(texto.trim()) || soloFiguras;
+    $('vista-banco').classList.toggle('buscando', Boolean(texto.trim()));
+    $('vista-banco').classList.toggle('con-figuras', soloFiguras);
     if (!buscando && !base) pintarRecomendaciones(xs, ir, despuesDe);
     // Reemplazar: arriba "Trabajan lo mismo" (las alternativas de siempre, después el mismo patrón y más músculos en
     // común); sin buscar, los 12 primeros y abajo todo el banco por letra. Buscando, todos los que calzan arriba y el
@@ -248,6 +252,7 @@ export function vistaBanco(ir, entrada = {}) {
   $('banco-cardio').onclick = () => elegirCardio({ volver: $('banco-cardio'), alCambiar: () => ir('hoy') });
   $('banco-buscar').oninput = ev => { texto = ev.target.value; pintar(); };
   $('banco-fuera').onchange = ev => { soloFuera = ev.target.checked; pintar(); };
+  $('banco-figuras').onchange = ev => { soloFiguras = ev.target.checked; pintar(); };
   $('banco-ampliado').onchange = ev => { conAmpliado = ev.target.checked; pintar(); };
   // Filtros como la hoja de Hevy: una cuadrícula con su imagen, "Limpiar filtros" y "Mostrar N resultados". Solo
   // aparecen las opciones que tienen resultados con lo demás elegido (como el filtro de equipo de OpenGym).

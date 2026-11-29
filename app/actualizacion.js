@@ -7,6 +7,7 @@ import { CONFIG } from './config.js';
 import { E, IMAGENES, indice, estadoAlmacenamiento, liberarOtrasCopias } from './comun.js';
 import { sesionEnCurso } from './pantalla.js';
 import { anotarSinc } from './campana.js';
+import { figuraDe } from './figuras-catalogo.js';
 import { dibujoEjercicio, srcMiniatura, maquinaDe } from './imagenes.js';
 import { imagenMusculo } from './musculos.js';
 
@@ -80,6 +81,7 @@ function pedirImagenes() {
   for (const id of ids) {
     const ej = indice.porId.get(id);
     if (!ej) continue;
+    if (figuraDe(id)) { rutas.add(`img/figuras/${id}.mp4`); rutas.add(`img/figuras/${id}.webp`); }
     for (const r of [srcMiniatura(id), dibujoEjercicio(id), maquinaDe(ej)?.src, imagenMusculo(ej.musculos_primarios?.[0])]) if (r) rutas.add(r);
   }
   const coach = `img/asistentes/${E.asistente || 'entrenadora'}`;

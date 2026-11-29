@@ -1101,3 +1101,10 @@ button.ej-semana{min-height:44px}
 .prox-dato{margin:0 0 4px;font-size:13px;font-variant-numeric:tabular-nums}
 .prox-dato span{margin-right:8px;color:var(--ink-muted)}
 .prox-porque{margin:0;font-size:13px;line-height:1.4;color:var(--ink-muted)}
+
+.ficha-figura{max-width:480px;margin:4px auto 14px}
+.ficha-figura video{display:block;width:100%;aspect-ratio:4 / 3;object-fit:contain;background:#e8eae6;border-radius:16px}
+.ficha-figura figcaption{padding:8px 3px 0;font-size:14px;line-height:1.45}
+.ficha-figura small{display:block;margin:3px 0;color:var(--ink-muted)}
+.ficha-figura i{display:inline-block;width:.75em;height:.75em;margin-right:.3em;border-radius:50%}
+.figura-principal{background:#c7493b}.figura-secundario{background:#df9b57}
