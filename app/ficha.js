@@ -272,7 +272,7 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
 
   const videoFigura = document.querySelector('.ficha-figura video');
   if (videoFigura) {
-    if (!sinMovimiento() && pestanaFicha === 'resumen') videoFigura.play().catch(() => {});
+    if (!figura.pendiente && !sinMovimiento() && pestanaFicha === 'resumen') videoFigura.play().catch(() => {});
     const recuperar = () => {
       const caja = document.createElement('div');
       caja.className = 'ficha-animacion';
