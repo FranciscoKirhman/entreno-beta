@@ -1,6 +1,6 @@
 // Ajuste semanal de cargas: las reglas de contenido/checkin.json → semanal.reglas_de_ajuste, como código.
 // Son las mismas que se venían aplicando a mano en el tablero.
-import { e1rm, incrementoPara } from './motor-plan.js';
+import { e1rm, incrementoPara, deMaquina } from './motor-plan.js';
 import { esAsistido, comoLastre, PASO_LASTRE } from './catalogo.js';
 import { calidadPermiteSubir } from './notas.js';
 
@@ -176,12 +176,22 @@ function ajustarAsistido({ objetivo: o, hechas, subioRecien, incremento, calidad
   return mantener('repetir', 'Algunas series quedaron bajo el rango: repite la misma ayuda.');
 }
 
-/** La carga con que se hicieron las series de trabajo: la más repetida; con empate, la de la primera serie. */
-function cargaUsada(hechas) {
+/**
+ * La carga con que se hicieron las series de trabajo: la más repetida. Con empate, la más pesada que salió dentro del
+ * rango: 10 × 15, 12,5 × 15 y 15 × 14 pidiendo 10 a 15 es 15, no 10 (el cruce de poleas de la beta, 1 de diciembre de
+ * 2026: con la primera, la app creyó que el plan pedía de más y bajó las próximas a 7,5). Si ninguna salió en el rango,
+ * la de la primera serie.
+ */
+export function cargaUsada(hechas, repsMin = 0) {
   const cuenta = new Map();
   for (const s of hechas) { const c = Number(s.carga_kg); if (c > 0) cuenta.set(c, (cuenta.get(c) || 0) + 1); }
   if (!cuenta.size) return null;
   const max = Math.max(...cuenta.values());
+  const empatadas = new Set([...cuenta.keys()].filter(c => cuenta.get(c) === max));
+  if (empatadas.size > 1) {
+    const enRango = hechas.filter(s => empatadas.has(Number(s.carga_kg)) && Number(s.reps) >= (Number(repsMin) || 0)).map(s => Number(s.carga_kg));
+    if (enRango.length) return Math.max(...enRango);
+  }
   return hechas.map(s => Number(s.carga_kg)).find(c => cuenta.get(c) === max);
 }
 
@@ -214,7 +224,7 @@ const iguales = (a, b) => a.carga_kg === b.carga_kg && a.reps_min === b.reps_min
  * @returns {{plan, cambios}} plan nuevo (copia) y un cambio por ejercicio: {ejercicio_id, nombre, accion, regla,
  *          motivo, reanclado, desde, antes, despues, dias: [{fecha, descarga, antes, despues}]}
  */
-export function ajustarTrasSesion({ plan, fecha, series, indice, lugar = null, historialSemanas = {}, calidades = {}, correccion = 0 }) {
+export function ajustarTrasSesion({ plan, fecha, series, indice, lugar = null, historialSemanas = {}, calidades = {}, correccion = 0, mismoLugar = null, cargasOriginales = {} }) {
   const nuevo = structuredClone(plan);
   const cambios = [];
   if (!Array.isArray(nuevo?.dias)) return { plan: nuevo, cambios };
@@ -225,11 +235,16 @@ export function ajustarTrasSesion({ plan, fecha, series, indice, lugar = null, h
   for (const [id, todas] of porEj) {
     const ej = indice.porId.get(id);
     if (!ej) continue;
-    const conEj = nuevo.dias.filter(d => d.fecha > fecha && d.tipo !== 'descanso' && d.ejercicios?.some(e => e.ejercicio_id === id)).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+    // En una máquina, polea o Smith, lo de hoy solo dice algo de los días que se hacen en el mismo lugar (mismoLugar).
+    const aqui = d => !mismoLugar || !deMaquina(ej) || mismoLugar(d);
+    const conEj = nuevo.dias.filter(d => d.fecha > fecha && d.tipo !== 'descanso' && aqui(d) && d.ejercicios?.some(e => e.ejercicio_id === id)).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
     if (!conEj.length) continue;
     // Lo que pedía hoy el plan; si el ejercicio no estaba (se agregó o se cambió), lo que pide la próxima vez.
     const deHoy = delDia?.ejercicios?.find(e => e.ejercicio_id === id) || null;
-    const base = deHoy || conEj[0].ejercicios.find(e => e.ejercicio_id === id);
+    // Si un ajuste en vivo cambió hoy el peso (subió en la sesión), lo que pedía el plan es el de antes: con ese se
+    // reconocen las próximas veces iguales y se compara lo hecho.
+    const original = deHoy && cargasOriginales[id] != null ? Number(cargasOriginales[id]) : null;
+    const base = deHoy ? (original != null ? { ...deHoy, carga_kg: original } : deHoy) : conEj[0].ejercicios.find(e => e.ejercicio_id === id);
     const pedido = valores(base);
     const destino = conEj.filter(d => d.ejercicios.some(e => e.ejercicio_id === id && (e.unidad || 'reps') === (base.unidad || 'reps')
       && valores(e).carga_kg === pedido.carga_kg && valores(e).reps_min === pedido.reps_min && valores(e).reps_max === pedido.reps_max));
@@ -237,7 +252,7 @@ export function ajustarTrasSesion({ plan, fecha, series, indice, lugar = null, h
     const incremento = incrementoPara(ej, lugar);
     const asistido = esAsistido(ej);
     const comoPedidas = comoLoPedido(todas, pedido.reps_max);
-    const usada = asistido ? null : cargaUsada(comoPedidas);
+    const usada = asistido ? null : cargaUsada(comoPedidas, pedido.reps_min);
     const planeada = pedido.carga_kg;
     const reanclado = usada != null && planeada != null && Math.abs(usada - planeada) >= (incremento || 2.5) / 2 - 1e-9;
     const conCarga = reanclado ? comoPedidas.filter(s => Number(s.carga_kg) === usada) : comoPedidas;
@@ -297,12 +312,18 @@ export function ajustarTrasSesion({ plan, fecha, series, indice, lugar = null, h
     }
     if (!dias.length) continue;
     const primero = dias.find(x => !x.descarga) || dias[0];
-    const motivoReanclado = reanclado ? `Hiciste las series con ${kg(usada)} y el plan decía ${kg(planeada)}: lo que hiciste manda. ` : '';
+    // Pesos distintos en cada serie, subiendo hasta uno más pesado que el del plan: se parte desde ese la próxima vez.
+    const subioEnLaSesion = reanclado && usada > planeada && new Set(comoPedidas.map(s => Number(s.carga_kg)).filter(c => c > 0)).size > 1;
+    const repsArriba = Math.max(0, ...comoPedidas.filter(s => Number(s.carga_kg) === usada).map(s => Number(s.reps) || 0));
+    const motivoReanclado = !reanclado ? '' : subioEnLaSesion ? `Subiste hasta ${kg(usada)} y salieron ${repsArriba}: la próxima vez partes con ${kg(usada)}. `
+      : `Hiciste las series con ${kg(usada)} y el plan decía ${kg(planeada)}: lo que hiciste manda. `;
+    // Con el peso reanclado, "faltan series" solo dice que hubo pocas con ese peso: no es un consejo para la persona.
+    const motivoRegla = reanclado && r.regla === 'series_incompletas' ? '' : r.motivo;
     const descargaTope = dias.some(x => x.descarga && techo != null && x.despues.carga_kg === techo && x.antes.carga_kg > techo);
     // Si solo cambiaron otras sesiones (la descarga, otro rango), el consejo de hoy no quedó en ninguna parte: no se dice.
     const soloOtras = cuantosDestino === 0;
     const otrasTexto = soloOtras && factor < 1 ? 'Las otras veces de este ejercicio bajan en la misma proporción.' : '';
-    const motivo = `${motivoReanclado}${soloOtras ? otrasTexto : r.motivo}${descargaTope ? ` La descarga no puede pesar más que lo que levantaste hoy: queda en ${kg(techo)}.` : ''}`.trim();
+    const motivo = `${motivoReanclado}${soloOtras ? otrasTexto : motivoRegla}${descargaTope ? ` La descarga no puede pesar más que lo que levantaste hoy: queda en ${kg(techo)}.` : ''}`.trim();
     cambios.push({ ejercicio_id: id, nombre: ej.nombre || id, accion: soloOtras ? 'bajar_carga' : r.accion, regla: reanclado ? 'reanclado' : descargaTope ? 'descarga_tope' : r.regla, motivo,
       reanclado, desde: primero.fecha, antes: primero.antes, despues: primero.despues, dias });
   }

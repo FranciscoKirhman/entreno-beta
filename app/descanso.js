@@ -17,6 +17,9 @@ let inicioTramo = 0;
 let entreSeries = false, cumplido = 0, relojExtra = null;
 const EXTRA_MAX = 5 * 60_000, EXTRA_AVISO = 20_000;
 const ANILLO = 2 * Math.PI * 22;
+// El ajuste en vivo, arriba del reloj (avisoViva): mientras se descansa lo que se ve es esta barra, no la tarjeta del
+// ejercicio, y el aviso tiene que llegar antes de que la persona deje la máquina (1 de diciembre de 2026).
+let avisoTexto = '', avisoTocar = null;
 const hechos = () => Math.round((Date.now() - inicio) / 1000);
 const formato = seg => `${String(Math.floor(seg / 60)).padStart(2, '0')}:${String(seg % 60).padStart(2, '0')}`; // 02:29, como Hevy
 
@@ -27,6 +30,7 @@ function caja() {
     el.id = 'descanso';
     el.setAttribute('role', 'timer');
     el.innerHTML = `<i class="descanso-linea" aria-hidden="true"><b></b></i><div class="descanso-cab"><span class="descanso-anillo" aria-hidden="true"><svg viewBox="0 0 48 48"><circle class="pista" cx="24" cy="24" r="22"/><circle class="progreso" cx="24" cy="24" r="22" stroke-dasharray="${ANILLO.toFixed(2)}"/></svg><span class="descanso-asistente"></span></span><div class="texto"><span class="etiqueta pequeno"></span><strong class="tiempo num"></strong></div></div>
+      <button type="button" class="descanso-aviso" hidden></button>
       <div class="descanso-controles"><button type="button" class="boton" data-menos aria-label="Restar 15 segundos">−15</button>
       <button type="button" class="boton" data-mas aria-label="Sumar 15 segundos">+15</button>
       <button type="button" class="boton" data-listo>Saltar</button></div>`;
@@ -34,6 +38,7 @@ function caja() {
     el.querySelector('[data-menos]').onclick = () => { if (!reloj) return; fin = Math.max(Date.now(), fin - 15_000); pintar(); reprogramar(); };
     el.querySelector('[data-mas]').onclick = () => { if (!reloj) inicioTramo = Date.now(); fin = Math.max(fin, Date.now()) + 15_000; if (!reloj) correr(); pintar(); reprogramar(); };
     el.querySelector('[data-listo]').onclick = detenerDescanso;
+    el.querySelector('.descanso-aviso').onclick = () => avisoTocar?.();
     // Tocar el tiempo abre el reloj grande, como Hevy; tocarlo de nuevo lo achica.
     const texto = el.querySelector('.texto');
     texto.setAttribute('role', 'button'); texto.tabIndex = 0; texto.setAttribute('aria-label', 'Agrandar o achicar el reloj');
@@ -45,8 +50,26 @@ function caja() {
   return el;
 }
 
+function pintarAviso(el) {
+  const b = el.querySelector('.descanso-aviso');
+  b.hidden = !avisoTexto;
+  b.textContent = avisoTexto;
+  document.body.classList.toggle('con-aviso-viva', Boolean(avisoTexto) && el.classList.contains('visible'));
+}
+
+/**
+ * Muestra (o quita, con texto vacío) el ajuste en vivo sobre el reloj de descanso. Lo llama app/hoy.js cada vez que
+ * pinta la sesión. alTocar: qué hacer al tocarlo (ir a la tarjeta del ejercicio, donde se acepta o rechaza).
+ */
+export function avisoViva(texto = '', alTocar = null) {
+  avisoTexto = texto || ''; avisoTocar = alTocar;
+  const el = document.getElementById('descanso');
+  if (el) pintarAviso(el);
+}
+
 function pintar() {
   const el = caja();
+  pintarAviso(el);
   let resta = Math.ceil((fin - Date.now()) / 1000);
   // Cronómetro por tramos (calentamiento, estiramiento, cardio): al terminar uno, aviso corto y sigue el próximo.
   if (resta <= 0 && reloj && siguientes.length) {
@@ -183,6 +206,6 @@ export function detenerDescanso() {
   siguientes = [];
   alFin = null;
   document.getElementById('descanso')?.classList.remove('visible', 'termino', 'ultimos', 'grande');
-  document.body.classList.remove('con-descanso');
+  document.body.classList.remove('con-descanso', 'con-aviso-viva');
   if (f && corriendo) f(hechos()); // Listo antes de tiempo: cuenta lo hecho hasta ahí
 }

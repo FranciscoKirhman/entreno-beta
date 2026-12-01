@@ -2,10 +2,10 @@
 // vienen con la misma plantilla). Prepara una copia, no toca lo demás y valida antes de guardar.
 import { modoCardio } from './unidades.js';
 import { normalizar, tieneEquipo, nivelAlcanza, articulacionesBloqueadas, cargaZonaBloqueada, esAsistido } from './catalogo.js';
-import { prescripcion, comoDescarga, duracionSesion, incrementoPara, lugaresDe } from './motor-plan.js';
+import { prescripcion, comoDescarga, duracionSesion, incrementoPara, lugaresDe, cargaSugerida, registrosParaCarga, delMismoLugar } from './motor-plan.js';
 import { cargasAlReordenar } from './fatiga-sesion.js';
 import { validarCambio } from './validador.js';
-import { grupos } from './superseries.js';
+import { grupos, ordenSinPartirSuperseries } from './superseries.js';
 import { seriesRetiradas } from './series-retiradas.js';
 import { calentamientoDeSesion } from './calentamiento-sesion.js';
 
@@ -72,7 +72,15 @@ export function editarSesion(accion, ctx) {
       if (cardio) Object.assign(p, { series: 1, reps_min: 10, reps_max: 20, unidad: 'reps', descanso_seg: 0 });
       else if (ej.tipo === 'cardio') Object.assign(p, { series: 1, reps_min: 120, reps_max: 180, unidad: 'seg', descanso_seg: 0 });
       if (ej.tipo === 'movilidad') Object.assign(p, { series: 1, reps_min: 30, reps_max: 45, unidad: 'seg', descanso_seg: 0 });
-      const nuevoE = { ejercicio_id: ej.id, nombre: ej.nombre, ...p, prioridad: 2, orden: x.ejercicios.length, carga_kg: null,
+      // Con historial, parte con el peso que da lo último que levantó (el mismo cálculo que el gris de la sesión): así
+      // el plan guardado, y el coach que lo lee, saben con cuánto va. Sin historial queda sin peso y la persona lo elige.
+      let carga = null;
+      try {
+        const lugares = lugaresDe(ctx.respuestas || {}), lugar = lugares.find(l => l.nombre === x.lugar) || lugares.find(l => l.principal) || lugares[0];
+        const series = delMismoLugar(ctx.historial || [], ej, lugar?.nombre);
+        if ((p.unidad || 'reps') === 'reps' && !cardio) carga = cargaSugerida({ e: p, ej, lugar, registros: registrosParaCarga(series, ej.id, hoy) });
+      } catch { carga = null; }
+      const nuevoE = { ejercicio_id: ej.id, nombre: ej.nombre, ...p, prioridad: 2, orden: x.ejercicios.length, carga_kg: carga ?? null,
         nota: cardio ? `Agregado por ti. Anota ${cardio === 'pisos' ? 'los pisos' : 'los km'} y el tiempo.` : p.unidad === 'seg' ? 'Agregado por ti. Registra los segundos de cada serie.' : p.unidad === 'm' ? 'Agregado por ti. Anota el peso y los metros de cada serie.' : 'Agregado por ti. Elige un peso con la reserva indicada.' };
       return descarga ? comoDescarga(nuevoE) : nuevoE;
     };
@@ -94,7 +102,6 @@ export function editarSesion(accion, ctx) {
   } else if (accion.tipo === 'ordenar') {
     // El orden nuevo, por id. Lo que no venga en la lista queda al final, en su orden de antes.
     if (!dia?.ejercicios.length) return { error: 'Hoy no hay ejercicios para ordenar.' };
-    const pos = id => { const i = (accion.orden || []).indexOf(id); return i < 0 ? Infinity : i; };
     const lugares = lugaresDe(ctx.respuestas);
     const lugarDe = x => lugares.find(l => l.nombre === x.lugar) || lugares.find(l => l.principal) || lugares[0];
     // Cada carga va a su lugar nuevo (nucleo/fatiga-sesion.js: cargasAlReordenar): cuenta lo que queda antes del mismo
@@ -102,7 +109,9 @@ export function editarSesion(accion, ctx) {
     const empezado = e => (ctx.registro?.[hoy]?.[e.ejercicio_id] || []).some(x => x?.hecho || x?.kg != null || x?.reps != null);
     const ordenar = (x, tocar) => {
       const antes = [...x.ejercicios];
-      x.ejercicios = x.ejercicios.map((e, i) => [e, i]).sort(([a, i], [b, j]) => pos(a.ejercicio_id || `i${i}`) - pos(b.ejercicio_id || `i${j}`) || i - j).map(([e]) => e);
+      // Una superserie se mueve entera: mover uno de sus ejercicios lleva a los demás (nucleo/superseries.js).
+      const clave = (e, i) => e.ejercicio_id || `i${i}`, porClave = new Map(x.ejercicios.map((e, i) => [clave(e, i), e]));
+      x.ejercicios = ordenSinPartirSuperseries(x.ejercicios, accion.orden || [], clave).map(k => porClave.get(k));
       sinSuperseriesSueltas(x);
       x.ejercicios = cargasAlReordenar(antes, x.ejercicios, indice.porId, ej => incrementoPara(ej, lugarDe(x)), esAsistido, tocar);
     };

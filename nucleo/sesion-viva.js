@@ -7,6 +7,7 @@
 // El peso y las repeticiones de la serie siguiente los ajusta además el consejo de cada serie (nucleo/series.js), y el
 // peso de partida de cada ejercicio, nucleo/fatiga-sesion.js.
 import { SERIES_SESION } from './fatiga-sesion.js';
+import { repetidosDelDia } from './movimientos.js';
 
 export const SEGUNDOS_PARA_ACEPTAR = 10;
 const TRABAJO = new Set(['normal', 'fallo']);
@@ -32,9 +33,23 @@ export function leerNota(texto) {
   const t = sinTildes(texto);
   if (!t.trim()) return null;
   if (/ocupad|no hay (la |una )?maquina|no esta la maquina|sin maquina/.test(t)) return 'ocupada';
-  if (/(duele|dolor|molest|pincha|tirón|tiron)/.test(t)) return /(mucho|fuerte|no puedo|no pude|para[rd]|grave)/.test(t) ? 'dolor_fuerte' : 'molestia';
-  if (/(facil|liviano|me sobr|podia mas|podria mas|suave|quedo corto)/.test(t)) return 'facil';
-  if (/(pesad|me costo|muy duro|dificil|no pude|no llegue|no alcance|reventad|muerto|agotad)/.test(t)) return 'pesado';
+  // Lo negado no cuenta, y lo demás de la frase sí: "ya no me duele" no cambia nada, pero "sin dolor, pero muy pesado"
+  // y "no fue fácil, me costó" son pesado (revisiones del 11 y 12 de noviembre de 2026).
+  // El dolor nunca se pierde: solo lo niegan las formas explícitas ("no me duele", "ya no molesta", "sin dolor", "nada
+  // de dolor", "ningún dolor", "no siento dolor"). "No aguanto el dolor" y "no soporto el dolor" son dolor, y fuerte.
+  const sinDolorNegado = t
+    .replace(/\b(ya )?no (me |te |le |se )?(duele|dolio|molesta|molesto|pincha|tira)\w*/g, ' ')
+    .replace(/\b(sin|nada de|ningun|ninguna|cero) (dolor(es)?|molestias?|tiron(es)?|pinchazos?)\b/g, ' ')
+    .replace(/\b(ya )?no (tengo|tuve|siento|senti|hay|hubo|queda|quedo) (ningun |ninguna |nada de |mas )?(dolor(es)?|molestias?)\b/g, ' ');
+  if (/(duele|dolio|dolor|molest|pincha|tiron)/.test(sinDolorNegado)) {
+    const fuerte = /(mucho|fuerte|no puedo|no pude|para[rd]|grave|no aguanto|no soporto|insoportable)/.test(sinDolorNegado)
+      && !/\b(no (es |fue |me duele |duele )?(mucho|tanto|fuerte|grave)|un poco|poquito|leve|apenas)\b/.test(sinDolorNegado);
+    return fuerte ? 'dolor_fuerte' : 'molestia';
+  }
+  const NEGADO = /\b(no|ya no|nada|sin|ningun|ninguna|tampoco)\b(\s+\w+){0,2}\s+$/;
+  const afirma = re => [...t.matchAll(new RegExp(re.source, 'g'))].some(m => !NEGADO.test(`${t.slice(0, m.index)} `));
+  if (afirma(/(facil|liviano|me sobr|podia mas|podria mas|suave|quedo corto)/)) return 'facil';
+  if (afirma(/(pesad|me costo|muy duro|dificil|reventad|muerto|agotad)/) || /(no pude|no llegue|no alcance)/.test(t)) return 'pesado';
   return null;
 }
 
@@ -48,10 +63,13 @@ export function leerNota(texto) {
  * @param o.candidato (musculo, excluir) => ejercicio del catálogo para agregar
  * @param o.alternativa (ejercicio_id, excluir) => ejercicio parecido para una máquina ocupada
  * @param o.incrementoDe (ej) => escalón en kg
+ * @param o.restoMin minutos que todavía faltan de lo que no son pesas (cardio y core por hacer): no son tiempo libre
+ * @param o.cambioPorNota (ejercicio_id, texto) => ejercicio del catálogo que la nota dice que se hace en su lugar
+ *                  (nucleo/cambio-por-nota.js: "Va a ser incline level row"), o null
  * @returns {{propuestas: object[], hechas: {[musculo]: number}}}
  *   propuesta: {id, tipo, ejercicio_id, nombre, accion (lo que va a hacer), hecho (lo que hizo), motivo, cambio}
  */
-export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = null, disponibles = null, prioridad = [], candidato = null, alternativa = null, incrementoDe = () => 2.5 } = {}) {
+export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = null, disponibles = null, prioridad = [], candidato = null, alternativa = null, incrementoDe = () => 2.5, restoMin = 0, cambioPorNota = null } = {}) {
   const ejs = dia?.ejercicios || [];
   const filas = e => registro[e.ejercicio_id] || [];
   const hechasDe = e => filas(e).filter(s => s?.hecho && deTrabajo(s));
@@ -64,6 +82,18 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
   }
   const empezada = ejs.some(e => filas(e).some(s => s?.hecho)) || Object.values(notas).some(Boolean);
   const propuestas = [];
+  // Dos ejercicios que son el mismo movimiento (nucleo/movimientos.js): se juntan en uno con las series de los dos, para
+  // no repetir el ejercicio ni perder series. Va desde que la sesión está en curso, antes de la primera serie.
+  for (const { queda, sobra } of repetidosDelDia(ejs, id => (registro[id] || []).some(s => s?.hecho))) {
+    if (hechasDe(sobra).length) continue;
+    const sumadas = Number(sobra.series) || 0, nombreQueda = porId.get(queda.ejercicio_id)?.nombre || queda.ejercicio_id;
+    const nombreSobra = porId.get(sobra.ejercicio_id)?.nombre || sobra.ejercicio_id;
+    propuestas.push({ id: `juntar:${sobra.ejercicio_id}:${queda.ejercicio_id}`, tipo: 'juntar', ejercicio_id: queda.ejercicio_id, sobra: sobra.ejercicio_id, nombre: nombreQueda,
+      series: Math.min(6, (Number(queda.series) || 0) + sumadas),
+      accion: `juntar ${nombreSobra} con ${nombreQueda}: ${Math.min(6, (Number(queda.series) || 0) + sumadas)} series en total`,
+      hecho: `Junté ${nombreSobra} con ${nombreQueda}`,
+      motivo: 'son el mismo ejercicio, y así no pierdes series' });
+  }
   if (!empezada) return { propuestas, hechas };
   const lleno = (ej, n) => ej.musculos_primarios.every(m => (hechas[m] || 0) >= n);
   const minimoHechas = ej => Math.min(...ej.musculos_primarios.map(m => hechas[m] || 0));
@@ -83,6 +113,16 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
     const h = hechasDe(e), quedan = faltan(e), nombre = ej.nombre, inc = incrementoDe(ej) || 2.5;
     const base = { ejercicio_id: e.ejercicio_id, nombre };
 
+    // La nota dice que se hace otro ejercicio ("Va a ser incline level row"): se cambia, y lo ya anotado pasa con él,
+    // porque se hizo en ese otro (Francisco, 1 de diciembre de 2026). Va antes que todo lo demás de la nota.
+    const otro = notas[e.ejercicio_id] && cambioPorNota ? cambioPorNota(e.ejercicio_id, notas[e.ejercicio_id]) : null;
+    if (otro && !ejs.some(x => x.ejercicio_id === otro.id)) {
+      const anotadas = filas(e).filter(s => s?.hecho).length;
+      return poner({ ...base, id: `nota-cambio:${e.ejercicio_id}:${otro.id}:${firma(notas[e.ejercicio_id])}`, tipo: 'reemplazar', a: otro.id, mover: true,
+        accion: `cambiarlo por ${otro.nombre}${anotadas ? ` y pasar ahí ${anotadas === 1 ? 'la serie anotada' : `las ${anotadas} series anotadas`}` : ''}`,
+        hecho: `Lo cambié por ${otro.nombre}${anotadas ? `, con ${anotadas === 1 ? 'la serie anotada' : `las ${anotadas} series anotadas`}` : ''}`,
+        motivo: `tu nota dice «${String(notas[e.ejercicio_id]).trim().slice(0, 60)}»` });
+    }
     // Notas: lo que la persona escribió de este ejercicio cambia lo que queda de él.
     const nota = leerNota(notas[e.ejercicio_id]);
     if (nota) {
@@ -108,6 +148,13 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
     const ult = h.slice(-2);
     const bajo = ult.length === 2 && ult.every(s => Number(s.reps) < (e.reps_min || 0));
     const alFallo = ult.length === 2 && ult.every(s => e.rir >= 1 && reservaDe(s) != null && reservaDe(s) <= 0);
+    // Bajo el rango pero sin llegar al fallo, y con dos o más series por hacer: el peso quedó alto. Se baja cerca de
+    // un 10% y se sigue, en vez de perder las series que quedan (revisión del 11 de noviembre de 2026).
+    if (quedan >= 2 && bajo && !alFallo && e.carga_kg && bajarA(Number(e.carga_kg), 0.9, inc) < Number(e.carga_kg)) {
+      const nuevo = bajarA(Number(e.carga_kg), 0.9, inc);
+      return poner({ ...base, id: `bajar-peso:${e.ejercicio_id}`, tipo: 'ajustar', carga_kg: nuevo, accion: `bajar a ${kgTexto(nuevo)} lo que queda`, hecho: `Bajé a ${kgTexto(nuevo)} lo que queda`,
+        motivo: `las dos últimas quedaron bajo ${e.reps_min} sin llegar al fallo: con menos peso entras al rango` });
+    }
     if (quedan && (bajo || alFallo)) {
       return poner({ ...base, id: `quitar-series:${e.ejercicio_id}`, tipo: 'quitar_series', series: h.length,
         accion: quedan === 1 ? 'quitar la serie que queda' : `quitar las ${quedan} que quedan`, hecho: quedan === 1 ? 'Quité la serie que quedaba' : `Quité las ${quedan} que quedaban`,
@@ -132,18 +179,31 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
       return poner({ ...base, id: `reserva:${e.ejercicio_id}`, tipo: 'ajustar', rir: e.rir + 1, accion: `dejar ${e.rir + 1} de reserva en vez de ${e.rir}`, hecho: `Ahora deja ${e.rir + 1} de reserva en vez de ${e.rir}`,
         motivo: `esos músculos ya llevan más de ${MUCHO} series hoy` });
     }
-    // Terminado, con todas las series fáciles y espacio en el músculo: una serie más, un escalón más arriba.
-    const faciles = h.length >= 2 && h.every(s => (reservaDe(s) != null && reservaDe(s) >= (e.rir ?? 2) + 1.5) || (Number(s.reps) > (e.reps_max || 99) && (reservaDe(s) ?? e.rir) >= (e.rir ?? 2)));
-    if (!quedan && faciles && !lleno(ej, MUCHO) && e.series < 6) {
+    // Todas las series fáciles y espacio en el músculo: una serie más, un escalón más arriba. Se avisa antes de la
+    // última serie, no después: con el ejercicio terminado la persona ya se fue de la máquina y el aviso llegaba tarde
+    // (Francisco, 1 de diciembre de 2026: "los ajustes en vivo deben ser rápidos y avisarlos antes"). Terminado sin
+    // aviso previo (por ejemplo, con las series marcadas juntas), se propone igual.
+    const faciles = h.length >= 1 && h.every(s => (reservaDe(s) != null && reservaDe(s) >= (e.rir ?? 2) + 1.5) || (Number(s.reps) > (e.reps_max || 99) && (reservaDe(s) ?? e.rir) >= (e.rir ?? 2)));
+    const antesDeLaUltima = quedan === 1 && h.length >= 1;
+    if (((!quedan && h.length >= 2) || antesDeLaUltima) && faciles && !lleno(ej, MUCHO) && e.series < 6) {
       const kg = Number(h.at(-1).kg), sube = kg > 0 ? kg + inc : null;
-      poner({ ...base, id: `agregar-serie:${e.ejercicio_id}`, tipo: 'agregar_serie', carga_kg: sube,
-        accion: `agregar una serie más${sube ? ` con ${kgTexto(sube)}` : ''}`, hecho: `Agregué una serie más${sube ? ` con ${kgTexto(sube)}` : ''}`, motivo: `te sobró en las ${h.length} series` });
+      const sobro = h.length === 1 ? 'la primera serie' : `las ${h.length} series`;
+      if (antesDeLaUltima) {
+        poner({ ...base, id: `agregar-serie:${e.ejercicio_id}`, tipo: 'agregar_serie', carga_kg: sube, antes_de_la_ultima: true,
+          accion: `agregar una serie más${sube ? ` y hacer lo que queda con ${kgTexto(sube)}` : ''}`, hecho: `Agregué una serie más${sube ? ` y subí a ${kgTexto(sube)} lo que queda` : ''}`,
+          motivo: `te sobró en ${sobro}: quedan 2 series, no te vayas de la máquina` });
+      } else {
+        poner({ ...base, id: `agregar-serie:${e.ejercicio_id}`, tipo: 'agregar_serie', carga_kg: sube,
+          accion: `agregar una serie más${sube ? ` con ${kgTexto(sube)}` : ''}`, hecho: `Agregué una serie más${sube ? ` con ${kgTexto(sube)}` : ''}`, motivo: `te sobró en ${sobro}` });
+      }
     }
   });
 
   // Todo lo de pesas hecho, con tiempo de sobra y un músculo del día corto: un ejercicio más para él.
   const pendientes = ejs.filter(e => cuenta(porId.get(e.ejercicio_id)) && faltan(e) > 0);
-  const sobra = disponibles == null ? 20 : disponibles - (minutos ?? 0);
+  // El cardio y el core que faltan también ocupan tiempo: antes se ofrecía un ejercicio más "porque quedan 20
+  // minutos" con 20 minutos de escaladora por hacer (Francisco, 11 de noviembre de 2026).
+  const sobra = disponibles == null ? 20 : disponibles - (minutos ?? 0) - (Number(restoMin) || 0);
   if (!pendientes.length && candidato && sobra >= 12 && flojos < 2) {
     const delDia = [...new Set(ejs.flatMap(e => (cuenta(porId.get(e.ejercicio_id)) ? porId.get(e.ejercicio_id).musculos_primarios : [])))];
     const m = [...prioridad, ...delDia].find(x => delDia.includes(x) && (hechas[x] || 0) < MUCHO - 2);
@@ -168,9 +228,18 @@ export function aplicarViva(ejercicios, p, registro = {}, nuevoEjercicio = null)
   let ahora = antes;
   if (p.tipo === 'quitar_series' && i >= 0) { lista[i].series = Math.max(hechas(lista[i].ejercicio_id), Math.min(lista[i].series, p.series)); ahora = describir(lista[i]); }
   else if (p.tipo === 'quitar_ejercicio' && i >= 0 && !hechas(lista[i].ejercicio_id)) { lista.splice(i, 1); ahora = 'fuera por hoy'; }
+  else if (p.tipo === 'juntar' && i >= 0) {
+    const j = lista.findIndex(e => e.ejercicio_id === p.sobra);
+    if (j >= 0 && !hechas(p.sobra)) {
+      lista[i].series = Math.max(hechas(lista[i].ejercicio_id), p.series);
+      lista.splice(j, 1);
+      ahora = describir(lista[j < i ? i - 1 : i]);
+    }
+  }
   else if (p.tipo === 'agregar_serie' && i >= 0) { lista[i].series += 1; if (p.carga_kg) lista[i].carga_kg = p.carga_kg; ahora = describir(lista[i]); }
   else if (p.tipo === 'ajustar' && i >= 0) { if (p.carga_kg != null) lista[i].carga_kg = p.carga_kg; if (p.rir != null) lista[i].rir = p.rir; ahora = describir(lista[i]); }
-  else if (p.tipo === 'reemplazar' && i >= 0 && !hechas(lista[i].ejercicio_id) && nuevoEjercicio) {
+  // Con la nota que dice que se hace otro (p.mover), las series anotadas pasan al nuevo: la app las mueve en el registro.
+  else if (p.tipo === 'reemplazar' && i >= 0 && (p.mover || !hechas(lista[i].ejercicio_id)) && nuevoEjercicio && !lista.some(e => e.ejercicio_id === p.a)) {
     lista[i] = nuevoEjercicio(p.a, i, lista[i]);
     ahora = `${lista[i].nombre}: ${describir(lista[i])}`;
   }

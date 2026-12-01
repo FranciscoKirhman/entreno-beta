@@ -1,10 +1,11 @@
 // Revisa un plan antes de guardarlo, venga del motor de reglas, del coach Pro o de la IA de la persona.
 // Si hay errores, el plan no se guarda: se reintenta o se usa el plan de reglas.
 import { tieneEquipo, nivelAlcanza, articulacionesBloqueadas, cargaZonaBloqueada } from './catalogo.js';
-import { incrementoPara, duracionSesion, volumenParaTopes, lugaresDe, topeMancuerna, conDosMancuernas } from './motor-plan.js';
+import { incrementoPara, duracionSesion, volumenParaTopes, lugaresDe, topeMancuerna, conDosMancuernas, CARGA_MAXIMA_KG } from './motor-plan.js';
 import { grupos } from './superseries.js';
 import { conSemanasPrevias } from './semanas-plan.js';
 import { seriesPorMusculo, SERIES_SESION } from './fatiga-sesion.js';
+import { repetidosDelDia } from './movimientos.js';
 
 const CONTADOS = ['femoral', 'gluteo', 'cuadriceps', 'aductor_abductor', 'espalda', 'pecho', 'hombro', 'biceps', 'triceps'];
 
@@ -57,7 +58,7 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
       if (!(e.rir >= rirMinimo && e.rir <= 5)) err('reserva', `${ej.nombre}: ${e.rir} repeticiones de reserva; el mínimo para ti es ${rirMinimo}.`, en);
       if (e.carga_kg != null) {
         const inc = incrementoPara(ej, lugar);
-        if (!(e.carga_kg > 0 && e.carga_kg < 500)) err('carga', `${ej.nombre}: ${e.carga_kg} kg no es válido.`, en);
+        if (!(e.carga_kg > 0 && e.carga_kg < CARGA_MAXIMA_KG)) err('carga', `${ej.nombre}: ${e.carga_kg} kg no es válido.`, en);
         // Solo donde el peso se arma con discos o mancuernas fijas: las máquinas y poleas tienen placas de otros pesos
         // (61 kg en un curl femoral es normal) y el aviso se repetía en cada propuesta.
         else if (inc && ['barra_rack', 'smith', 'mancuernas', 'kettlebells'].some(q => ej.equipamiento.includes(q)) && Math.abs(e.carga_kg / inc - Math.round(e.carga_kg / inc)) > 1e-6
@@ -92,6 +93,12 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
         if (n <= SERIES_SESION.aviso) continue;
         const texto = `${dia.fecha}: ${n} series de ${m} en una sola sesión. Sobre ${SERIES_SESION.aviso}, cada serie extra rinde poco y cansa igual.`;
         (n > SERIES_SESION.tope && !edicionPersona ? err : adv)('series_sesion', texto, { ...donde, musculo: m, valor: n });
+      }
+      // Dos ejercicios del mismo movimiento el mismo día (nucleo/movimientos.js): es repetir el ejercicio. Se avisa; la
+      // sesión en curso los junta (nucleo/sesion-viva.js) y la app no los vuelve a sumar.
+      for (const { queda, sobra } of repetidosDelDia(dia.ejercicios || [])) {
+        const n = id => indice.porId.get(id)?.nombre || id;
+        adv('ejercicio_repetido', `${dia.fecha}: ${n(sobra.ejercicio_id)} es el mismo ejercicio que ${n(queda.ejercicio_id)}. Mejor uno solo con las series de los dos.`, { ...donde, ejercicio_id: sobra.ejercicio_id });
       }
       // Un básico casi al fallo temprano, con más trabajo del mismo músculo después, deja sin margen lo que sigue. La
       // semana 3 baja la reserva a propósito.

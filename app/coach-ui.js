@@ -27,6 +27,12 @@ import { semanaAMedias } from '../nucleo/semana-a-medias.js';
 import { ofertaDeTiempo } from '../nucleo/tiempo-sesion.js';
 import { esAsistido } from '../nucleo/catalogo.js';
 import { historiasDeHoy, idHistoria } from '../nucleo/historias.js';
+import { resumenSesionEnCurso } from '../nucleo/sesion-en-curso.js';
+import { sesionEnCurso } from './pantalla.js';
+import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
+import { ejerciciosMencionados } from '../nucleo/ejercicios-mencionados.js';
+import { miniatura } from './imagenes.js';
+import { sinGuiones } from '../nucleo/sin-guiones.js';
 
 const borradores = new WeakMap(), decisiones = new WeakSet();
 let consultaActual = null, limpiarRedaccion = () => {}, irActual = null, estadoChatTexto = null, pidiendoIdeas = null;
@@ -212,6 +218,8 @@ export function vistaCoach(ir, mensajeInicial) {
   $('vista-coach').addEventListener('click', ev => {
     const b = ev.target.closest('[data-coach-ir]');
     if (b) return ir(b.dataset.coachIr);
+    const ej = ev.target.closest('[data-ver-ejercicio]');
+    if (ej) return ir('ejercicio', { id: ej.dataset.verEjercicio, desde: 'coach' });
     if (ev.target.closest('[data-deshacer]')) deshacerCambio(ir);
   });
   chat.addEventListener('click', async ev => {
@@ -248,15 +256,9 @@ export function vistaCoach(ir, mensajeInicial) {
       delete persona.consulta;
       return enviar(persona.texto, ir, null, { existente: persona });
     }
-    decisiones.add(msg);
     b.closest('.opciones-chat')?.querySelectorAll('button').forEach(x => { x.disabled = true; });
-    try {
-      const aceptada = await decidir(op.accion, op.etiqueta, ir);
-      if (E !== estadoVista || nube.usuarioId() !== usuarioVista) return;
-      if (aceptada) { msg.opciones = null; msg.estadoPropuesta = op.accion.tipo === 'confirmar_ia' ? 'aplicada' : op.accion.tipo === 'descartar_ia' ? 'descartada' : null; }
-      else if (op.accion.id && E.chatPorTraer?.id === op.accion.id) msg.estadoPropuesta = 'por_comprobar';
-      guardar();
-    } finally { decisiones.delete(msg); if (vigente()) actualizarChat(ir, { respuesta: true, seguir: true, enfocar: true }); }
+    try { await ejecutarOpcion(msg, op, ir); }
+    finally { if (vigente()) actualizarChat(ir, { respuesta: true, seguir: true, enfocar: true }); }
   });
   // La pregunta por las sesiones sin registro (abajo, como mensaje del coach): cada respuesta se ve en el chat, como si
   // se hubiera escrito. Con dos o más, en el calendario se tocan las que se hicieron y "Guardar" las anota todas.
@@ -468,8 +470,9 @@ export function marcarNovedadCoach() {
   document.querySelector('#nav [data-ir="coach"]')?.classList.toggle('con-novedad', Boolean(E.chatSinLeer));
 }
 /** Deja el mensaje a la vista en el chat y lo manda en cuanto se pueda (con señal y el permiso de la IA). */
-export function mandarAlCoach({ texto, paraIA, modo, tipo, sesionId }) {
-  E.chat.push({ rol: 'persona', texto, tipo, modo, ...(paraIA && paraIA !== texto ? { paraIA } : {}), ...(sesionId ? { sesionId } : {}), porEnviar: true });
+export function mandarAlCoach({ texto, paraIA, modo, tipo, sesionId, notaEj }) {
+  // notaEj: la nota de un ejercicio enviada en plena sesión; con eso Hoy muestra la respuesta bajo la nota (nucleo/nota-al-coach.js).
+  E.chat.push({ rol: 'persona', texto, tipo, modo, ...(paraIA && paraIA !== texto ? { paraIA } : {}), ...(sesionId ? { sesionId } : {}), ...(notaEj ? { notaEj } : {}), porEnviar: true });
   guardar(); avisoChat();
   pintarChat();
   procesarColaCoach();
@@ -651,8 +654,44 @@ function mostrarUltimaRespuesta(estado, usuario, enfocar) {
   });
 }
 
+/** Una opción de un mensaje del coach, tocada en el chat o bajo la nota de un ejercicio: la misma vista previa, la
+ *  misma confirmación y el mismo registro en el chat. deNota marca lo que se agrega al chat para mostrarlo bajo esa nota. */
+async function ejecutarOpcion(msg, op, ir, { deNota } = {}) {
+  const estado = E, uid = nube.usuarioId();
+  decisiones.add(msg);
+  try {
+    const aceptada = await decidir(op.accion, op.etiqueta, ir, { deNota });
+    if (E !== estado || nube.usuarioId() !== uid) return;
+    if (aceptada) { msg.opciones = null; msg.estadoPropuesta = op.accion.tipo === 'confirmar_ia' ? 'aplicada' : op.accion.tipo === 'descartar_ia' ? 'descartada' : null; }
+    else if (op.accion.id && E.chatPorTraer?.id === op.accion.id) msg.estadoPropuesta = 'por_comprobar';
+    guardar();
+  } finally { decisiones.delete(msg); if (deNota) pintarChat(); } // en el chat, quien llama repinta
+}
+/**
+ * Bajo la nota de un ejercicio (app/hoy.js): la respuesta del coach con su formato, su propuesta y sus botones, los
+ * mismos del chat (Francisco, 12 de noviembre de 2026: "la respuesta sirve, pero podría tener botones"). Los botones
+ * llevan data-msg y data-opcion, como en el chat; elegirOpcionNota los ejecuta.
+ * @param i índice del mensaje del coach en E.chat
+ */
+export function respuestaCoachHtml(i, { sugerencias = false } = {}) {
+  const m = E.chat[i];
+  if (!m) return '';
+  const opciones = opcionesMensaje(m), ocupada = decisiones.has(m);
+  return `<div class="texto-chat">${textoRico(m.texto)}</div>${mencionadosHtml(m.texto)}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${sugerencias && m.sugerencias?.length && !opciones?.length ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia" data-nota-sugerencia="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}`;
+}
+/** Un botón tocado bajo la nota: "ir" navega; reintentar y activar el permiso viven en el chat; lo demás, como en el chat.
+ *  Devuelve true si se quedó en la sesión. */
+export async function elegirOpcionNota(i, k, ir, deNota) {
+  const msg = E.chat[i], op = msg && opcionesMensaje(msg)?.[k];
+  if (!op || decisiones.has(msg)) return;
+  if (op.accion.tipo === 'ir') { ir(op.accion.vista); return false; }
+  if (['reintentar', 'activar_chat'].includes(op.accion.tipo)) { ir('coach'); return false; }
+  await ejecutarOpcion(msg, op, ir, { deNota });
+  return true; // sigue en la sesión: hay que repintarla (el plan pudo cambiar)
+}
+
 /** Ejecuta una opción (del chat o de la revisión): la deja escrita como respuesta de la persona y aplica su resultado. */
-async function decidir(accion, etiqueta, ir) {
+async function decidir(accion, etiqueta, ir, { deNota } = {}) {
   const estado = E, uid = nube.usuarioId();
   const vigente = () => E === estado && uid === nube.usuarioId();
   if (accion.tipo === 'anotar_pasado') {
@@ -663,7 +702,8 @@ async function decidir(accion, etiqueta, ir) {
     guardar();
     ir('pasado'); return true;
   }
-  E.chat.push({ rol: 'persona', texto: etiqueta });
+  const marca = deNota ? { deNota } : {};
+  E.chat.push({ rol: 'persona', texto: etiqueta, ...marca });
   let r, aceptada = true;
   if (accion.tipo === 'confirmar_ia' || accion.tipo === 'descartar_ia') {
     try {
@@ -702,7 +742,7 @@ async function decidir(accion, etiqueta, ir) {
   // Mover o intercambiar con un toque, sin otra pregunta: se puede deshacer ahí mismo.
   const conDeshacer = r.plan && !aviso && ['intercambiar', 'mover'].includes(accion.accion?.tipo) && E.cambiosPlan?.[0]?.cuando;
   if (conDeshacer) for (const m of E.chat) delete m.deshacer;
-  E.chat.push({ rol: 'coach', app: true, texto: aviso || r.texto, opciones: r.opciones || (cambio ? irA(r.ir) : null), semana: r.semana || null, calendario: r.calendario || null, ...(conDeshacer ? { deshacer: conDeshacer } : {}) });
+  E.chat.push({ rol: 'coach', app: true, texto: aviso || r.texto, opciones: r.opciones || (cambio ? irA(r.ir) : null), semana: r.semana || null, calendario: r.calendario || null, ...(conDeshacer ? { deshacer: conDeshacer } : {}), ...marca });
   guardar();
   return aceptada;
 }
@@ -840,11 +880,24 @@ function opcionesMensaje(m) {
     ? [{ etiqueta: 'Completar mi perfil', accion: { tipo: 'ir', vista: 'perfil' } }] : null;
 }
 
+/** Los botones de un mensaje del coach (en el chat y bajo la nota de un ejercicio). */
+const opcionesHtml = (opciones, i, ocupada) => `<div class="opciones-chat" ${ocupada ? 'aria-busy="true"' : ''}>${opciones.map((o, k) => `<button type="button" ${ocupada ? 'disabled' : ''} class="boton${['confirmar', 'confirmar_ia', 'aceptar_alternativa'].includes(o.accion?.tipo) && k === 0 ? ' primario' : ''}" data-msg="${i}" data-opcion="${k}"${o.letra ? ` aria-label="${esc(`Opción ${o.letra}: ${o.etiqueta}`)}"` : ''}>${o.letra ? `<b class="letra-opcion" aria-hidden="true">${esc(o.letra)}</b>` : ''}${esc(o.etiqueta)}</button>${o.nota ? `<span class="pequeno suave nota-opcion">${esc(o.nota)}</span>` : ''}${o.avisos?.length ? `<span class="pequeno suave">${esc(o.avisos.join(' '))}</span>` : ''}`).join('')}</div>`;
+
+/**
+ * Los ejercicios que nombra el coach, con su imagen (nucleo/ejercicios-mencionados.js): se tocan para abrir la ficha.
+ * Va bajo el texto en el chat, bajo la nota de un ejercicio y en el comentario del resumen.
+ */
+export function mencionadosHtml(texto) {
+  const ids = ejerciciosMencionados(texto, indice);
+  return ids.length ? `<div class="ejs-mencionados" role="group" aria-label="Ejercicios nombrados">${ids.map(id => `<button type="button" class="ej-mencionado" data-ver-ejercicio="${esc(id)}" aria-label="${esc(`Ver ${indice.porId.get(id).nombre}`)}">${miniatura(id, 'miniatura chica')}<span>${esc(indice.porId.get(id).nombre)}</span></button>`).join('')}</div>` : '';
+}
+
 /** El texto de la IA con formato simple y seguro: párrafos, **negrita** y listas con "- ". Todo se escapa antes. */
-export function textoRico(t) {
+export function textoRico(t, { conservarGuiones = false } = {}) {
   const linea = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   const bloques = [];
-  for (const l of String(t || '').split('\n')) {
+  // Lo que escribe el coach sale sin guiones (nucleo/sin-guiones.js); lo que escribió la persona no se toca.
+  for (const l of (conservarGuiones ? String(t || '') : sinGuiones(t)).split('\n')) {
     const item = l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)$/), titulo = l.match(/^\s*#{1,4}\s+(.*)$/);
     if (item) { const u = bloques.at(-1); if (u?.tipo === 'ul') u.items.push(item[1]); else bloques.push({ tipo: 'ul', items: [item[1]] }); }
     else if (titulo) bloques.push({ tipo: 'h', texto: titulo[1] });
@@ -866,7 +919,7 @@ function calendarioChatHtml(cal, i, activo) {
   const celda = d => {
     const num = Number(d.fecha.slice(8));
     const clase = d.letra ? 'cal-naranjo' : d.tipo === 'faltada' ? 'cal-rojo' : d.tipo === 'hecha' ? 'cal-verde' : d.tipo === 'sesion' || d.tipo === 'saltada' ? 'cal-gris' : d.fecha === f0 ? 'cal-azul' : 'rev-libre';
-    const marca = d.letra || (d.tipo === 'faltada' ? '×' : d.tipo === 'hecha' ? '✓' : d.tipo === 'sesion' ? '•' : d.tipo === 'saltada' ? '×' : d.tipo === 'no_puedo' ? '–' : d.fecha === f0 ? 'Hoy' : '');
+    const marca = d.letra || (d.tipo === 'faltada' ? '×' : d.tipo === 'hecha' ? '✓' : d.tipo === 'sesion' ? '•' : d.tipo === 'saltada' ? '×' : d.tipo === 'no_puedo' ? '·' : d.fecha === f0 ? 'Hoy' : '');
     const que = d.tipo === 'faltada' ? `${d.foco}, la que no hiciste` : d.foco ? `${d.foco}${d.tipo === 'hecha' ? ', hecha' : d.tipo === 'saltada' ? ', saltada' : ''}` : d.tipo === 'no_puedo' ? 'no puedes entrenar' : 'libre';
     const nombre = `${mayus(diaCorto(d.fecha))}: ${d.letra ? `opción ${d.letra}, ` : ''}${que}`;
     if (activo && d.elegible) return `<button type="button" class="cal-dia cal-elegible${d.letra ? ' cal-naranjo' : d.fecha === f0 ? ' cal-azul' : ''}" data-cal-elegir="${d.fecha}" data-msg="${i}" aria-label="${esc(`Ponerla el ${diaCorto(d.fecha)}${d.letra ? ` (opción ${d.letra})` : ''}`)}"><span>${num}</span><small>${esc(d.letra || (d.fecha === f0 ? 'Hoy' : '+'))}</small></button>`;
@@ -890,7 +943,7 @@ function burbuja(m, i) {
   const cabeza = etiqueta ? `<span class="tipo-mensaje">${icono(m.tipo === 'revision' || m.tipo === 'descarga' || m.tipo === 'semana_a_medias' ? 'calendario' : m.tipo === 'sesion' ? 'pesa' : 'lapiz', 'icono icono-chico')} ${etiqueta}${m.porEnviar ? ` · ${esperaTexto()}` : ''}</span>` : '';
   // Lo escrito sin señal: el mensaje queda a la vista, más tenue, con "En espera" debajo.
   const espera = m.porEnviar && !etiqueta ? `<span class="estado-envio">En espera · ${esperaTexto()}</span>` : '';
-  return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja ${m.rol}${etiqueta ? ' automatico' : ''}${espera ? ' en-espera' : ''}${m.propuesta ? ' con-propuesta' : ''}">${cabeza}<div class="texto-chat">${m.rol === 'coach' || etiqueta ? textoRico(m.texto) : esc(m.texto)}${m.enlace ? ` <a class="enlace" href="${esc(m.enlace)}" target="_blank" rel="noopener">Ver videos</a>` : ''}</div>${calendario}${semana}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado }) : ''}${opciones?.length ? `<div class="opciones-chat" ${ocupada ? 'aria-busy="true"' : ''}>${opciones.map((o, k) => `<button type="button" ${ocupada ? 'disabled' : ''} class="boton${['confirmar', 'confirmar_ia', 'aceptar_alternativa'].includes(o.accion?.tipo) && k === 0 ? ' primario' : ''}" data-msg="${i}" data-opcion="${k}"${o.letra ? ` aria-label="${esc(`Opción ${o.letra}: ${o.etiqueta}`)}"` : ''}>${o.letra ? `<b class="letra-opcion" aria-hidden="true">${esc(o.letra)}</b>` : ''}${esc(o.etiqueta)}</button>${o.nota ? `<span class="pequeno suave nota-opcion">${esc(o.nota)}</span>` : ''}${o.avisos?.length ? `<span class="pequeno suave">${esc(o.avisos.join(' '))}</span>` : ''}`).join('')}</div>` : ''}${m.deshacer ? '<button type="button" class="enlace deshacer-chat" data-deshacer>Deshacer</button>' : ''}${m.sugerencias?.length && i === E.chat.length - 1 ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia">${esc(x)}</button>`).join('')}</div>` : ''}</div>${espera}`;
+  return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja ${m.rol}${etiqueta ? ' automatico' : ''}${espera ? ' en-espera' : ''}${m.propuesta ? ' con-propuesta' : ''}">${cabeza}<div class="texto-chat">${m.rol === 'coach' || etiqueta ? textoRico(m.texto, { conservarGuiones: m.rol !== 'coach' }) : esc(m.texto)}${m.enlace ? ` <a class="enlace" href="${esc(m.enlace)}" target="_blank" rel="noopener">Ver videos</a>` : ''}</div>${m.rol === 'coach' ? mencionadosHtml(m.texto) : ''}${calendario}${semana}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${m.deshacer ? '<button type="button" class="enlace deshacer-chat" data-deshacer>Deshacer</button>' : ''}${m.sugerencias?.length && i === E.chat.length - 1 ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia">${esc(x)}</button>`).join('')}</div>` : ''}</div>${espera}`;
 }
 
 /**
@@ -929,6 +982,17 @@ async function aceptarConTexto({ msg, op }, texto, ir, borrador) {
   } finally { decisiones.delete(msg); if (E === estado && $('vista-coach')?.isConnected) actualizarChat(ir, { respuesta: true, seguir: true }); }
 }
 
+/** Con una sesión empezada, la sesión como está en este teléfono, para mandarla junto al mensaje del chat: el servidor
+ *  solo conoce el plan guardado y no ve lo que se cambió ni lo que ya se hizo (nucleo/sesion-en-curso.js). Va en un
+ *  campo aparte del mensaje. Solo en el chat normal; '' si no hay sesión. */
+function sesionParaChat(modo) {
+  try {
+    if (modo !== 'chat' || !sesionEnCurso()) return '';
+    const f = fechaSesionActiva(E, hoy()), dia = sesionDe(E.plan, f);
+    const inicio = E.inicioSesion?.[f], minutos = inicio ? (Date.now() - new Date(inicio).getTime()) / 6e4 : null;
+    return resumenSesionEnCurso(dia, E.registro[f] || {}, { nombreDe: e => e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || 'Ejercicio', minutos: minutos > 0 && minutos < 600 ? minutos : null });
+  } catch { return ''; }
+}
 /** existente: un mensaje que ya está en el chat esperando salir (nota de sesión o revisión semanal). */
 async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
   recuperarConsultaInterrumpida();
@@ -967,7 +1031,7 @@ async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
     if (enVista()) actualizarChat(ir);
     try {
       const historial = historialParaIA(E.chat.slice(0, E.chat.indexOf(persona)));
-      const ia = await nube.chat(persona.paraIA || texto, historial, archivo ? { tipo: archivo.tipo, texto: archivo.texto } : null, modo, persona.consulta);
+      const ia = await nube.chat(persona.paraIA || texto, historial, archivo ? { tipo: archivo.tipo, texto: archivo.texto } : null, modo, persona.consulta, sesionParaChat(modo));
       if (E !== estado || usuario !== nube.usuarioId()) return false;
       if (ia.estado === 'pensando') { consultaActual = null; esperarRespuesta(mensaje); return false; } // ya la estaba respondiendo
       E.chat = E.chat.filter(m => m !== mensaje);
@@ -1006,7 +1070,10 @@ async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
   } else {
     // Sin cuenta o sin señal: se dice qué falta y lo escrito queda en el borrador.
     completada = false;
-    E.chat.push({ rol: 'coach', app: true, texto: r.texto, ...(!nube.usuarioId() ? { opciones: [{ etiqueta: 'Entrar a mi cuenta', accion: { tipo: 'ir', vista: 'mas' } }] } : {}) });
+    // El mismo mensaje enviado otra vez (lo escrito sigue en el campo): no se repite el par, solo se avisa.
+    const antes = E.chat.at(-3), aviso = E.chat.at(-2);
+    if (aviso?.app && aviso.texto === r.texto && antes?.rol === 'persona' && antes.texto === texto) { E.chat.pop(); avisar(r.texto); }
+    else E.chat.push({ rol: 'coach', app: true, texto: r.texto, ...(!nube.usuarioId() ? { opciones: [{ etiqueta: 'Entrar a mi cuenta', accion: { tipo: 'ir', vista: 'mas' } }] } : {}) });
   }
   if (completada && !existente) {
     if (borrador.texto.trim() === texto.trim()) borrador.texto = E.borradorChat = '';

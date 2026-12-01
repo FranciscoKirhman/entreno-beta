@@ -5,20 +5,28 @@
 // de 90 minutos duraban 112 a 115.
 //
 // Entre dos series marcadas pasa el descanso más la serie siguiente: el descanso es ese intervalo menos lo que dura la
-// serie (4 segundos por repetición, como el modelo). No cuentan los intervalos de menos de 15 segundos (series marcadas
+// serie: 4 segundos por repetición, como el modelo, el doble si se hace un lado y después el otro, y 20 segundos de
+// preparar y anotar (sentarse y ajustar la máquina, tomar las mancuernas, escribir las repeticiones). Sin esos 20
+// segundos ni los dos lados, la serie misma quedaba contada como descanso (Francisco, 1 de diciembre de 2026: "esto no
+// toma en cuenta el tiempo de realizar el ejercicio mismo"). No cuentan los intervalos de menos de 15 segundos (series marcadas
 // juntas, al final) ni los de más de 8 minutos (una pausa, una interrupción o una serie que se marcó tarde): esos se
 // cuentan aparte. En una superserie, el descanso es el de cada vuelta (de la última serie de la vuelta a la primera de
 // la siguiente); el paso de un ejercicio a otro dentro de la vuelta no es descanso.
 
-export const DESCANSOS = { minimo: 15, maximo: 480, cambioModelo: 60, segPorRep: 4, minimoMedidos: 4 };
+export const DESCANSOS = { minimo: 15, maximo: 480, cambioModelo: 60, segPorRep: 4, preparacion: 20, minimoMedidos: 4 };
 
 const mediana = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return Math.round(s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2); };
 const TRABAJO = new Set(['normal', 'fallo']);
 
-/** Segundos que dura una serie: repeticiones a 4 segundos, segundos tal cual y metros a 1 por segundo. */
-function duracionSerie(e, fila) {
+/** De a un lado por vez: las repeticiones se hacen dos veces. */
+export const deUnLado = ej => Boolean(ej) && (ej.patron === 'unilateral_pierna' || /\b(a un brazo|a una pierna|unilateral)\b/i.test(ej.nombre || ''));
+
+/** Segundos que dura una serie: repeticiones a 4 segundos (por lado), segundos tal cual y metros a 1 por segundo, más
+ *  lo que toma prepararla y anotarla. */
+export function duracionSerie(e, fila, ej = null) {
   const n = Number(fila?.reps) || ((Number(e.reps_min) || 0) + (Number(e.reps_max) || 0)) / 2 || 10;
-  return e.unidad === 'seg' || e.unidad === 'm' ? n : n * DESCANSOS.segPorRep;
+  const trabajo = e.unidad === 'seg' || e.unidad === 'm' ? n : n * DESCANSOS.segPorRep * (deUnLado(ej) ? 2 : 1);
+  return trabajo + DESCANSOS.preparacion;
 }
 
 /**
@@ -51,7 +59,7 @@ export function descansosDeSesion({ ejercicios = [], filas = [], tipoDe, porId }
     const intervalo = (b.t - a.t) / 1000;
     if (intervalo < DESCANSOS.minimo) continue;
     if (intervalo > DESCANSOS.maximo) { largas++; continue; }
-    const real = Math.max(0, intervalo - duracionSerie(b.e, b.fila));
+    const real = Math.max(0, intervalo - duracionSerie(b.e, b.fila, porId.get(b.e.ejercicio_id)));
     const g = grupo(b.e), mismoGrupo = g && a.e.superserie === b.e.superserie;
     let pedido;
     if (a.k === b.k) pedido = Number(a.e.descanso_seg) || 90;

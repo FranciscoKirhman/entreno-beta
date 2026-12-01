@@ -1,3 +1,4 @@
+import { modoCardio } from './unidades.js';
 import { duracionEstimada, pesasReales } from './modelo-tiempo.js';
 export { duracionEstimada } from './modelo-tiempo.js';
 // Motor de reglas: arma un plan de 4 semanas sin IA. Es el plan del plan Gratis y la base que el coach
@@ -6,6 +7,8 @@ import { calentamientoDeSesion, minutosCalentamiento } from './calentamiento-ses
 import { conFatigaPrevia } from './fatiga-sesion.js';
 import { grupos } from './superseries.js';
 import { nivelAlcanza, tieneEquipo, articulacionesBloqueadas, cargaZonaBloqueada, esAsistido } from './catalogo.js';
+import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
+import { mismoMovimiento } from './movimientos.js';
 
 // ── Plantillas de día ───────────────────────────────────────────────────────
 // Cada hueco es [patrón, prioridad]. Prioridad 1 va primero y es lo último que se salta si falta tiempo.
@@ -132,7 +135,8 @@ export function ayudaInicial(registros) {
   const conAyuda = registros.filter(s => Number(s.carga_kg) > 0);
   if (!conAyuda.length) return null;
   const ultima = conAyuda.reduce((m, s) => ((s.fecha || '') > m ? s.fecha || '' : m), '');
-  return Math.min(...conAyuda.filter(s => (s.fecha || '') === ultima).map(s => Number(s.carga_kg)));
+  const ayuda = Math.min(...conAyuda.filter(s => (s.fecha || '') === ultima).map(s => Number(s.carga_kg)));
+  return ayuda < CARGA_MAXIMA_KG ? ayuda : null; // una ayuda mal escrita no pasa al plan
 }
 
 const n = v => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -166,6 +170,9 @@ export function e1rmReferencia(registros = []) {
   return mediana(validas.filter(s => ultimas.includes(s.fecha || '')).map(e1rm));
 }
 
+/** Sobre esto un peso no es creíble: el validador (nucleo/validador.js, regla carga) rechaza 500 kg o más. */
+export const CARGA_MAXIMA_KG = 500;
+
 /** Carga para hacer `reps` dejando `rir` en reserva, según las dos últimas sesiones (e1rmReferencia). Nunca más de un
  *  15% sobre lo más pesado que ya levantó: si un dato viene mal, el plan no puede mandar a levantar de más. */
 export function cargaInicial(registros, reps, rir, incremento, maximo) {
@@ -176,7 +183,9 @@ export function cargaInicial(registros, reps, rir, incremento, maximo) {
   carga = Math.min(carga, Math.max(masPesada * 1.15, masPesada + incremento));
   carga = Math.floor(carga / incremento) * incremento;
   if (maximo) carga = Math.min(carga, maximo);
-  return carga > 0 ? Number(carga.toFixed(2)) : null;
+  // Un historial con un peso mal escrito (999 kg) no puede dar un plan que el validador rechaza (acepta menos de 500):
+  // sin peso, la persona lo elige y la app aprende de lo que anote.
+  return carga > 0 && carga < CARGA_MAXIMA_KG ? Number(carga.toFixed(2)) : null;
 }
 
 /**
@@ -264,11 +273,15 @@ export function prescripcion(ej, prioridad, d) {
   if (suave && !compuesto) series = 2;
   const rir = Math.max(compuesto ? d.rir_objetivo.compuestos : d.rir_objetivo.aislamiento, d.rir_minimo);
   const descanso = ej.tipo === 'core' ? 60 : !compuesto ? 75 : prioridad === 1 ? (fuerza ? 180 : 150) : 120;
-  // Cardio agregado a la sesión (escaladora, trotadora): una serie de 10 a 20 minutos, sin descanso después.
-  if (ej.tipo === 'cardio') return { series: 1, reps_min: 10, reps_max: 20, unidad: 'reps', rir: Math.min(5, rir), descanso_seg: 0 };
+  // Cardio agregado a la sesión. El que se anota en pisos o km y tiempo (escaladora, trotadora, caminata, trote): una
+  // serie de 10 a 20 minutos. Los demás (saltos de tijera, patinador) van por segundos: 2 a 3 minutos, como al
+  // agregarlos desde el banco (nucleo/editar-sesion.js). Sin descanso después.
+  if (ej.tipo === 'cardio') return modoCardio({ ejercicio_id: ej.id })
+    ? { series: 1, reps_min: 10, reps_max: 20, unidad: 'reps', rir: Math.min(RIR_MAXIMO_ESCALA, rir), descanso_seg: 0 }
+    : { series: 1, reps_min: 120, reps_max: 180, unidad: 'seg', rir: Math.min(RIR_MAXIMO_ESCALA, rir), descanso_seg: 0 };
   // Transporte con peso (caminata del granjero): se mide en metros, con descanso de accesorio.
-  if (ej.patron === 'transporte') return { series: suave ? 2 : 3, reps_min: 20, reps_max: 40, unidad: 'm', rir: Math.min(5, rir), descanso_seg: 90 };
-  return { series, reps_min: reps[0], reps_max: reps[1], unidad: porTiempo ? 'seg' : 'reps', rir: Math.min(5, rir), descanso_seg: descanso };
+  if (ej.patron === 'transporte') return { series: suave ? 2 : 3, reps_min: 20, reps_max: 40, unidad: 'm', rir: Math.min(RIR_MAXIMO_ESCALA, rir), descanso_seg: 90 };
+  return { series, reps_min: reps[0], reps_max: reps[1], unidad: porTiempo ? 'seg' : 'reps', rir: Math.min(RIR_MAXIMO_ESCALA, rir), descanso_seg: descanso };
 }
 
 /**
@@ -391,7 +404,9 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     const tecnicaFloja = ['no', 'mas_o_menos'].includes(tecnica[TECNICA_DE[patron]]);
     const cand = indice.ejercicios.filter(e => e.patron === patron && tieneEquipo(e, equipo)
       && nivelAlcanza(d.nivel, e.nivel_minimo) && !prohibidos.has(e.id)
-      && !cargaZonaBloqueada(e, bloqueadas) && !usadosDia.has(e.id));
+      && !cargaZonaBloqueada(e, bloqueadas) && !usadosDia.has(e.id)
+      // Nunca dos del mismo movimiento el mismo día (nucleo/movimientos.js): lateral en polea a uno y a dos brazos es repetir.
+      && ![...usadosDia].some(id => mismoMovimiento(id, e.id)));
     if (!cand.length) return null;
     const puntaje = e => {
       let p = e.preferencia * 10;
@@ -763,7 +778,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
           ...zonasCalentar.map(z => CALENTAMIENTO_ZONA[z]).filter(Boolean),
         ],
         cardio: cardio(x, i),
-        ejercicios: x.ejercicios.map(e => (descarga ? comoDescarga(e) : { ...e, rir: Math.min(5, conservadora ? Math.max(e.rir, 3) : rirSemana(e)) })),
+        ejercicios: x.ejercicios.map(e => (descarga ? comoDescarga(e) : { ...e, rir: Math.min(RIR_MAXIMO_ESCALA, conservadora ? Math.max(e.rir, 3) : rirSemana(e)) })),
       });
     }
   }
@@ -863,7 +878,7 @@ export function juntarSuperseries(lista) {
 export const TEXTO_DESCARGA = 'Semana de descarga: la mitad de las series y más repeticiones de reserva, con los mismos ejercicios. Sirve para llegar fresco al próximo bloque.';
 
 /** Una semana normal pasada a descarga: la mitad de las series y 2 repeticiones más de reserva. */
-export const comoDescarga = e => ({ ...e, series: Math.max(1, Math.ceil(e.series / 2)), rir: Math.min(5, e.rir + 2) });
+export const comoDescarga = e => ({ ...e, series: Math.max(1, Math.ceil(e.series / 2)), rir: Math.min(RIR_MAXIMO_ESCALA, e.rir + 2) });
 
 function racional(x, descarga) {
   if (descarga) return TEXTO_DESCARGA;

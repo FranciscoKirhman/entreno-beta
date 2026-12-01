@@ -6,7 +6,7 @@ import { datoCambiado, cicloCambiado } from './datos-nube.js';
 import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo } from './comun.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { sesionesPorRevisar } from '../nucleo/sin-registro.js';
-import { recordsDeSerie } from '../nucleo/records.js';
+import { recordsDeSerie, recordAlAlcance, textoRecordAlAlcance } from '../nucleo/records.js';
 import { esAsistido, conLastre, sinCargaExterna, tieneEquipo, comoLastre, PASO_LASTRE } from '../nucleo/catalogo.js';
 import { sufijo, porReps, camposGuardados, modoCardio, relojTexto, leerReloj } from '../nucleo/unidades.js';
 import { evaluarDia, ajustarSesion, TEXTO_RECOMENDACION } from '../nucleo/bienestar.js';
@@ -19,9 +19,12 @@ import { incrementoPara, cargaSugerida, registrosParaCarga, prescripcion, repsOb
 import { prioridadEsfuerzo, consejoSerie } from '../nucleo/series.js';
 import { ajusteDelDia, previasDeHoy } from '../nucleo/fatiga-sesion.js';
 import { redDePeso } from '../nucleo/red-peso.js';
+import { pesoDePartida, textoPartida } from '../nucleo/peso-partida.js';
 import { sesionViva, aplicarViva } from '../nucleo/sesion-viva.js';
+import { mismoMovimiento } from '../nucleo/movimientos.js';
 import { restanAceptar, contarSegundo, huellaAjuste, ajusteVigente } from '../nucleo/cuenta-viva.js';
 import { alternativas } from '../nucleo/checkin.js';
+import { lugarDeSesion, puedeElegirLugar, elegirLugar, sinEquipoEn } from '../nucleo/lugar-sesion.js';
 import { filasTrasAjuste, ajustarTiempo, hechasDelDia, duracionReal, minutosRestantes, resumenSesion, recorteGrande, rechazosDeTiempo, RECHAZOS_PARA_CALLAR } from '../nucleo/tiempo-sesion.js';
 import { factorRitmo, minutosDe as minutosARitmo, textoRitmo, accesoriosHoy, topeSeriesHoy } from './ritmo.js';
 import { descansosDeSesion, paraGuardar as descansosParaGuardar } from '../nucleo/descansos.js';
@@ -31,7 +34,9 @@ import { avisoCheckin } from './checkin.js';
 import { avisoDescargaCorto } from './temporada.js';
 import { subirACuenta } from './cola.js';
 import { marcarPorCerrar } from './cierre-sesion.js';
-import { iniciarDescanso, detenerDescanso, iniciarTramos } from './descanso.js';
+import { iniciarDescanso, detenerDescanso, iniciarTramos, avisoViva } from './descanso.js';
+import { ejercicioDeNota } from '../nucleo/cambio-por-nota.js';
+import { cierreEjercicioHtml, esCierre } from './cierre-ejercicio.js';
 import { tramosDePaso, tramosDeCardio, seriesDeCalentamiento, descansoCalentamiento, rangoDescansoCalentamiento, modoCalentamiento, textoCalentamientoCorporal } from '../nucleo/calentamiento.js';
 import { calentamientoDeSesion, minutosCalentamiento, partePaso, aproximacionesDelPlan, conAproximaciones, zonasDeSesion } from '../nucleo/calentamiento-sesion.js';
 import { estiramientoDeSesion } from '../nucleo/estiramiento-sesion.js';
@@ -50,13 +55,14 @@ import { NOMBRE_MUSCULO, lista, mayuscula, imagenesMusculos } from './musculos.j
 import { seguir, abrirAjustarHoy } from './cambios-ui.js';
 import { abrirTiempo, etiquetaTiempo, firmaDe, volverAlPlan } from './tiempo-ui.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
-import { nombreAsistente, asistenteActual } from './cuestionario.js';
+import { nombreAsistente, asistenteActual, imagenAsistente } from './cuestionario.js';
 import { capasAsistente } from '../nucleo/asistente-capas.js';
 import * as nube from './nube.js';
 import { descansoHtml, sesionCompletaHtml } from './estados-visuales.js';
 import { repintarConservando, celebrar, sinMovimiento, entrarPaso, selectorDe } from './movimiento.js';
 import { activarTecladoSeries } from './teclado-series.js';
-import { mandarAlCoach } from './coach-ui.js';
+import { mandarAlCoach, respuestaCoachHtml, elegirOpcionNota } from './coach-ui.js';
+import { mensajeNotaEjercicio, respuestaDeNota, idsConNota, pesoParaTabla } from '../nucleo/nota-al-coach.js';
 import { mensajeSesionCoach } from './resumen.js';
 import { notasDeSesionTexto, huellaNotas } from '../nucleo/revision-semanal.js';
 import { msActivos, msPausa, minutosAlGuardar, alternarPausa } from '../nucleo/duracion-sesion.js';
@@ -64,7 +70,7 @@ import { editarDuracionGuardada, camposDuracionHtml, enlazarCamposDuracion, erro
 import { mostrarMedalla } from './medalla.js';
 import { montarAnimaciones } from './animacion-ui.js';
 import { animacionDePaso } from '../nucleo/animaciones.js';
-import { modoEsfuerzo, escalaDe, aRpe, deRpe, rpeDeSerie, textoEsfuerzo, significado } from '../nucleo/esfuerzo.js';
+import { modoEsfuerzo, escalaDe, aRpe, deRpe, rpeDeSerie, textoEsfuerzo, significado, rpeDelPlan } from '../nucleo/esfuerzo.js';
 import { enlazarOrdenArrastre } from './ordenar-arrastre.js';
 import { editarSesion } from '../nucleo/editar-sesion.js';
 import { proponerEdicion, ordenarSesion } from './editar-sesion-ui.js';
@@ -305,7 +311,90 @@ function materializar(f, e, k) {
 }
 const fijarFilas = (f, id, n) => { ((E.filas ||= {})[f] ||= {})[id] = n; };
 // Con la forma de anotar las mancuernas (Más, Unidades): con "El par", el escalón de las de dos mancuernas es 4.
-const lugarDe = dia => { const l = lugaresDe(R()); return l.find(x => x.nombre === dia?.lugar) || l.find(x => x.principal) || l[0]; };
+const lugarDe = dia => lugarDeSesion(lugaresDe(R()), dia, E.lugarSesion);
+/**
+ * Con más de un lugar en el perfil, decir a mano dónde se hace esta sesión. No cambia el plan: cambia con qué se
+ * comparan las máquinas, el escalón de peso y el lugar con que se guarda. Si algún ejercicio pide un equipo que ese
+ * lugar no tiene, se avisa cuáles son para cambiarlos desde su menú.
+ */
+function elegirLugarDeHoy(dia, volver, alCambiar) {
+  const lugares = lugaresDe(R()).filter(x => x.nombre), actual = lugarDe(dia)?.nombre;
+  abrirHoja({
+    titulo: '¿Dónde entrenas hoy?', volver,
+    nota: 'En las máquinas y poleas, los pesos se comparan con lo que hiciste en ese mismo lugar.',
+    opciones: lugares.map(l => ({ valor: l.nombre, icono: icono(l.nombre === actual ? 'visto' : 'casa'), nombre: l.nombre })),
+    alElegir: nombre => {
+      if (nombre === actual) return;
+      E.lugarSesion = elegirLugar(E.lugarSesion, dia.fecha, nombre, lugarDeSesion(lugaresDe(R()), dia, null)?.nombre);
+      redGuardada.clear();
+      guardar();
+      const faltan = sinEquipoEn(lugarDe(dia), dia.ejercicios.map(e => indice.porId.get(e.ejercicio_id)));
+      alCambiar();
+      avisar(faltan.length
+        ? `Hoy en ${nombre}. Ahí no tienes el equipo para ${lista(faltan.map(ej => ej.nombre))}: cámbialos desde su menú.`
+        : `Hoy en ${nombre}.`, faltan.length ? 'ojo' : 'neutro');
+    },
+  });
+}
+/** La nota enviada que se muestra bajo un ejercicio: la suya o la del que reemplazó un ajuste en vivo. */
+const idNotaDe = (f, id) => idsConNota(id, E.vivaHecho?.[f]).find(x => respuestaDeNota(E.chat || [], { fecha: f, id: x }).estado !== 'sin') ?? id;
+/** Bajo la nota de un ejercicio, lo que pasó con la que se envió al coach: en cola, pensando o su respuesta. */
+function respuestaNotaHtml(f, idEj) {
+  const id = idNotaDe(f, idEj), r = respuestaDeNota(E.chat || [], { fecha: f, id }), quien = esc(nombreAsistente());
+  if (r.estado === 'sin') return '';
+  // Como una conversación: lo enviado a la derecha y la respuesta con la cara del coach, igual que en el chat.
+  const cara = pose => `<span class="coach-avatar" aria-hidden="true">${imagenAsistente(pose, 'asistente-mini')}</span>`;
+  const enviada = `<p class="nota-enviada"><span class="sr-only">Enviaste: </span>${esc(r.nota || '')}</p>`;
+  if (r.estado === 'cola') return `${enviada}<p class="nota-estado">${!nube.usuarioId() ? `En cola: ${quien} responde cuando entres a tu cuenta.` : `En cola: sale sola cuando haya señal y ${quien} responde aquí.`}</p>`;
+  // Mientras espera: los puntos del chat y que se puede seguir entrenando (la respuesta tarda unos segundos).
+  if (r.estado === 'pensando') return `${enviada}<div class="nota-coach esperando" role="status">${cara('pensando')}<div class="nota-globo"><span class="escribiendo" aria-hidden="true"><i></i><i></i><i></i></span><p class="nota-estado">${quien} está respondiendo. Sigue con tu serie: la respuesta queda aquí.</p></div></div>`;
+  // La respuesta con el formato del chat y sus mismos botones (app/coach-ui.js). Un botón tocado aquí deja su vista
+  // previa o su resultado debajo, con los botones que siguen, sin ir al Coach.
+  const s = r.seguimiento, eleccion = s != null && E.chat[s - 1]?.deNota ? E.chat[s - 1].texto : '';
+  return `${enviada}<div class="nota-coach">${cara('explica')}<div class="nota-globo"><p class="nota-quien">${quien}</p>${respuestaCoachHtml(r.indice, { sugerencias: s == null })}${s != null ? `<div class="nota-seguimiento">${eleccion ? `<p class="nota-enviada"><span class="sr-only">Elegiste: </span>${esc(eleccion)}</p>` : ''}${respuestaCoachHtml(s)}</div>` : ''}</div></div>`;
+}
+// Mientras alguna nota espera respuesta, se mira el chat y se actualiza solo ese recuadro (sin repintar la sesión,
+// para no cortar lo que se está escribiendo).
+let vigiaNotas = null;
+function vigilarNotas(f, repintar = null) {
+  clearInterval(vigiaNotas);
+  const esperando = () => (E.chat || []).some(m => m.rol === 'persona' && m.notaEj?.fecha === f && ['cola', 'pensando'].includes(respuestaDeNota(E.chat, m.notaEj).estado));
+  if (!esperando()) return;
+  const conPeso = () => JSON.stringify(Object.keys(pesosDeNotas(f)));
+  const antes = conPeso();
+  vigiaNotas = setInterval(() => {
+    const cajas = document.querySelectorAll('#vista-hoy [data-respuesta-nota]');
+    if (!cajas.length) return clearInterval(vigiaNotas);
+    cajas.forEach(c => { const h = respuestaNotaHtml(f, c.dataset.respuestaNota); if (c.innerHTML !== h) { c.innerHTML = h; c.classList.add('recien'); } });
+    // Llegó una respuesta con "Para la tabla": se repinta para que el peso pase a la tabla como ajuste en vivo, salvo
+    // que la persona esté escribiendo (se verá al siguiente dibujo).
+    if (repintar && conPeso() !== antes && !document.activeElement?.matches?.('input, textarea')) { clearInterval(vigiaNotas); return repintar(); }
+    if (!esperando()) clearInterval(vigiaNotas);
+  }, 1200);
+}
+/**
+ * Los pesos que el coach dejó para la tabla en sus respuestas a notas de hoy ("Para la tabla: 34,5 kg × 8"), por
+ * ejercicio: {[ejercicio_id]: {kg, reps, indice}}. Antes respondía el peso en el texto y la tabla seguía vacía o con otro.
+ */
+function pesosDeNotas(f) {
+  const out = {};
+  for (const m of E.chat || []) {
+    if (m.rol !== 'persona' || m.notaEj?.fecha !== f) continue;
+    const r = respuestaDeNota(E.chat, m.notaEj);
+    const p = r.estado === 'respondida' ? pesoParaTabla(r.texto) : null;
+    if (p) out[m.notaEj.id] = { ...p, indice: r.indice };
+  }
+  return out;
+}
+/** De dónde sale el peso en gris, en pocas palabras, para que el coach parta de ahí. */
+function origenCarga(e, c) {
+  if (c.partida) return textoPartida({ ...c.partida, kg: c.kg }).replace(/^Peso de partida [^:]+: sale /, '').replace(/\. Tómalo.*$/, '');
+  if (c.fatiga) return 'más liviano por lo que ya hice del mismo músculo hoy';
+  if (c.red) return 'el plan pedía más, pero lo bajé a lo levantado hace poco';
+  return e.carga_kg != null ? 'del plan' : 'de mis series recientes';
+}
+/** El primer ejercicio de la sesión con series de trabajo por hacer: ahí va la frase del récord al alcance. */
+const esElQueSigue = (dia, f, k) => dia.ejercicios.findIndex((x, j) => filasDe(f, x, j).some(y => !y.hecho && deTrabajo(tipoDe(y)))) === k;
 /** Las series anotadas que sirven para este ejercicio en el lugar de hoy (nucleo/motor-plan.js: delMismoLugar). */
 const seriesAqui = (id, dia, registro = E.registro) => delMismoLugar(seriesAnotadas(E.sesiones, registro), indice.porId.get(id), lugarDe(dia)?.nombre);
 const deTrabajoFila = x => ['normal', 'fallo'].includes(tipoDe(x));
@@ -341,7 +430,24 @@ function cargaPlanDe(e, dia, f) {
   if (e.carga_kg != null && e.ejercicio_id) return redDe(e, dia, f)?.kg ?? e.carga_kg;
   if (e.carga_kg != null || !e.ejercicio_id) return e.carga_kg ?? null;
   return cargaSugerida({ e, ej: indice.porId.get(e.ejercicio_id), lugar: lugarDe(dia),
-    registros: registrosParaCarga(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) });
+    registros: registrosParaCarga(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) }) ?? partidaDe(e, dia, f)?.kg ?? null;
+}
+// Peso de partida (nucleo/peso-partida.js) cuando ni el plan ni el historial reciente del ejercicio traen uno: de la
+// misma máquina hace meses, de otro ejercicio del mismo movimiento o de uno parecido. Antes la casilla quedaba vacía.
+const partidaGuardada = new Map();
+function partidaDe(e, dia, f) {
+  if (e.carga_kg != null || !e.ejercicio_id) return null;
+  const lugar = lugarDe(dia);
+  const clave = [e.ejercicio_id, f, e.reps_min, e.reps_max, e.rir, e.unidad, lugar?.nombre, E.sesiones.length].join('|');
+  if (!partidaGuardada.has(clave)) {
+    if (partidaGuardada.size > 300) partidaGuardada.clear();
+    const ej = indice.porId.get(e.ejercicio_id);
+    // Las máquinas de otro gimnasio no sirven (nucleo/motor-plan.js: delMismoLugar).
+    const series = seriesAnotadas(E.sesiones, {}).filter(s => !s.lugar || !lugar?.nombre || s.lugar === lugar.nombre || !deMaquina(indice.porId.get(s.ejercicio_id)));
+    const desdeHistorial = cargaSugerida({ e, ej, lugar, registros: registrosParaCarga(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) });
+    partidaGuardada.set(clave, desdeHistorial != null ? null : pesoDePartida({ e, ej, lugar, series, fecha: f, ejercicios: indice.ejercicios }));
+  }
+  return partidaGuardada.get(clave);
 }
 /**
  * La carga de hoy: la del plan, con menos peso si lo ya hecho hoy de otro ejercicio del mismo músculo salió más duro de
@@ -352,17 +458,18 @@ function cargaHoyDe(e, dia, f) {
   const base = cargaPlanDe(e, dia, f);
   const k = dia.ejercicios.indexOf(e), ej = indice.porId.get(e.ejercicio_id);
   const red = redDe(e, dia, f);
-  if (base == null || k < 0 || !ej || esAsistido(ej)) return { kg: base, fatiga: null, red };
+  const partida = partidaDe(e, dia, f);
+  if (base == null || k < 0 || !ej || esAsistido(ej)) return { kg: base, fatiga: null, red, partida };
   const a = ajusteDelDia(dia.ejercicios, k, indice.porId, E.registro[f] || {});
   // Además, lo ya hecho del mismo músculo que en la lista va más abajo (subido sobre uno ya hecho, o hecho fuera de
   // orden) también cansa: la carga del plan solo supone lo de arriba (nucleo/fatiga-sesion.js: previasDeHoy).
   const p = previasDeHoy(dia.ejercicios, k, indice.porId, E.registro[f] || {});
-  if (a.factor >= 1 && p.factor >= 1) return { kg: base, fatiga: null, red };
+  if (a.factor >= 1 && p.factor >= 1) return { kg: base, fatiga: null, red, partida };
   const inc = incrementoPara(ej, lugarDe(dia)) || 2.5;
   // Con esfuerzo de más, hacia abajo como siempre; solo por volumen, al escalón más cercano (como al mover).
   const redondeo = a.factor < 1 ? Math.floor : Math.round;
   const kg = Number(Math.max(inc, redondeo((base * a.factor * p.factor) / inc + 1e-9) * inc).toFixed(2));
-  return kg < base ? { kg, fatiga: { ...a, base, porVolumen: p.factor < 1, hechas: p.hechas }, red } : { kg: base, fatiga: null, red };
+  return kg < base ? { kg, fatiga: { ...a, base, porVolumen: p.factor < 1, hechas: p.hechas }, red, partida } : { kg: base, fatiga: null, red, partida };
 }
 /** Por qué parte más liviano: por lo que ya hiciste del mismo músculo (volumen), porque salió más duro de lo pedido, o
  *  las dos cosas. Solo dice "más duro" cuando lo fue. */
@@ -400,7 +507,7 @@ function aproximacionesHoy(dia, e, lista, f) {
   const plan = aproximacionesDelPlan(dia, e);
   if (plan.length) return plan;
   const ej = indice.porId.get(e.ejercicio_id);
-  const ant = e.ejercicio_id ? anterior(seriesAnotadas(E.sesiones, E.registro), e.ejercicio_id, f) : null;
+  const ant = e.ejercicio_id ? anterior(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) : null;
   const prev = anteriorSirve(ej, ant?.fecha, f) ? ant?.series[0] : null;
   const kgTrabajo = (lista || []).find(x => deTrabajoFila(x) && x.kg != null)?.kg ?? cargaPlanDe(e, dia, f) ?? prev?.carga_kg ?? null;
   // Con el cuerpo (dominadas, fondos) o con ayuda no hay "la mitad del peso": repeticiones fáciles (calentamientoCorporal).
@@ -450,10 +557,12 @@ const descansoVuelta = (ejs, g) => { const u = ejs[g.miembros.at(-1)]; return E.
 const nombreDe = e => e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || '';
 /** Lo de la vez anterior, como "Previous Workout Values" de Hevy: de la misma sesión del plan (por defecto, así Torso A
  *  se compara con Torso A) o de cualquiera. Sin una igual antes, cualquiera. */
-function anteriorEj(id, f, foco) {
-  const todas = seriesAnotadas(E.sesiones, E.registro);
+function anteriorEj(id, f, foco, dia = null) {
+  // En una máquina, la vez anterior es la del mismo lugar (nucleo/motor-plan.js: delMismoLugar).
+  const aqui = series => delMismoLugar(series, indice.porId.get(id), lugarDe(dia)?.nombre);
+  const todas = aqui(seriesAnotadas(E.sesiones, E.registro));
   if (ajuste('anterior') !== 'rutina' || !foco) return anterior(todas, id, f);
-  return anterior(seriesAnotadas(E.sesiones.filter(s => (s.titulo || '') === foco), {}), id, f) || anterior(todas, id, f);
+  return anterior(aqui(seriesAnotadas(E.sesiones.filter(s => (s.titulo || '') === foco), {})), id, f) || anterior(todas, id, f);
 }
 const mmss = seg => (seg ? `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}` : 'sin descanso');
 /** 150 → "2 min 30 s", como la línea de descanso de Hevy. */
@@ -568,7 +677,7 @@ function filaPasosHtml(dia, f, tipo) {
     <div class="pasos-tabla-cab" aria-hidden="true"><span>Movimiento y previsto</span><span>Tiempo</span><span>Hecho</span></div>
     ${pasos.map((p, i) => { const parte = partePaso(p.name), clave = p.clave || `${i}|${p.name}`;
       return `<div class="pasos-tabla-fila${s.hechos[i] ? ' completa' : ''}">
-        <div><strong>${esc(parte.nombre)}</strong><small>${esc(parte.dosis || p.name)}</small><details><summary>Cómo hacerlo</summary><p class="pequeno">${esc(p.how || 'Sigue la dosis indicada en el plan.')}</p></details></div>
+        <div><strong>${esc(parte.nombre)}</strong><small>${esc(parte.dosis || p.name)}</small><details><summary>Cómo hacerlo</summary>${animacionDePaso(p) ? `<div class="paso-animacion" data-animar="${esc(parte.nombre)}" data-paso-nombre="${esc(p.name)}" data-paso-clave="${esc(p.clave || '')}" data-paso-ej="${esc(p.agregar_id || '')}"></div>` : ''}<p class="pequeno">${esc(p.how || 'Sigue la dosis indicada en el plan.')}</p></details></div>
         ${relojPaso(p, parte.nombre)}
         <button type="button" class="boton-icono paso-tabla-hecho" data-paso-tabla="${tipo}" data-paso-indice="${i}" aria-pressed="${s.hechos[i]}" aria-label="${esc(`${parte.nombre} hecho`)}">${s.hechos[i] ? icono('visto') : E.pasosOmitidos?.[f]?.[tipo]?.[clave] ? '×' : '○'}</button>
       </div>`; }).join('')}
@@ -654,7 +763,7 @@ function siguienteSerieHtml(dia, f) {
   const { ejercicioIndice: k, filaIndice: i, etiqueta } = siguiente;
   const e = dia.ejercicios[k], id = idDe(e, k), filas = filasDe(f, e, k), r = filas[i];
   const tipo = tipoDe(r), posicion = filas.slice(0, i).filter(x => deTrabajo(tipoDe(x))).length;
-  const previo = anterior(seriesAnotadas(E.sesiones, E.registro), e.ejercicio_id, f)?.series[posicion];
+  const previo = anterior(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f)?.series[posicion];
   const aproximacion = r.aprox != null ? aproximacionesHoy(dia, e, filas, f)[r.aprox] : null;
   const anteriorHoy = [...filas.slice(0, i)].reverse().find(x => deTrabajo(tipoDe(x)) && x.kg != null);
   const kg = r.kg ?? (deTrabajo(tipo) ? anteriorHoy?.kg ?? cargaPlanDe(e, dia, f) ?? previo?.carga_kg : aproximacion?.kg);
@@ -755,7 +864,7 @@ function cardioHtml(texto) {
  *  Al tocarla se abre la hoja para elegirlo, como en Hevy (abrirEsfuerzo). */
 function cajaEsfuerzo(id, i, r, e, etiqueta) {
   const modo = modoEsfuerzo(R()), rpe = rpeDeSerie(r);
-  const valor = deRpe(rpe, modo), delPlan = e.rir != null ? deRpe(10 - e.rir, modo) : null;
+  const valor = deRpe(rpe, modo), delPlan = e.rir != null ? deRpe(rpeDelPlan(e.rir), modo) : null;
   const sigla = modo === 'rir' ? 'RIR' : 'RPE';
   return `<button type="button" class="caja-rir caja-esfuerzo" data-esfuerzo="${id}" data-i="${i}" aria-haspopup="dialog" aria-label="${esc(`${sigla} de la serie ${etiqueta}: ${valor != null ? textoEsfuerzo(valor, modo) : `sin anotar${delPlan != null ? `, el plan pide ${textoEsfuerzo(delPlan, modo)}` : ''}`}. Cambiar`)}">${valor == null && delPlan == null ? icono('medidor', 'icono icono-medidor') : `<span class="rir-valor${valor == null ? ' gris' : ''}" aria-hidden="true">${esc(textoEsfuerzo(valor ?? delPlan, modo))}</span>`}</button>`;
 }
@@ -782,7 +891,8 @@ function detallesSesionHtml(dia) {
   const ejs = dia.ejercicios.map(e => indice.porId.get(e.ejercicio_id)).filter(Boolean);
   const prim = [...new Set(ejs.flatMap(ej => ej.musculos_primarios))];
   const sec = [...new Set(ejs.flatMap(ej => ej.musculos_secundarios))].filter(m => !prim.includes(m));
-  const eligePeso = dia.ejercicios.some(e => /^Elige un peso/.test(e.nota || ''));
+  // Solo donde de verdad no hay peso: con el peso de partida (nucleo/peso-partida.js) ya hay uno en gris.
+  const eligePeso = dia.ejercicios.some(e => /^Elige un peso/.test(e.nota || '') && cargaPlanDe(e, dia, f) == null);
   // La duración cuenta el calentamiento solo si hoy lo hay (en una sesión desde cero, cuando se agregó).
   const calentamiento = pasosDe(dia, f, 'cal').length ? calentamientoCompleto(dia, f) : [];
   return `    <p class="suave pequeno">${dia.hora ? `${esc(dia.hora)} · ` : ''}~${minutosARitmo({ ...dia, calentamiento })} min · ${dia.ejercicios.length} ejercicio${dia.ejercicios.length === 1 ? '' : 's'}</p>
@@ -891,15 +1001,23 @@ function vivaDe(dia, f) {
   const lugar = lugarDe(dia), equipo = lugar?.equipamiento || [];
   const enPlan = new Set((E.plan?.dias || []).flatMap(d => d.ejercicios.map(e => e.ejercicio_id)));
   const conHistorial = new Set(seriesAnotadas(E.sesiones, {}).map(s => s.ejercicio_id));
+  // Nunca otro del mismo movimiento que el día ya trae (nucleo/movimientos.js): sería repetir el ejercicio.
+  const patronesDia = new Set(dia.ejercicios.map(e => indice.porId.get(e.ejercicio_id)).filter(ej => ej?.tipo === 'aislamiento').map(ej => ej.patron));
   const candidato = (m, excluir) => indice.ejercicios
-    .filter(ej => ej.musculos_primarios[0] === m && ej.tipo === 'aislamiento' && !ej.propio && !ej.extra && !excluir.has(ej.id) && tieneEquipo(ej, equipo))
+    .filter(ej => ej.musculos_primarios[0] === m && ej.tipo === 'aislamiento' && !ej.propio && !ej.extra && !excluir.has(ej.id) && tieneEquipo(ej, equipo)
+      && !patronesDia.has(ej.patron) && ![...excluir].some(id => mismoMovimiento(id, ej.id)))
     .sort((a, b) => (enPlan.has(b.id) - enPlan.has(a.id)) || (conHistorial.has(b.id) - conHistorial.has(a.id)) || a.preferencia - b.preferencia)[0] || null;
   const alternativa = (id, excluir) => alternativas(id, { indice, equipamiento: equipo, bloqueadas: articulacionesBloqueadas(R().lesiones, f), nivel: D().nivel, excluir: [...excluir] })[0] || null;
   const g = E.tiempoHoy?.[f];
   const disponibles = g && g.minutos === null ? null : Number(g?.minutos ?? R().duracion_min) || null;
   const notas = Object.fromEntries(Object.entries(E.notas[f] || {}).map(([id, n]) => [id, n?.nota || '']));
-  const v = sesionViva(dia, E.registro[f] || {}, { notas, porId: indice.porId, minutos: avance(dia).cifras.minutos, disponibles,
-    prioridad: R().musculos_prioridad || [], candidato, alternativa, incrementoDe: ej => incrementoPara(ej, lugar) });
+  // Lo que falta y no son pesas (cardio como ejercicio o al final, core): también ocupa el tiempo que queda.
+  const noPesas = e => ['cardio', 'core', 'movilidad'].includes(indice.porId.get(e.ejercicio_id)?.tipo);
+  const marcaCardio = E.cardioHecho?.[f];
+  const restoMin = minutosRestantes({ ejercicios: dia.ejercicios.filter(noPesas), cardio: dia.cardio }, hechasDelDia(E.registro[f] || {}), Boolean(marcaCardio?.hecho && marcaCardio.texto === dia.cardio), factorRitmo());
+  const v = sesionViva(dia, E.registro[f] || {}, { notas, porId: indice.porId, minutos: avance(dia).cifras.minutos, disponibles, restoMin,
+    prioridad: R().musculos_prioridad || [], candidato, alternativa, incrementoDe: ej => incrementoPara(ej, lugar),
+    cambioPorNota: (id, texto) => ejercicioDeNota(texto, indice, id) });
   const ya = { ...(E.vivaNo?.[f] || {}), ...(E.vivaHecho?.[f] || {}) };
   // Un ajuste de tiempo que espera a verse no pisa lo que cambió mientras tanto: se calcula de nuevo con lo de ahora.
   // Con más de 3 series hechas ya no se propone (propuestaTiempo), y la sesión sigue como va.
@@ -907,7 +1025,20 @@ function vivaDe(dia, f) {
   if (!ajusteVigente(E.vivaPend?.[f], huella)) { delete E.vivaPend[f]; guardar(); }
   // El ajuste de tiempo va primero: después, lo de cada ejercicio.
   const tiempo = ya[`tiempo:${f}`] || E.vivaPend?.[f] ? null : propuestaTiempo(dia, f);
-  const nuevas = [...(tiempo ? [tiempo] : []), ...v.propuestas].filter(p => !ya[p.id]);
+  // Lo que el coach dejó para la tabla en su respuesta a una nota: pasa al ejercicio como ajuste en vivo (con el antes,
+  // el después y Rechazar), siempre que le queden series y el peso sea otro que el de la tabla.
+  const delCoach = Object.entries(pesosDeNotas(f)).flatMap(([id, p]) => {
+    const e = dia.ejercicios.find(x => x.ejercicio_id === id);
+    if (!e || (e.unidad || 'reps') !== 'reps') return [];
+    const hechas = (E.registro[f]?.[id] || []).filter(x => x?.hecho && deTrabajo(tipoDe(x))).length;
+    if (hechas >= (Number(e.series) || 0)) return [];
+    const actual = cargaHoyDe(e, dia, f).kg;
+    if (actual != null && Math.abs(Number(actual) - p.kg) < 0.01) return []; // lo confirmó: no hay nada que cambiar
+    const kg = `${coma(enUnidad(p.kg))} ${unidadPeso()}`;
+    return [{ id: `coach-peso:${id}:${p.kg}:${p.indice}`, tipo: 'ajustar', ejercicio_id: id, nombre: nombreDe(e), carga_kg: p.kg,
+      accion: `poner ${kg} en lo que queda`, hecho: `Puse ${kg} en lo que queda`, motivo: `${nombreAsistente()} lo recomendó en su respuesta a tu nota` }];
+  });
+  const nuevas = [...(tiempo ? [tiempo] : []), ...delCoach, ...v.propuestas].filter(p => !ya[p.id]);
   if (!E.vivaPend?.[f] && nuevas.length) { (E.vivaPend ||= {})[f] = { ...nuevas[0], desde: Date.now(), ...(nuevas[0].tipo === 'tiempo' ? { huella } : {}) }; guardar(); }
   // Vista previa del cambio pendiente: lo que hay y lo que quedaría, siempre a la vista.
   const pend = E.vivaPend?.[f] || null;
@@ -921,13 +1052,29 @@ function vivaDe(dia, f) {
   const hechos = Object.values(E.vivaHecho?.[f] || {}).filter(h => h.tipo !== 'tiempo' || recorteVigente);
   return { ...v, pendiente: pend && { ...pend, antes: previa ? previa.antes : pend.antes, ahora: previa ? previa.ahora : pend.ahora }, hechos };
 }
+/** El texto corto del ajuste en vivo para la barra de descanso: el pendiente o, si no hay, el último aplicado en los
+ *  últimos 3 minutos. El de tiempo no: cambia la sesión entera y se decide arriba, en la pantalla. */
+const RECIENTE_MS = 3 * 60_000;
+function irAlAvisoViva() {
+  const el = document.querySelector('[data-viva-pendiente]') || document.querySelector('.ajuste-vivo.hecho.reciente');
+  el?.scrollIntoView({ block: 'center', behavior: sinMovimiento() ? 'auto' : 'smooth' });
+}
+function textoAvisoViva(o) {
+  const pend = o?.pendiente;
+  if (pend && pend.tipo !== 'tiempo') return `${pend.nombre ? `${pend.nombre}: ` : ''}voy a ${pend.accion} (${restanAceptar(pend)} s). Toca para ver.`;
+  // Lo ya aplicado se recuerda solo mientras a ese ejercicio le queden series: terminado, ya no sirve.
+  const f = fechaSesionActiva(E, hoy()), dia = sesionDe(E.plan, f);
+  const quedan = id => { const e = dia?.ejercicios.find(x => x.ejercicio_id === id); return e && (E.registro[f]?.[id] || []).filter(x => x?.hecho && deTrabajo(tipoDe(x))).length < (Number(e.series) || 0); };
+  const h = (o?.hechos || []).filter(x => x.tipo !== 'tiempo' && x.t && Date.now() - x.t < RECIENTE_MS && quedan(x.ejercicio_id)).sort((a, b) => b.t - a.t)[0];
+  return h ? `Ajuste en vivo: ${h.hecho}.` : '';
+}
 // ejercicioId null: lo de toda la sesión (agregar un ejercicio, abajo); 'tiempo': el ajuste de tiempo, arriba.
 const vivaHtml = (o, ejercicioId) => {
   const deSesion = t => t === 'agregar_ejercicio' || t === 'tiempo';
   const es = t => (ejercicioId === 'tiempo' ? t === 'tiempo' : ejercicioId == null ? t === 'agregar_ejercicio' : false);
   const pend = o?.pendiente && (ejercicioId == null || ejercicioId === 'tiempo' ? es(o.pendiente.tipo) : o.pendiente.ejercicio_id === ejercicioId && !deSesion(o.pendiente.tipo)) ? o.pendiente : null;
   const hechos = (o?.hechos || []).filter(h => (ejercicioId == null || ejercicioId === 'tiempo' ? es(h.tipo) : h.ejercicio_id === ejercicioId && !deSesion(h.tipo)));
-  return `${hechos.map(h => `<div class="ajuste-vivo hecho"><p><b>Ajuste en vivo:</b> ${esc(h.hecho)}, porque ${esc(h.motivo)}.</p><p class="pequeno antes-ahora">Antes: ${esc(h.antes)} · Ahora: ${esc(h.ahora)}</p>${h.tipo === 'tiempo' ? '<div class="fila-propuesta"><button type="button" class="boton chico" data-tiempo-plan>Volver a la sesión del plan</button></div>' : ''}</div>`).join('')}
+  return `${hechos.map(h => `<div class="ajuste-vivo hecho${h.t && Date.now() - h.t < RECIENTE_MS ? ' reciente' : ''}"><p><b>Ajuste en vivo:</b> ${esc(h.hecho)}, porque ${esc(h.motivo)}.</p><p class="pequeno antes-ahora">Antes: ${esc(h.antes)} · Ahora: ${esc(h.ahora)}</p>${h.tipo === 'tiempo' ? '<div class="fila-propuesta"><button type="button" class="boton chico" data-tiempo-plan>Volver a la sesión del plan</button></div>' : ''}</div>`).join('')}
   ${pend ? `<div class="ajuste-vivo pendiente" data-viva-pendiente><p><b>Voy a ${esc(pend.accion)}</b>, porque ${esc(pend.motivo)}.</p>
     <p class="pequeno antes-ahora">Antes: ${esc(pend.antes)} · Quedaría: ${esc(pend.ahora)}</p>
     <div class="fila-propuesta"><button type="button" class="boton chico primario" data-viva-si><span>Aceptar (<span data-viva-cuenta>${restanAceptar(pend)}</span>)</span></button><button type="button" class="boton chico" data-viva-no>Rechazar</button></div></div>` : ''}`;
@@ -952,7 +1099,7 @@ function sesionHoy(dia) {
   ${vivaHtml(vivaActual, 'tiempo')}
   ${filaPasosHtml(dia, f, 'cal')}
   ${dia.ejercicios.length ? '' : `<div class="sesion-vacia-estado">${icono('pesa')}<h2>Comienza</h2><p class="suave">Agrega un ejercicio para empezar tu sesión</p></div>`}
-  <ol class="ejercicios-hoy">${dia.ejercicios.map((e, k) => ejercicioHoy(e, k, f, e.ejercicio_id ? anteriorEj(e.ejercicio_id, f, dia.foco) : null, notas[idDe(e, k)] || {}, dia)).join('')}</ol>
+  <ol class="ejercicios-hoy">${dia.ejercicios.map((e, k) => ejercicioHoy(e, k, f, e.ejercicio_id ? anteriorEj(e.ejercicio_id, f, dia.foco, dia) : null, notas[idDe(e, k)] || {}, dia)).join('')}</ol>
   ${vivaHtml(vivaActual, null)}
   ${cardioHtml(dia.cardio)}
   ${filaPasosHtml(dia, f, 'est')}
@@ -1063,6 +1210,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   let iTrabajo = 0; // posición entre las series de trabajo, para mostrar lo de la vez anterior
   let kgHoy = null; // el último peso escrito hoy en una serie de trabajo: pasa a ser el gris de las siguientes
   let repsHoy = null; // las repeticiones que sugirió el consejo de la última serie hecha
+  let repsAconsejadas = null; // solo si el consejo pidió un número distinto: ahí el gris muestra ese y no el rango
   let siguiente = null; // la primera serie de trabajo por hacer, con sus repeticiones en gris (para "Para aquí")
   // Un ajuste en vivo que cambió el peso (nota "pesado", "fácil"…): manda en las filas que quedan.
   let ajusteKg = Object.values(E.vivaHecho?.[f] || {}).filter(h => h.ejercicio_id === e.ejercicio_id && h.carga_kg != null).sort((a, b) => b.t - a.t)[0] || null;
@@ -1071,6 +1219,10 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   const cargaPlan = cargaHoy.kg;
   // El consejo del entrenador va solo bajo la última serie de trabajo hecha: las anteriores ya se leyeron.
   const ultimaHecha = filas.reduce((u, x, j) => (x.hecho && deTrabajo(tipoDe(x)) ? j : u), -1);
+  // Terminado (todas las de trabajo hechas, sin un ajuste por decidir en él): el consejo final va en la tarjeta de
+  // cierre (app/cierre-ejercicio.js) en vez de una línea bajo la última serie.
+  const conCierre = !cardio && ultimaHecha >= 0 && !filas.some(x => !x.hecho && deTrabajo(tipoDe(x))) && esCierre(filas[ultimaHecha].consejo)
+    && vivaActual?.pendiente?.ejercicio_id !== e.ejercicio_id;
   // "+ Calentamiento" a la vista (lo pidió Francisco el 4 de octubre; antes solo estaba en el menú ⋮): en los ejercicios
   // con peso, mientras no tengan series de calentamiento ni una de trabajo hecha. Va donde aparecen esas series.
   const calHtml = !cardio && !seg && !dist && !queEs && ejCat && !sinCargaExterna(ejCat)
@@ -1090,8 +1242,23 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     if (trabajo && r.hecho && r.consejo?.kg != null) kgHoy = r.consejo.kg; // el peso que sugirió el consejo pasa al gris
     if (trabajo && r.hecho && ajusteKg && (r.t || 0) > ajusteKg.t) ajusteKg = null; // ya se hizo una serie después del ajuste
     const repsGris = seg ? e.reps_min : trabajo && repsHoy != null ? repsHoy : dist ? e.reps_max : trabajo ? repsObjetivoDe(e, kgGris, f, dia) : sug?.reps ?? null;
+    // El récord al alcance, para buscarlo cuando conviene: solo en la serie que sigue de toda la sesión (una frase a la
+    // vez en pantalla), con la sesión empezada, y si queda a dos repeticiones o menos de las pedidas.
+    let alcance = '';
+    if (trabajo && !r.hecho && !siguiente && t !== 'fallo' && !seg && !dist && e.ejercicio_id && enCurso(f) && esElQueSigue(dia, f, k)) {
+      const comoSerie = x => ({ carga_kg: x.kg ?? null, reps: x.reps ?? null });
+      const antes = [...seriesAqui(e.ejercicio_id, dia, {}).filter(x => x.ejercicio_id === e.ejercicio_id && x.fecha <= f),
+        ...filas.slice(0, i).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(comoSerie)];
+      alcance = textoRecordAlAlcance(recordAlAlcance(antes, { carga_kg: r.kg ?? kgGris, reps: r.reps ?? repsGris },
+        { asistido: esAsistido(ejCat), descarga: dia.semana != null && dia.semana === E.plan?.semana_descarga }));
+    }
+    // Lo que se ve en gris: el rango del plan ("6 a 8"), no un solo número (Francisco, 11 de noviembre de 2026). Si
+    // el consejo de la serie anterior ya pidió un número para esta, se ve ese. Al marcar sin escribir se sigue
+    // guardando el número calculado (repsGris), que queda a la vista en el campo.
+    const conRango = trabajo && !seg && !dist && repsAconsejadas == null && e.reps_min != null && e.reps_max != null && Number(e.reps_max) > Number(e.reps_min);
+    const repsVista = conRango ? `${e.reps_min} a ${e.reps_max}` : seg ? relojTexto(repsGris) : repsGris ?? '';
     if (trabajo && !r.hecho && !siguiente) siguiente = { etiqueta: etiq[i], reps: repsGris };
-    if (trabajo && r.hecho) repsHoy = repsTrasSerie(r);
+    if (trabajo && r.hecho) { repsHoy = repsTrasSerie(r); repsAconsejadas = r.consejo?.reps ?? null; }
     const antes = prev ? (seg ? ((prev.duracion_seg ?? prev.reps) != null ? `${prev.duracion_seg ?? prev.reps} s` : '')
       : dist ? `${prev.carga_kg != null ? `${coma(enUnidad(prev.carga_kg))} × ` : ''}${prev.distancia_m != null ? `${prev.distancia_m} m` : ''}`
       : `${prev.carga_kg != null ? `${coma(enUnidad(prev.carga_kg))} × ` : ''}${prev.reps ?? ''}`) : '';
@@ -1107,10 +1274,11 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
       <button type="button" class="tipo-serie" data-tipo-serie="${id}" data-i="${i}" aria-label="Serie ${etiq[i]}, ${TIPOS_SERIE[t].nombre.toLowerCase()}${r.record?.length && r.hecho ? ', récord' : ''}. Cambiar el tipo">${etiq[i]}${r.record?.length && r.hecho ? icono('trofeo', 'icono trofeo-serie') : ''}</button>
       ${copiar ? `<button type="button" class="antes num"${copiar} aria-label="${esc(`La vez anterior: ${antes} ${esfPrev}. Copiar a la serie ${etiq[i]}`)}">${antesHtml}</button>` : `<span class="antes num">${antesHtml}</span>`}
       ${seg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="kg" value="${esc(coma(enUnidad(r.kg)))}" placeholder="${esc(coma(enUnidad(kgGris)))}" aria-label="${nombreKg}, serie ${etiq[i]}">`}
-      <input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps"${seg ? ' data-tiempo' : ''} value="${esc(seg ? relojTexto(r.reps) : r.reps ?? '')}" placeholder="${esc(seg ? relojTexto(repsGris) : repsGris ?? '')}" aria-label="${seg ? 'Tiempo, en minutos y segundos' : dist ? 'Metros' : 'Repeticiones'}, serie ${etiq[i]}">
+      <input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps"${seg ? ' data-tiempo' : ''}${conRango ? ' class="con-rango"' : ''} value="${esc(seg ? relojTexto(r.reps) : r.reps ?? '')}" placeholder="${esc(repsVista)}" aria-label="${seg ? 'Tiempo, en minutos y segundos' : dist ? 'Metros' : 'Repeticiones'}, serie ${etiq[i]}">
       ${seg ? (r.hecho || !ajuste('cronoFila') ? '<span aria-hidden="true"></span>' : `<button type="button" class="crono-serie" data-crono="${id}" data-i="${i}" aria-label="Contar los segundos de la serie ${etiq[i]}">${icono('reloj', 'icono')}</button>`) : dist || !conEsfuerzo ? '' : trabajo ? cajaEsfuerzo(id, i, r, e, etiq[i]) : '<span aria-hidden="true"></span>'}
       <button type="button" class="check" data-hecho="${id}" data-i="${i}" aria-pressed="${Boolean(r.hecho)}" aria-label="Serie ${etiq[i]} hecha">${r.hecho ? icono('visto', 'visto-serie') : ''}</button>
-      ${r.consejo?.texto && trabajo && i === ultimaHecha ? `<p class="consejo ${r.consejo?.tipo || 'bien'}">${esc(r.consejo.texto)}</p>` : ''}</div></div>`;
+      ${r.consejo?.texto && trabajo && i === ultimaHecha && !conCierre ? `<p class="consejo ${r.consejo?.tipo || 'bien'}">${esc(r.consejo.texto)}</p>` : ''}
+      ${alcance ? `<p class="consejo record-alcance">${icono('trofeo')}<span>${esc(alcance)}</span></p>` : ''}</div></div>`;
   }).join('');
   // En una superserie, el descanso va al terminar la vuelta (se elige en el último ejercicio).
   const desc = g ? descansoVuelta(dia.ejercicios, g) : descansoDe(e, k);
@@ -1129,8 +1297,11 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
       <button type="button" class="boton-icono menu-ej" data-mas="${id}" aria-label="Más opciones de ${esc(nombre)}">${icono('puntos')}</button>
     </div>
     <textarea class="nota-ej" rows="1" data-nota="${id}" data-p="nota" data-visible placeholder="Nota para tu entrenador" aria-label="Nota para tu entrenador sobre ${esc(nombre)}">${esc(nota.nota || '')}</textarea>
+    <div class="nota-acciones"><button type="button" class="nota-accion" data-nota-enviar="${id}" aria-label="${esc(`Enviar la nota de ${nombre} a ${nombreAsistente()} y recibir su respuesta ahora`)}">${icono('enviar')}<span>Enviar a ${esc(nombreAsistente())}</span></button>${ej ? `<button type="button" class="nota-accion" data-nota-para-mi="${id}" aria-label="${esc(`Guardar como nota para mí: aparece cada vez que haga ${nombre}`)}">${icono('lapiz')}<span>Guardar para mí</span></button>` : ''}</div>
+    <div class="nota-respuesta" data-respuesta-nota="${id}" aria-live="polite">${respuestaNotaHtml(f, id)}</div>
     ${vivaHtml(vivaActual, e.ejercicio_id)}
     ${cargaHoy.red && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo bajar" data-red-peso>${esc(textoRed(cargaHoy.red))}</p>` : ''}
+    ${cargaHoy.partida && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo" data-peso-partida>${esc(textoPartida({ ...cargaHoy.partida, kg: cargaHoy.kg ?? cargaHoy.partida.kg }, kg => `${coma(enUnidad(kg))} ${unidadPeso()}`))}</p>` : ''}
     ${cargaHoy.fatiga && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo bajar">${esc(textoFatiga(cargaHoy))}</p>` : ''}
     ${calentarCorporal(ejCat, aprox, filas) ? `<p class="nota-sesion pequeno"><strong>Calentamiento, fila C:</strong> ${esc(textoCalentamientoCorporal(aprox, modoCalentamiento(ejCat)))}</p>` : ''}
     ${tecnicaHtml(e, id, nota, ej)}
@@ -1141,6 +1312,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
       ${cardio ? `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span><span aria-hidden="true">${cardio === 'pisos' ? 'Pisos' : 'Km'}</span><span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>` : `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span>${seg ? '' : `<span aria-hidden="true">${cabKg}</span>`}<span aria-hidden="true">${seg ? 'Seg' : dist ? 'Metros' : 'Reps'}</span>${seg ? '<span aria-hidden="true"></span>' : dist || !conEsfuerzo ? '' : `<button type="button" class="cab-rir" data-ayuda-rir aria-label="Qué es el ${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}">${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}</button>`}<span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>`}
       ${calHtml}${filasHtml}
     </div>
+    ${conCierre ? cierreEjercicioHtml({ nombre: e.nombre || ej?.nombre || id, series: filas.filter(x => x.hecho && deTrabajo(tipoDe(x))), consejo: filas[ultimaHecha].consejo, estilo: ajuste('estiloCierre'), peso: !seg && !queEs }) : ''}
     <div class="fila-agregar"><button type="button" class="boton agregar-serie" data-agregar="${id}">+ Agregar serie</button><button type="button" class="boton" data-agregar-despues="${e.ejercicio_id}">+ Agregar ejercicio aquí</button></div>
 
   </li>`;
@@ -1178,7 +1350,8 @@ function enlazar(ir, dia) {
   function guardarBienestarDia(datos, { mantenerAbierto = false } = {}) {
     const r = evaluarDia({ ...datos, dia_dificil_ciclo: Boolean(estadoCiclo(R(), f)?.dificil) });
     const { aviso_visto, motivos, puntaje, recomendacion, enCuenta, ...limpio } = datos;
-    E.bienestar[f] = { ...limpio, puntaje: r.puntaje, recomendacion: r.recomendacion, motivos: r.motivos };
+    // Si la recomendación no cambió y ya se respondió (ajustar o hacerla normal), no se vuelve a ofrecer: aplicarla dos veces sumaba reserva dos veces.
+    E.bienestar[f] = { ...limpio, puntaje: r.puntaje, recomendacion: r.recomendacion, motivos: r.motivos, ...(aviso_visto && recomendacion === r.recomendacion ? { aviso_visto } : {}) };
     if (!datos.sintomas_ciclo?.length) delete E.bienestar[f]?.sintomas_ciclo;
     if (!respondioAlgo(E.bienestar[f])) delete E.bienestar[f];
     // Con sueño, ánimo y energía respondidos, la tarjeta se pliega sola.
@@ -1190,13 +1363,20 @@ function enlazar(ir, dia) {
       subirACuenta('bienestar', f, subir).catch(() => {});
     }
   }
-  $('aplicar-bienestar')?.addEventListener('click', async () => {
+  $('aplicar-bienestar')?.addEventListener('click', async ev => {
     const b = E.bienestar[f];
+    // Un toque, una vez: antes la pantalla esperaba al servidor sin mostrar nada ("el botón no funciona", Francisco, 16 de
+    // noviembre de 2026) y un segundo toque en esa espera sumaba la reserva dos veces.
+    if (!b || b.aviso_visto) return;
+    ev.currentTarget.disabled = true;
     b.aviso_visto = true;
     const nuevo = structuredClone(E.plan);
     sesionDe(nuevo, f).ejercicios = ajustarSesion(sesionDe(nuevo, f).ejercicios, b.recomendacion).map((e, i) => ({ ...e, orden: i }));
-    await cambiarPlan(nuevo, `Sesión de hoy ajustada: ${TEXTO_RECOMENDACION[b.recomendacion]}`, nube);
+    // El plan del teléfono cambia al tiro y la pantalla lo muestra sin esperar al servidor, que confirma después.
+    const guardado = cambiarPlan(nuevo, `Sesión de hoy ajustada: ${TEXTO_RECOMENDACION[b.recomendacion]}`, nube);
     vistaHoy(ir);
+    const aviso = await guardado;
+    if (aviso) avisar(aviso);
   });
   $('normal-igual')?.addEventListener('click', () => { E.bienestar[f].aviso_visto = true; guardar(); vistaHoyMantener(ir); });
   document.querySelectorAll('[data-toma]').forEach(b => b.onclick = () => {
@@ -1261,6 +1441,7 @@ function enlazar(ir, dia) {
         { valor: 'ajustar', icono: icono('ajustes'), nombre: 'Ajustar hoy' },
         ...(dia.ejercicios.length ? [{ valor: 'tiempo', icono: icono('reloj'), nombre: 'Ajustar el tiempo' }] : []),
         { valor: 'detalles', icono: icono('info'), nombre: 'Detalles de la sesión' },
+        ...(puedeElegirLugar(lugaresDe(R())) ? [{ valor: 'lugar', icono: icono('casa'), nombre: `Lugar: ${lugarDe(dia)?.nombre || ''}` }] : []),
         ...(dia.ejercicios.length > 1 ? [{ valor: 'ordenar', icono: icono('cambiar'), nombre: 'Ordenar ejercicios' }] : []),
         { valor: 'ajustes', icono: icono('ajustes'), nombre: 'Ajustes de la sesión' },
         ...(corriendo ? [{ valor: 'pausa', icono: icono('reloj'), nombre: enPausa(f) ? 'Reanudar la sesión' : 'Pausar la sesión' }] : []),
@@ -1270,6 +1451,7 @@ function enlazar(ir, dia) {
         if (v === 'pausa') { cambiarPausa(f); return repintar(); }
         if (v === 'ordenar') return ordenarSesion({ volver: b, alCambiar: repintar });
         if (v === 'tiempo') return abrirTiempo({ volver: b, alCambiar: repintar });
+        if (v === 'lugar') return elegirLugarDeHoy(dia, b, repintar);
         const boton = { ajustar: 'ajustar-hoy', detalles: 'ver-detalles-sesion', ajustes: 'ajustes-sesion', descartar: 'descartar-sesion' }[v];
         if (boton) $(boton)?.click();
       },
@@ -1405,7 +1587,7 @@ function enlazar(ir, dia) {
     const sigla = modo === 'rir' ? 'RIR' : 'RPE', etiq = etiquetas(filasDe(f, e, k))[i];
     const kgVer = r.kg ?? sugerencia(e, lista, i).kg, repsVer = r.reps ?? repsObjetivoDe(e, kgVer, f, dia);
     let elegido = deRpe(rpeDeSerie(r), modo);
-    const delPlan = e.rir != null ? deRpe(10 - e.rir, modo) : null;
+    const delPlan = e.rir != null ? deRpe(rpeDelPlan(e.rir), modo) : null;
     // La caja de debajo se vuelve a dibujar al guardar. El cierre debe enfocar la caja nueva, no el nodo retirado.
     const volverALaCaja = { focus: () => document.querySelector(`#vista-hoy [data-esfuerzo="${CSS.escape(id)}"][data-i="${i}"]`)?.focus({ preventScroll: true }) };
     const completarEsfuerzo = () => {
@@ -1711,7 +1893,7 @@ function enlazar(ir, dia) {
   // vez anterior en esa misma serie.
   function sugerencia(e, lista, i) {
     const posicion = lista.slice(0, i).filter(x => deTrabajo(tipoDe(x))).length;
-    const ant = e.ejercicio_id ? anteriorEj(e.ejercicio_id, f, dia.foco) : null, prev = ant?.series[posicion] ?? null;
+    const ant = e.ejercicio_id ? anteriorEj(e.ejercicio_id, f, dia.foco, dia) : null, prev = ant?.series[posicion] ?? null;
     const hoyAntes = [...lista.slice(0, i)].reverse().find(x => deTrabajo(tipoDe(x)) && x.kg != null);
     // Si el consejo de la serie anterior sugirió otro peso, ese es el que va (lo que se ve en gris).
     const delAnterior = anteriorSirve(indice.porId.get(e.ejercicio_id), ant?.fecha, f) ? prev?.carga_kg : null;
@@ -1869,24 +2051,25 @@ function enlazar(ir, dia) {
     const g = grupos(dia.ejercicios)[k];
     const desc = g ? descansoVuelta(dia.ejercicios, g) : descansoDe(e, k);
     const lesiones = (R().lesiones || []).filter(l => l.activa !== false).map(l => l.region);
-    // El orden del menú de Hevy (ordenar, reemplazar, superserie, quitar) y después lo propio de Entreno.
+    // Trece opciones juntas no se leen: van en cinco grupos cortos (el ejercicio como en Hevy, sus series, cómo se
+    // hace, tus notas y, al final, lo que quita), cada uno con lo más usado primero.
     abrirHoja({
       titulo: nombreDe(e), volver: b,
       opciones: [
-        ...(dia.ejercicios.length > 1 ? [{ valor: 'ordenar', icono: icono('ajustes'), nombre: 'Ordenar ejercicios' }] : []),
-        ...(ej ? [{ valor: 'cambiar', icono: icono('cambiar'), nombre: 'Reemplazar ejercicio' }] : []),
-        ...(ej ? [{ valor: 'superserie', icono: icono('cadena'), nombre: g ? `Superserie ${g.letra}: cambiar o sacar` : 'Agregar a superserie' }] : []),
-        { valor: 'quitar-hoy', icono: icono('basurero'), nombre: 'Quitar de esta sesión', peligro: true },
-        ...(ej ? [{ valor: 'ficha', icono: icono('libro'), nombre: 'Cómo se hace y por qué' }] : []),
-        { valor: 'calentar', icono: icono('fuego'), clase: 'tipo-calentamiento', nombre: 'Agregar series de calentamiento' },
-        ...(ej ? [{ valor: 'nota-fija', icono: icono('lapiz'), nombre: E.notasFijas?.[e.ejercicio_id] ? 'Editar la nota fija' : 'Nota fija (aparece siempre)' }] : []),
-        { valor: 'descanso', icono: icono('reloj'), nombre: `Descanso: ${mmss(desc)}${g ? ' (al terminar la vuelta)' : ''}` },
-        ...(ej && ajuste('discos') && ej.equipamiento.some(q => q === 'barra_rack' || q === 'smith') ? [{ valor: 'discos', icono: icono('pesa'), nombre: 'Calculadora de discos' }] : []),
-        { valor: 'como', icono: icono('lapiz'), nombre: 'Cómo te fue' },
-        ...(ej && porReps(e) ? [{ valor: 'prioriza', icono: icono('objetivo'), nombre: 'Si no me salen las repeticiones' }] : []),
-        ...(ej ? [{ valor: 'video', icono: icono('video'), nombre: 'Ver videos de técnica' }] : []),
-        { valor: 'preguntar', icono: icono('chat'), nombre: `Preguntar a ${nombreAsistente()}` },
-        ...(ej ? [{ valor: 'nunca', icono: icono('cerrar'), clase: 'quitar', nombre: 'No volver a hacer este ejercicio', peligro: true }] : []),
+        ...(dia.ejercicios.length > 1 ? [{ grupo: 1, valor: 'ordenar', icono: icono('ajustes'), nombre: 'Ordenar ejercicios' }] : []),
+        ...(ej ? [{ grupo: 1, valor: 'cambiar', icono: icono('cambiar'), nombre: 'Reemplazar ejercicio' }] : []),
+        ...(ej ? [{ grupo: 1, valor: 'superserie', icono: icono('cadena'), nombre: g ? `Superserie ${g.letra}: cambiar o sacar` : 'Agregar a superserie' }] : []),
+        { grupo: 2, valor: 'calentar', icono: icono('fuego'), clase: 'tipo-calentamiento', nombre: 'Agregar series de calentamiento' },
+        { grupo: 2, valor: 'descanso', icono: icono('reloj'), nombre: `Descanso: ${mmss(desc)}${g ? ' (al terminar la vuelta)' : ''}` },
+        ...(ej && ajuste('discos') && ej.equipamiento.some(q => q === 'barra_rack' || q === 'smith') ? [{ grupo: 2, valor: 'discos', icono: icono('pesa'), nombre: 'Calculadora de discos' }] : []),
+        ...(ej ? [{ grupo: 3, valor: 'ficha', icono: icono('libro'), nombre: 'Cómo se hace y por qué' }] : []),
+        ...(ej ? [{ grupo: 3, valor: 'video', icono: icono('video'), nombre: 'Ver videos de técnica' }] : []),
+        ...(ej && porReps(e) ? [{ grupo: 3, valor: 'prioriza', icono: icono('objetivo'), nombre: 'Si no me salen las repeticiones' }] : []),
+        { grupo: 3, valor: 'preguntar', icono: icono('chat'), nombre: `Preguntar a ${nombreAsistente()}` },
+        { grupo: 4, valor: 'como', icono: icono('lapiz'), nombre: 'Cómo te fue' },
+        ...(ej ? [{ grupo: 4, valor: 'nota-fija', icono: icono('lapiz'), nombre: E.notasFijas?.[e.ejercicio_id] ? 'Editar mi nota (aparece siempre)' : 'Nota para mí (aparece siempre)' }] : []),
+        { grupo: 5, valor: 'quitar-hoy', icono: icono('basurero'), nombre: 'Quitar de esta sesión', peligro: true },
+        ...(ej ? [{ grupo: 5, valor: 'nunca', icono: icono('cerrar'), clase: 'quitar', nombre: 'No volver a hacer este ejercicio', peligro: true }] : []),
       ],
       alElegir: v => {
         if (v === 'ficha') ir('ejercicio', { id: e.ejercicio_id, desde: 'hoy' });
@@ -1934,7 +2117,7 @@ function enlazar(ir, dia) {
     const actual = E.notasFijas?.[e.ejercicio_id] || '';
     let texto = actual;
     abrirHoja({
-      titulo: `Nota fija: ${nombreDe(e)}`, volver,
+      titulo: `Nota para mí: ${nombreDe(e)}`, volver,
       nota: 'Aparece cada vez que haces este ejercicio. Por ejemplo, la altura del asiento o el agarre.',
       contenido: `<textarea id="texto-nota-fija" class="campo-nota-fija" rows="3" maxlength="200" aria-label="Nota fija" placeholder="Asiento en 4, agarre ancho">${esc(actual)}</textarea>`,
       opciones: [{ valor: 'guardar', icono: icono('visto'), clase: 'confirmar', nombre: 'Guardar' },
@@ -1951,6 +2134,59 @@ function enlazar(ir, dia) {
     campo.focus();
   }
   raiz.querySelectorAll('[data-nota-fija]').forEach(b => b.onclick = () => editarNotaFija(ejercicioDe(b.dataset.notaFija).e, b));
+  // Los dos botones bajo la nota. No le quitan el foco al campo al tocarlos (en iOS hay que frenar también mousedown):
+  // salir del campo repinta la sesión y el toque se perdería.
+  raiz.querySelectorAll('.nota-accion').forEach(b => { for (const tipo of ['pointerdown', 'mousedown']) b.addEventListener(tipo, ev => ev.preventDefault()); });
+  const campoNota = id => raiz.querySelector(`textarea.nota-ej[data-nota="${CSS.escape(id)}"]`);
+  // Enviar: la nota sale por la cola del chat (sin señal o sin cuenta queda por enviar) y la respuesta llega aquí mismo.
+  raiz.querySelectorAll('[data-nota-enviar]').forEach(b => b.onclick = () => {
+    const id = b.dataset.notaEnviar, { e, k } = ejercicioDe(id), campo = campoNota(id);
+    // Lo que la tabla muestra en gris para la próxima serie: con una ya hecha, el peso que dejó su consejo.
+    const cargaTabla = e ? cargaHoyDe(e, dia, f) : null, filasTabla = e ? filasDe(f, e, k) : [];
+    const proxima = filasTabla.findIndex(x => !x.hecho && deTrabajo(tipoDe(x)));
+    const empezado = filasTabla.some(x => x.hecho && deTrabajo(tipoDe(x)));
+    const kgTabla = proxima >= 0 ? sugerencia(e, filasTabla, proxima).kg : cargaTabla?.kg;
+    const tabla = kgTabla > 0 ? { kg: kgTabla, origen: empezado ? 'lo que dejó el consejo de mi serie anterior' : origenCarga(e, cargaTabla) } : null;
+    const m = e && mensajeNotaEjercicio({ nombre: nombreDe(e), foco: dia.foco, nota: campo?.value, e, tabla, hechas: filasDe(f, e, k).filter(x => x.hecho).map(x => ({ kg: x.kg ?? null, reps: x.reps ?? null, rir: x.rir ?? (x.rpe != null ? 10 - x.rpe : null), tipo: tipoDe(x) })) });
+    if (!m) return;
+    if (respuestaDeNota(E.chat || [], { fecha: f, id }).nota === campo.value.trim() && respuestaDeNota(E.chat, { fecha: f, id }).estado !== 'respondida') return avisar('Esa nota ya está enviada.', 'neutro');
+    guardarNota(id, 'nota', campo.value);
+    // En modo chat, no en modo nota: ese es para la sesión ya guardada (habla de "acabas de guardar" y propone desde
+    // mañana, con más vueltas y más lento). Aquí la persona sigue entrenando y necesita la respuesta en segundos.
+    mandarAlCoach({ texto: m.texto, paraIA: m.paraIA, modo: 'chat', tipo: 'nota_ejercicio', notaEj: { fecha: f, id, nota: campo.value.trim() } });
+    campo.blur();
+    repintar();
+  });
+  // Guardar para mí: pasa a ser la nota que aparece cada vez que sale este ejercicio, y no va al entrenador.
+  raiz.querySelectorAll('[data-nota-para-mi]').forEach(b => b.onclick = () => {
+    const id = b.dataset.notaParaMi, { e } = ejercicioDe(id), campo = campoNota(id), texto = campo?.value.trim().slice(0, 200);
+    if (!e?.ejercicio_id || !texto) return;
+    const antes = E.notasFijas?.[e.ejercicio_id];
+    (E.notasFijas ||= {})[e.ejercicio_id] = texto;
+    datoCambiado('notas_fijas');
+    const nota = (E.notas[f] ||= {})[id] ||= {};
+    nota.nota = ''; delete nota.para_entrenador;
+    guardar(); campo.blur(); repintar();
+    avisar(`Guardada para ti: aparece cada vez que hagas ${nombreDe(e)}.${antes && antes !== texto ? ' Reemplazó la que tenías.' : ''}`, 'bien');
+  });
+  // Bajo la nota: los botones de la respuesta del coach, los mismos del chat (app/coach-ui.js: elegirOpcionNota), y sus
+  // respuestas rápidas, que siguen la conversación ahí mismo.
+  raiz.querySelectorAll('[data-respuesta-nota]').forEach(caja => {
+    caja.onpointerdown = caja.onmousedown = ev => { if (ev.target.closest('button')) ev.preventDefault(); };
+    caja.onclick = async ev => {
+      const id = idNotaDe(f, caja.dataset.respuestaNota), b = ev.target.closest('button');
+      if (!b || b.disabled) return;
+      if (b.dataset.verEjercicio) return ir('ejercicio', { id: b.dataset.verEjercicio, desde: 'hoy' });
+      if (b.dataset.notaSugerencia) {
+        mandarAlCoach({ texto: b.dataset.notaSugerencia, modo: 'chat', tipo: 'nota_ejercicio', notaEj: { fecha: f, id, nota: b.dataset.notaSugerencia } });
+        return repintar();
+      }
+      if (b.dataset.opcion == null) return;
+      caja.querySelectorAll('.opciones-chat button').forEach(x => { x.disabled = true; });
+      if (await elegirOpcionNota(Number(b.dataset.msg), Number(b.dataset.opcion), ir, { fecha: f, id })) repintar();
+    };
+  });
+  vigilarNotas(f, repintar);
 
   // Calculadora de discos, como Hevy: para la próxima serie sin marcar (lo escrito o lo que está en gris), cuánto va a
   // cada lado de la barra. La barra se elige y queda guardada para ese ejercicio.
@@ -2044,10 +2280,18 @@ function enlazar(ir, dia) {
       return { ejercicio_id: id, nombre: ej.nombre, ...pr, prioridad: como?.prioridad ?? 3, orden, carga_kg: carga,
         nota: carga == null ? `Ajuste en vivo. Elige un peso con el que te sobren ${pr.rir} repeticiones.` : `Ajuste en vivo: ${p.motivo}.` };
     };
+    const cargaAntes = d.ejercicios.find(e => e.ejercicio_id === p.ejercicio_id)?.carga_kg ?? null;
     const r = aplicarViva(d.ejercicios, p, E.registro[f] || {}, nuevoEjercicio);
     d.ejercicios = r.ejercicios;
     const aviso = await cambiarPlan(nuevo, `Ajuste en vivo: ${p.hecho}.`, nube);
     if (E.plan !== nuevo) { if (aviso) avisar(aviso); return; }
+    // La nota dijo que se hace otro ejercicio: lo anotado (series, filas y la nota) pasa al nuevo, porque se hizo ahí.
+    if (p.tipo === 'reemplazar' && p.mover && d.ejercicios.some(e => e.ejercicio_id === p.a)) {
+      for (const tabla of [E.registro, E.filas, E.notas]) {
+        const delDia = tabla?.[f];
+        if (delDia?.[p.ejercicio_id] != null && delDia[p.a] == null) { delDia[p.a] = delDia[p.ejercicio_id]; delete delDia[p.ejercicio_id]; }
+      }
+    }
     for (const e of d.ejercicios) {
       const lista = E.registro[f]?.[e.ejercicio_id];
       if (!lista) continue;
@@ -2057,7 +2301,9 @@ function enlazar(ir, dia) {
     }
     const destino = p.tipo === 'reemplazar' ? p.a : p.ejercicio_id;
     ((E.vivaHecho ||= {})[f] ||= {})[p.id] = { tipo: p.tipo, ejercicio_id: destino, hecho: p.hecho, motivo: p.motivo, antes: r.antes, ahora: r.ahora,
-      carga_kg: p.tipo === 'ajustar' || p.tipo === 'agregar_serie' ? p.carga_kg ?? null : null, t: Date.now() };
+      carga_kg: p.tipo === 'ajustar' || p.tipo === 'agregar_serie' ? p.carga_kg ?? null : null,
+      // El peso que pedía el plan antes del cambio: "Para la próxima" compara con ese (app/progresion-sesion.js).
+      carga_antes: p.tipo === 'ajustar' || p.tipo === 'agregar_serie' ? cargaAntes : null, t: Date.now() };
     guardar();
     repintar();
   };
@@ -2069,9 +2315,12 @@ function enlazar(ir, dia) {
       if (!p || !el) { clearInterval(relojViva); relojViva = null; return; }
       const n = contarSegundo(p, aLaVista(el.closest('button')));
       el.textContent = n;
+      avisoViva(textoAvisoViva(vivaActual), irAlAvisoViva);
       if (n <= 0) { clearInterval(relojViva); relojViva = null; aceptarViva(); }
     }, 1000);
   }
+  // El ajuste también va sobre el reloj de descanso: es lo que se ve entre series. Tocarlo lleva a la tarjeta.
+  avisoViva(textoAvisoViva(vivaActual), irAlAvisoViva);
   raiz.querySelector('[data-viva-si]')?.addEventListener('click', () => { clearInterval(relojViva); relojViva = null; aceptarViva(); });
   raiz.querySelector('[data-viva-no]')?.addEventListener('click', () => {
     clearInterval(relojViva); relojViva = null;

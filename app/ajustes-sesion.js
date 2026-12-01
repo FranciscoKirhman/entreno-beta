@@ -8,6 +8,7 @@ import { actualizarPantalla, encendidaDisponible } from './pantalla.js';
 import { cambiarAvisoCerrada, avisoCerradaActivo, avisoCerradaDisponible } from './aviso-descanso.js';
 import { avisar } from './comun.js';
 import { datoCambiado } from './datos-nube.js';
+import { ESTILOS_CIERRE } from './cierre-ejercicio.js';
 
 const DESCANSOS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 const ANTERIOR = { rutina: 'Misma sesión del plan', cualquiera: 'Cualquier sesión' };
@@ -15,7 +16,7 @@ const ESQUEMAS = { auto: 'Automática (2 o 3 series)', corto: '2 series: 50% y 7
 const largo = seg => (seg ? [Math.floor(seg / 60) && `${Math.floor(seg / 60)} min`, seg % 60 && `${seg % 60} s`].filter(Boolean).join(' ') : 'Apagado');
 
 /** Lo elegido, con sus valores por defecto (todo encendido, como viene Hevy; "anterior" de la misma sesión del plan). */
-export const ajuste = clave => ({ esquemaCal: 'auto', calentamientoStats: false, esfuerzo: true, avisoRecord: true, sonido: true, superserieSigue: true, discos: true, cronoFila: true, descanso: 90, anterior: 'rutina', ...(E.ajustesSesion || {}) })[clave];
+export const ajuste = clave => ({ esquemaCal: 'auto', calentamientoStats: false, esfuerzo: true, avisoRecord: true, sonido: true, superserieSigue: true, discos: true, cronoFila: true, descanso: 90, anterior: 'rutina', estiloCierre: 'tarjeta', ...(E.ajustesSesion || {}) })[clave];
 const poner = (clave, valor) => { (E.ajustesSesion ||= {})[clave] = valor; datoCambiado('ajustes_sesion'); };
 
 const fila = (id, texto, valor) => `<button type="button" class="ajuste-fila" data-ajuste-fila="${id}"><span>${texto}</span><span class="ajuste-valor">${esc(valor)}</span>${icono('flecha', 'icono ajuste-flecha')}</button>`;
@@ -31,6 +32,7 @@ export function abrirAjustesSesion(volver, { ir, alCambiar }) {
         ${fila('descanso', 'Descanso por defecto', largo(ajuste('descanso')))}
         ${fila('anterior', 'Valores anteriores', ANTERIOR[ajuste('anterior')])}
         ${fila('esquemaCal', 'Calculadora de calentamiento', ESQUEMAS[ajuste('esquemaCal')].split(' (')[0].split(':')[0])}
+        ${fila('estiloCierre', 'Tarjeta al terminar un ejercicio', ESTILOS_CIERRE[ajuste('estiloCierre')] || 'Tarjeta')}
         ${fila('unidades', 'Unidades, esfuerzo y tema', `kg o lb, ${modo}`)}
       </div>
       <div class="ajustes-grupo">
@@ -68,6 +70,12 @@ export function abrirAjustesSesion(volver, { ir, alCambiar }) {
       nota: 'Las series C que la app pone antes de cada ejercicio, según tu peso de trabajo. Se redondean a tus discos o mancuernas. Las que indica tu plan no cambian.',
       opciones: Object.entries(ESQUEMAS).map(([v, t]) => ({ valor: v, icono: v === ajuste('esquemaCal') ? icono('visto') : '', clase: 'confirmar', nombre: t })),
       alElegir: x => { poner('esquemaCal', x); alCambiar?.(); reabrir(); },
+    });
+    if (que === 'estiloCierre') abrirHoja({
+      titulo: 'Tarjeta al terminar un ejercicio', volver,
+      nota: 'Lo que aparece al marcar la última serie de un ejercicio: lo que hiciste y qué pasa la próxima vez. Tarjeta: con las cifras en grande. Cinta: una franja corta. Logro: con una barra por serie.',
+      opciones: Object.entries(ESTILOS_CIERRE).map(([v, t]) => ({ valor: v, icono: v === ajuste('estiloCierre') ? icono('visto') : '', clase: 'confirmar', nombre: t })),
+      alElegir: x => { poner('estiloCierre', x); alCambiar?.(); reabrir(); },
     });
     if (que === 'anterior') abrirHoja({
       titulo: 'Valores anteriores', volver,

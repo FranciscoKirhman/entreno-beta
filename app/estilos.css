@@ -649,6 +649,24 @@ details.pasos > summary{font-weight:600}
 .lista-resumen.record li::before{display:none}
 .lista-resumen .insignia{width:40px;height:40px;vertical-align:middle;margin-right:4px}
 .medalla-completa{display:block;width:64px;height:64px;margin:8px auto 0}
+/* Cada ejercicio del resumen, con su imagen y cómo le fue. */
+.ejs-resumen{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
+.ejs-resumen li + li{border-top:1px solid var(--line)}
+.ej-resumen{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:start;width:100%;padding:10px 0;border:0;background:none;color:var(--ink);font:inherit;text-align:left}
+button.ej-resumen{cursor:pointer}
+.ej-resumen-texto{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.ej-resumen-texto strong{font-size:15px}
+.ej-resumen-texto small{font-size:13px}
+.marca-ej{align-self:flex-start;margin-top:4px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.6;background:var(--fill);color:var(--ink-muted)}
+.marca-ej.sube,.marca-ej.record{background:var(--good-soft);color:var(--good)}
+@media (prefers-reduced-motion:no-preference){
+  #vista-resumen .cifras-resumen .cifra,#vista-resumen .ejs-resumen li{animation:entrar-resumen .35s cubic-bezier(.2,.7,.3,1) both}
+  #vista-resumen .cifras-resumen .cifra:nth-child(2),#vista-resumen .ejs-resumen li:nth-child(2){animation-delay:.05s}
+  #vista-resumen .cifras-resumen .cifra:nth-child(3),#vista-resumen .ejs-resumen li:nth-child(3){animation-delay:.1s}
+  #vista-resumen .cifras-resumen .cifra:nth-child(4),#vista-resumen .ejs-resumen li:nth-child(4){animation-delay:.15s}
+  #vista-resumen .ejs-resumen li:nth-child(n+5){animation-delay:.2s}
+  @keyframes entrar-resumen{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+}
 .chip-record{display:inline-block;font:700 11px/1.6 var(--f-texto);letter-spacing:.02em;padding:0 7px;border-radius:999px;background:var(--good-soft);color:var(--good);vertical-align:1px}
 .agregar-serie{width:100%;min-height:38px;margin-top:8px;font-size:15px;color:var(--ink)}
 .fila-agregar .agregar-serie{flex:1 1 0;margin-top:0}
@@ -660,16 +678,13 @@ details.pasos > summary{font-weight:600}
 .ficha-dibujo{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:contain;border-radius:16px;background:#FFFFFF;margin:8px 0 4px}
 .ficha-sub{margin:-2px 0 6px}
 /* Acciones de la ficha, como las de un contacto del iPhone: el ícono arriba y el nombre debajo, en tres partes iguales. */
-.acciones-ficha{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 14px}
+.acciones-ficha{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 14px}
 .accion-ficha{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:68px;padding:10px 4px 8px;border:1px solid transparent;border-radius:14px;background:var(--surface);color:var(--accent);font:500 13px/1.2 var(--f-texto);text-align:center;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .accion-ficha .icono{width:24px;height:24px}
-.accion-ficha small{font-size:11px;font-weight:400;color:var(--ink-muted)}
 .accion-ficha[aria-disabled="true"]{color:var(--ink-muted);cursor:default}
 .accion-ficha:active:not([aria-disabled="true"]){background:var(--fill)}
 .accion-ficha:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.accion-futura{border-style:dashed;border-color:var(--border);color:var(--ink-muted)}
 .acciones-motivo{margin:-6px 0 12px}
-.acciones-ficha~.aviso-futuro{margin:-4px 0 12px}
 .ficha-musculos .sobretitulo{margin:0 0 4px}
 .ficha-maquina{display:block;width:72px;height:72px;object-fit:contain;padding:4px;border-radius:12px;background:var(--fondo-icono);margin-top:10px}
 #vista-ficha .tarjeta h2{font-size:20px;margin:0 0 8px}
@@ -845,12 +860,6 @@ span.ej-semana{cursor:default}
 .par-fotos figcaption{font-size:12px;color:var(--ink-muted);text-align:center;margin-top:4px}
 
 /* Selector temporal: sus etiquetas llegan únicamente desde el archivo privado del teléfono. */
-.perfiles-prueba{max-width:560px;margin:0 auto;padding:12px 16px 0;overflow-wrap:anywhere}
-.perfiles-prueba-selector{background:var(--surface);border-radius:14px;padding:12px 14px}
-.perfiles-prueba-botones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
-.perfiles-prueba-botones .boton{min-width:0;overflow-wrap:anywhere}
-.perfiles-prueba-botones [aria-pressed="true"],.tablero-dias [aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-.perfiles-prueba-importar input{display:block;width:100%;margin-top:8px}
 /* Inicio: dos caminos grandes (todo el recuadro se toca) y la cuenta */
 .inicio-portada{display:block;width:100%;height:auto;max-height:200px;object-fit:contain;margin:0 auto}
 .opciones-inicio{display:grid;gap:10px;margin:14px 0}
@@ -903,6 +912,33 @@ body.con-descanso .medalla-record{bottom:calc(env(safe-area-inset-bottom,0px) + 
 .ficha-animacion svg,.paso-animacion svg{display:block;width:100%;height:100%}
 .paso-animacion{width:min(100%,240px);aspect-ratio:1;margin:8px 0;background:var(--bg)}
 .paso-animacion{--fig-borde:var(--bg)}
+/* Figura anatómica (app/figura-anatomica.js de lado y app/figura-anatomica-frente.js de frente): cuerpo gris con los músculos a la vista. En rojo, los
+   músculos principales del ejercicio según el catálogo, y en rojo claro los secundarios. No mide activación. */
+:root{
+  --an-cuerpo:#CBCFD8; --an-cuerpo-lejos:#A7ACB8; --an-musculo:#B7BCC7; --an-musculo-lejos:#969BA7; --an-pelo:#6B707C;
+  --an-rojo:#DE3327; --an-rojo-lejos:#AE251B; --an-rojo-suave:#F1A69C; --an-rojo-suave-lejos:#CB877E; --an-sombra:rgba(20,22,30,.16);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-tema="claro"]){
+    --an-cuerpo:#9499A6; --an-cuerpo-lejos:#666B77; --an-musculo:#828794; --an-musculo-lejos:#585D69; --an-pelo:#4A4E58;
+    --an-rojo:#FF4B3E; --an-rojo-lejos:#B9352B; --an-rojo-suave:#D9958D; --an-rojo-suave-lejos:#96645E; --an-sombra:rgba(0,0,0,.5);
+  }
+}
+:root[data-tema="oscuro"]{
+    --an-cuerpo:#9499A6; --an-cuerpo-lejos:#666B77; --an-musculo:#828794; --an-musculo-lejos:#585D69; --an-pelo:#4A4E58;
+    --an-rojo:#FF4B3E; --an-rojo-lejos:#B9352B; --an-rojo-suave:#D9958D; --an-rojo-suave-lejos:#96645E; --an-sombra:rgba(0,0,0,.5);
+}
+.an-cuerpo{fill:var(--an-cuerpo)}
+.an-cuerpo.lejos{fill:var(--an-cuerpo-lejos)}
+.an-cuerpo.cerca.brazo,.an-cuerpo.cerca.antebrazo,.an-cuerpo.cerca.mano,.an-cuerpo.cerca.cabeza,.an-cuerpo.borde{stroke:var(--fig-borde,var(--surface));stroke-width:1.8;paint-order:stroke;stroke-linejoin:round}
+.an-musculo{fill:var(--an-musculo);stroke:var(--an-cuerpo);stroke-width:1.5;stroke-linejoin:round}
+.an-musculo.lejos{fill:var(--an-musculo-lejos);stroke:var(--an-cuerpo-lejos)}
+.an-musculo.principal{fill:var(--an-rojo)} .an-musculo.principal.lejos{fill:var(--an-rojo-lejos)}
+.an-musculo.secundario{fill:var(--an-rojo-suave)} .an-musculo.secundario.lejos{fill:var(--an-rojo-suave-lejos)}
+.an-pelo{fill:var(--an-pelo)}
+.an-sombra{fill:var(--an-sombra)}
+.marca-musculo{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--an-rojo)}
+.marca-musculo.secundario{background:var(--an-rojo-suave)}
 .ver-movimiento{position:absolute;right:8px;bottom:8px;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:inherit;font-size:14px;font-weight:600}
 .ficha-ilustracion img{display:block;width:100%;height:auto;margin-top:8px;border-radius:12px}
 /* Gesto de volver: la burbuja con la flecha sigue al dedo desde el borde izquierdo y se llena al pasar el umbral. */
@@ -913,38 +949,13 @@ body.con-descanso .medalla-record{bottom:calc(env(safe-area-inset-bottom,0px) + 
 .pantalla-anterior{position:fixed;inset:0;z-index:1;overflow:hidden;background:var(--bg);pointer-events:none}
 .pantalla-anterior-contenido{position:absolute;top:0;left:0;right:0}
 .pantalla-anterior-sombra{position:absolute;inset:0;background:rgba(0,0,0,.14)}
-body.volviendo-atras #app,body.volviendo-atras #perfiles-prueba{position:relative;z-index:2;background:var(--bg);box-shadow:-12px 0 28px rgba(0,0,0,.18);clip-path:inset(0 0 0 -48px)}
+body.volviendo-atras #app{position:relative;z-index:2;background:var(--bg);box-shadow:-12px 0 28px rgba(0,0,0,.18);clip-path:inset(0 0 0 -48px)}
 body.volviendo-atras #app{min-height:100dvh}
 html.deslizando-atras{overflow-x:hidden}
 html.deslizando-atras body{overflow-x:clip}
 /* Tarjetas de zonas y fotos del perfil: al elegir cambian solo el borde y el fondo, sin cambiar de tamaño. */
 .zona-ilustrada,.tarjeta-avatar,.avatar-sin-foto{transition:background-color .14s ease-out,box-shadow .14s ease-out,border-color .14s ease-out}
 .perfil-prueba-previa{margin-top:12px;padding:12px 0;border-top:1px solid var(--line)}
-.tablero-texto,.tablero-pasos,.tablero-ciclo{overflow-wrap:anywhere}
-.tablero-dias{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
-.tablero-dias .boton{min-width:0;display:flex;flex-direction:column;padding:8px}
-.tablero-calendario select{display:block;width:100%;max-width:100%;margin-top:6px}
-.tablero-calendario h2{margin-top:0}
-.tablero-pasos{background:var(--surface);padding:14px 16px;border-radius:14px;margin:12px 0}
-.tablero-ejercicio h3{overflow-wrap:anywhere}
-.tabla-tablero{max-width:100%;margin-top:12px}
-.tablero-series{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px;line-height:1.35}
-.tablero-series caption{text-align:left;margin-bottom:8px;color:var(--ink-muted)}
-.tablero-series th,.tablero-series td{padding:8px 3px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.tablero-series th:first-child{width:16%}
-.tablero-series th:nth-child(2){width:25%}
-.tablero-series th:nth-child(3){width:17%}
-.tablero-series th:nth-child(4){width:17%}
-.tablero-series th:nth-child(5){width:25%}
-.tablero-aproximacion{color:var(--ink-muted)}
-.tablero-bloque{margin-top:12px}
-.tablero-revision,.tablero-musculos,.tablero-proyecciones{overflow-wrap:anywhere}
-.tablero-revision>summary,.tablero-musculos>summary,.tablero-proyecciones>summary{font-weight:600;cursor:pointer}
-.tablero-proyeccion{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
-.tablero-consulta{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;line-height:1.4}
-.tablero-consulta caption{text-align:left;color:var(--ink-muted);margin-bottom:8px}
-.tablero-consulta th,.tablero-consulta td{text-align:left;vertical-align:top;padding:8px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.tablero-grafico{display:block;width:100%;height:auto;margin:12px 0}
 /* Sesiones pasadas sin registro (nucleo/sin-registro.js): aviso corto en Hoy y revisión al abrir el Coach. */
 .aviso-revision{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:0 0 12px;padding:10px 14px;border:0;border-radius:16px;background:var(--warning-soft);color:var(--ink);text-align:left;cursor:pointer}
 .aviso-revision>.icono:first-child{flex:0 0 22px;width:22px;height:22px;color:var(--warning)}
@@ -1068,3 +1079,28 @@ main:has(#vista-coach){padding-bottom:calc(var(--coach-redaccion-alto,100px) + v
 .lista-descansos li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:baseline}
 .lista-descansos strong{font-size:20px;font-weight:650}
 .lista-descansos small{grid-column:1/-1;font-size:12.5px}
+/* Áreas táctiles de 44 px (revisión a 375 px del 10 de noviembre de 2026): lo que medía 19 a 37 px de alto. El control
+   se ve igual o casi; el dedo tiene más margen. */
+.volver{min-height:44px}
+button.ej-semana{min-height:44px}
+#vista-semana details.extra>summary{margin-top:0;padding-block:13px}
+#vista-semana #ver-plan,#vista-progreso #ver-todo,.feed-cab .enlace{display:inline-flex;align-items:center;min-height:44px}
+.feed-acciones .enlace{min-width:44px}
+.descanso-compacto #entrenar-igual{min-height:44px}
+/* Para la próxima, en el resumen (app/progresion-sesion.js): un cambio por tarjeta, antes y después en grande. */
+.prox-item{margin:10px 0;padding:12px;border-radius:14px;background:var(--fill)}
+.prox-cab{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.prox-cab b{min-width:0;font-weight:600;overflow-wrap:anywhere}
+.prox-chip{flex:none;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--surface);color:var(--ink-muted);white-space:nowrap}
+.prox-sube .prox-chip,.prox-mas_reps .prox-chip,.prox-peso .prox-chip{background:var(--good-soft);color:var(--good)}
+.prox-baja .prox-chip,.prox-menos_reps .prox-chip{background:var(--warning-soft);color:var(--warning)}
+.prox-cambio{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 0 6px;font-variant-numeric:tabular-nums}
+.prox-cambio .prox-antes{color:var(--ink-muted);font-size:15px}
+.prox-cambio .icono{flex:none;width:16px;height:16px;color:var(--ink-muted)}
+.prox-cambio strong{font-size:19px;font-weight:650}
+.prox-dato{margin:0 0 4px;font-size:13px;font-variant-numeric:tabular-nums}
+.prox-dato span{margin-right:8px;color:var(--ink-muted)}
+.prox-porque{margin:0;font-size:13px;line-height:1.4;color:var(--ink-muted)}
+/* Corregir el registro desde el resumen (nucleo/cambio-por-nota.js) */
+.correccion-registro .correccion-item + .correccion-item{margin-top:14px;padding-top:14px;border-top:.5px solid var(--border)}
+.correccion-registro .correccion-item .boton{margin-top:10px;width:100%}

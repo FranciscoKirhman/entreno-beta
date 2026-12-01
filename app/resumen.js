@@ -2,13 +2,14 @@
 // los récords, lo que dice el coach con IA (qué salió bien y qué cuidar, leyendo la sesión contra el plan y la vez
 // anterior), cada ejercicio y compartir. El comentario es la respuesta del chat a la sesión (app/coach-ui.js).
 import { textoCardio } from '../nucleo/unidades.js';
-import { E, esc, $, indice, hoy, fechaCorta, peso, volumenTexto, seriesTexto, avisar, IMAGENES } from './comun.js';
+import { E, esc, $, indice, hoy, fechaCorta, peso, volumenTexto, seriesTexto, avisar, IMAGENES, guardar } from './comun.js';
 import { resumenSesion } from '../nucleo/resumen-sesion.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { dice, nombreAsistente, imagenAsistente } from './cuestionario.js';
-import { textoRico, pedirComentarioSesion } from './coach-ui.js';
+import { textoRico, pedirComentarioSesion, mencionadosHtml } from './coach-ui.js';
+import { miniatura } from './imagenes.js';
 import * as nube from './nube.js';
 import { esAsistido } from '../nucleo/catalogo.js';
 import { imagenSesion } from './imagen-sesion.js';
@@ -17,7 +18,9 @@ import { cuerpoHtml, intensidades } from './cuerpo.js';
 import { guardarComoRutina } from './rutinas.js';
 import { editarDuracionGuardada } from './duracion-sesion.js';
 import { icono } from './iconos.js';
-import { ajustesHtml, enlazarAjustes } from './progresion-sesion.js';
+import { ajustesHtml, enlazarAjustes, deshacerEjercicioDeSesion } from './progresion-sesion.js';
+import { correccionesDeSesion, pasarSeriesA } from '../nucleo/cambio-por-nota.js';
+import { subirACuenta } from './cola.js';
 import { reloj, tendenciaDescansos } from '../nucleo/descansos.js';
 
 const nombreEj = (id, respaldo) => indice.porId.get(id)?.nombre || respaldo || 'Ejercicio';
@@ -108,13 +111,34 @@ function comentarioCoachHtml(sesion) {
   const respuesta = E.chat.findLast(m => m.rol === 'coach' && m.sesionId === sesion.id && !m.pendiente);
   const quien = nombreAsistente();
   const cara = pose => `<span class="coach-avatar">${imagenAsistente(pose, 'asistente-mini')}</span>`;
-  if (respuesta) return `<div class="coach-dice">${cara('explica')}<div><h3>${esc(quien)} dice</h3><div class="texto-coach">${textoRico(respuesta.texto)}</div>
+  if (respuesta) return `<div class="coach-dice">${cara('explica')}<div><h3>${esc(quien)} dice</h3><div class="texto-coach">${textoRico(respuesta.texto)}</div>${mencionadosHtml(respuesta.texto)}
     <button type="button" class="enlace seguir" data-seguir-coach>Seguir en el Coach&nbsp;›</button></div></div>`;
   const linea = (pose, texto, boton = '') => `<div class="coach-dice">${cara(pose)}<div><h3>${esc(quien)}</h3><p class="pequeno suave">${texto}</p>${boton}</div></div>`;
   if (pregunta?.porEnviar) return linea('sin_senal', 'Te comento la sesión cuando vuelva la señal.');
   if (pregunta) return linea('pensando', '<span class="escribiendo" aria-label="Revisando tu sesión"><i></i><i></i><i></i></span>');
   if (!nube.hay() || !nube.usuarioId()) return linea('saludo', `Con tu cuenta, ${esc(quien)} comenta cada sesión: qué salió bien y qué cuidar la próxima.`);
   return linea('pregunta', 'Esta sesión todavía no tiene comentario.', '<button type="button" class="boton" data-pedir-comentario>Pedir comentario</button>');
+}
+
+/**
+ * Cada ejercicio de la sesión con su imagen: lo hecho, la vez anterior y una marca de cómo le fue (récord, más o menos
+ * que la vez anterior, rango completo). Se toca para abrir su ficha. Las marcas salen de nucleo/resumen-sesion.js.
+ */
+function cadaEjercicioHtml(r) {
+  const marca = g => {
+    const de = (lista, tipo) => lista.some(x => x.tipo === tipo && x.ejercicio_id === g.ejercicio_id);
+    if (!g.ejercicio_id) return '';
+    if (r.records.some(x => x.ejercicio_id === g.ejercicio_id)) return '<span class="marca-ej record">Récord</span>';
+    if (de(r.bien, 'mejor_que_antes')) return '<span class="marca-ej sube">▲ Más que la vez anterior</span>';
+    if (de(r.mal, 'menos_que_antes')) return '<span class="marca-ej baja">▼ Menos que la vez anterior</span>';
+    if (de(r.bien, 'rango_completo')) return '<span class="marca-ej sube">Rango completo</span>';
+    return '';
+  };
+  const fila = g => {
+    const cuerpo = `${miniatura(g.ejercicio_id)}<span class="ej-resumen-texto"><strong>${esc(nombreEj(g.ejercicio_id, g.nombre))}</strong><span>${esc(textoSeries(g.series))}</span>${g.anterior.length ? `<small class="suave">La vez anterior: ${esc(textoSeries(g.anterior))}</small>` : ''}${marca(g)}</span>`;
+    return `<li>${indice.porId.has(g.ejercicio_id) ? `<button type="button" class="ej-resumen" data-ver-ejercicio="${esc(g.ejercicio_id)}">${cuerpo}</button>` : `<div class="ej-resumen">${cuerpo}</div>`}</li>`;
+  };
+  return `<ul class="ejs-resumen">${r.porEjercicio.map(fila).join('')}</ul>`;
 }
 
 /** La sesión comparada con su día del plan y con la vez anterior. */
@@ -155,12 +179,41 @@ function descansosHtml(sesion) {
   const t = tendenciaDescansos(E.descansosMedidos);
   const extra = d.extraMin >= 3 ? `Descansar más de lo pedido y cambiar de ejercicio sumaron unos ${d.extraMin} minutos a la sesión.` : 'Descansaste casi lo que pedía el plan.';
   return `<section class="tarjeta descansos-resumen"><h3>Tus descansos</h3>
+    <p class="pequeno suave">Desde que marcas una serie hasta que empiezas la siguiente: ya no cuenta lo que dura la serie ni prepararla.</p>
     <ul class="lista-descansos">${fila('Básicos', d.basicos)}${fila('Accesorios', d.accesorios)}${d.cambios ? `<li><span>Cambio de ejercicio</span><strong class="num">${reloj(d.cambios.real)}</strong><small class="suave">entre la última serie y la primera del siguiente</small></li>` : ''}</ul>
     <p class="pequeno">${esc(extra)}${d.largas ? ` Hubo ${d.largas === 1 ? 'una pausa' : `${d.largas} pausas`} de más de 8 minutos sin marcar, que no cuenta${d.largas === 1 ? '' : 'n'} como descanso.` : ''}</p>
     ${largos.length ? `<p class="pequeno suave">Los más largos: ${esc(largos.map(p => `${nombreEj(p.ejercicio_id)} ${reloj(p.real)} (pedía ${reloj(p.pedido)})`).join(', '))}.</p>` : ''}
     ${t && t.sesiones >= 3 && t.basicos ? `<p class="pequeno suave">En tus últimas ${t.sesiones} sesiones: ${reloj(t.basicos.real)} en los básicos, cuando el plan pide ${reloj(t.basicos.pedido)}.</p>` : ''}
     ${d.extraMin >= 8 ? '<p class="pequeno">Para terminar en tu tiempo: cuando el reloj marque el descanso cumplido, parte con la serie. Si prefieres descansar más, al empezar la app ajusta la sesión a tu ritmo.</p>' : ''}
   </section>`;
+}
+
+/**
+ * Las notas que dicen que se hizo otro ejercicio ("Voy a hacer isolateral shoulder press"): las series quedaron
+ * guardadas con el del plan. Un botón las pasa al de la nota (nucleo/cambio-por-nota.js) y deshace lo que "Para la
+ * próxima" cambió por ellas. Pedido de Francisco, 1 de diciembre de 2026: "arregla el registro".
+ */
+function correccionesHtml(sesion) {
+  const xs = correccionesDeSesion(sesion, indice);
+  if (!xs.length) return '';
+  return `<section class="tarjeta correccion-registro"><h3>¿Corregimos el registro?</h3>${xs.map(c => {
+    const n = (sesion.series || []).filter(x => x.ejercicio_id === c.de).length;
+    return `<div class="correccion-item"><p>Tu nota en <b>${esc(nombreEj(c.de))}</b> dice «${esc(c.nota)}», pero ${n === 1 ? 'la serie quedó guardada' : `las ${n} series quedaron guardadas`} como ${esc(nombreEj(c.de))}.</p>
+      <button type="button" class="boton primario" data-corregir-de="${esc(c.de)}" data-corregir-a="${esc(c.a.id)}">Pasar ${n === 1 ? 'la serie' : 'las series'} a ${esc(c.a.nombre)}</button></div>`;
+  }).join('')}</section>`;
+}
+
+async function corregirRegistro(sesion, de, a) {
+  const ej = indice.porId.get(a);
+  const nueva = pasarSeriesA(sesion, de, ej);
+  if (nueva === sesion) return;
+  E.sesiones = E.sesiones.map(s => (s.id === sesion.id ? nueva : s));
+  // Los descansos medidos por ejercicio también pasan al nuevo.
+  for (const p of E.descansosMedidos?.[sesion.id]?.porEjercicio || []) if (p.ejercicio_id === de) p.ejercicio_id = a;
+  guardar();
+  if (nube.conectado()) { const { id: idSesion, ...datos } = nueva; await subirACuenta('sesion', idSesion, datos); }
+  const aviso = await deshacerEjercicioDeSesion(nueva, de);
+  avisar(aviso ? `Registro corregido: ahora es ${ej.nombre}. ${aviso}` : `Registro corregido: ahora es ${ej.nombre}.`);
 }
 
 export function vistaResumen(ir, { id, desde = null } = {}) {
@@ -178,17 +231,18 @@ export function vistaResumen(ir, { id, desde = null } = {}) {
     ${dice('celebra', n ? `¡${n} ${n === 1 ? 'récord' : 'récords'} hoy! Mira abajo cuáles.` : dia ? '¡Sesión terminada! Hiciste lo que pedía el plan.' : '¡Sesión registrada! Abajo está cada ejercicio.')}
     ${dia && !r.mal.length && IMAGENES.has('img/resumen/completa.webp') ? '<img class="medalla-completa" src="img/resumen/completa.webp" alt="Sesión completa" width="64" height="64" decoding="async">' : ''}
     <div class="cifras-resumen">
-      <button type="button" class="cifra cifra-editable" id="editar-duracion" aria-label="Duración: ${r.minutos ?? 'sin dato'} minutos. Corregir la duración y la hora"><strong class="num">${r.minutos == null ? 'sin dato' : r.minutos < 1 ? 'menos de 1' : `${r.minutos}`}</strong><span class="pequeno suave">minutos ${icono('lapiz', 'icono icono-chico')}</span></button>
+      <button type="button" class="cifra cifra-editable" id="editar-duracion" aria-label="Duración: ${r.minutos ?? 'sin dato'} minutos. Corregir la duración y la hora"><strong class="num">${r.minutos == null ? 'sin dato' : r.minutos < 1 ? 'menos de 1' : `${r.minutos}`}</strong><span class="pequeno suave">${r.minutos === 1 ? 'minuto' : 'minutos'} ${icono('lapiz', 'icono icono-chico')}</span></button>
       ${cifra(esc(volumenTexto(r.volumen)), 'levantados en total')}
-      ${cifra(r.seriesTrabajo, 'series de trabajo')}
+      ${cifra(r.seriesTrabajo, r.seriesTrabajo === 1 ? 'serie de trabajo' : 'series de trabajo')}
       ${cifra(r.ejercicios, r.ejercicios === 1 ? 'ejercicio' : 'ejercicios')}
     </div>
+    ${correccionesHtml(sesion)}
     ${descansosHtml(sesion)}
     ${(() => { const t = intensidades((sesion.series || []).filter(x => x.tipo !== 'calentamiento' && x.ejercicio_id)); return Object.keys(t.porMusculo).length ? `<section class="tarjeta cuerpo-resumen"><h3>Lo que entrenaste</h3>${cuerpoHtml(t.intensidad, { tamano: 'grande', etiqueta: 'Lo que entrenaste' })}</section>` : ''; })()}
     ${n ? `<section class="tarjeta"><h3>Récords</h3><ul class="lista-resumen record">${r.records.map(x => `<li>${insignia(x.tipo)} ${esc(nombreEj(x.ejercicio_id))}: ${esc(textoRecord(x))}</li>`).join('')}</ul></section>` : ''}
     <section class="tarjeta" id="coach-dice" aria-live="polite">${comentarioCoachHtml(sesion)}</section>
     ${(() => { const html = ajustesHtml(sesion); return html ? `<section class="tarjeta" id="ajustes-proxima" aria-live="polite">${html}</section>` : ''; })()}
-    <section class="tarjeta"><h3>Cada ejercicio</h3><ul class="pequeno detalle-h">${r.porEjercicio.map(g => `<li><strong>${esc(nombreEj(g.ejercicio_id, g.nombre))}</strong>: ${esc(textoSeries(g.series))}${g.anterior.length ? `<br><span class="suave">La vez anterior: ${esc(textoSeries(g.anterior))}</span>` : ''}</li>`).join('')}</ul></section>
+    <section class="tarjeta" id="cada-ejercicio"><h3>Cada ejercicio</h3>${cadaEjercicioHtml(r)}</section>
     <button type="button" class="boton fila-boton guardar-rutina" id="guardar-como-rutina">Guardar como rutina</button>
     <details class="extra" id="resumen-ia"><summary>Preguntarle a tu IA por esta sesión</summary>
       <p class="pequeno">Copia la sesión (ejercicios, series, lo que pedía el plan y los récords; sin tu nombre ni datos de salud) y pégala en ChatGPT, Claude o Gemini para que te diga qué ajustar.</p>
@@ -202,6 +256,11 @@ export function vistaResumen(ir, { id, desde = null } = {}) {
     <div class="fila-botones"><button type="button" class="boton primario" id="volver-hoy">Listo</button></div>
   </div>`;
   $('volver-hoy').onclick = () => ir('hoy');
+  // Un ejercicio tocado (en la lista o entre los que nombra el coach) abre su ficha, y Atrás vuelve a este resumen.
+  $('vista-resumen').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-ver-ejercicio]');
+    if (b) ir('ejercicio', { id: b.dataset.verEjercicio, desde: 'resumen', vuelta: { id: sesion.id, desde } });
+  });
   enlazarAjustes($('ajustes-proxima'), sesion);
   // El comentario llega cuando responde la IA: se repinta solo esa tarjeta mientras el resumen está abierto.
   const caja = $('coach-dice');
@@ -236,6 +295,11 @@ export function vistaResumen(ir, { id, desde = null } = {}) {
     finally { b.disabled = false; }
   };
   // Como el botón de Hevy para ChatGPT y Claude: el texto se copia y la persona lo pega en su IA (la app no lo envía).
+  $('vista-resumen').querySelectorAll('[data-corregir-de]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    await corregirRegistro(sesion, b.dataset.corregirDe, b.dataset.corregirA);
+    vistaResumen(ir, { id: sesion.id, desde });
+  });
   $('guardar-como-rutina').onclick = () => guardarComoRutina(sesion, ir);
   $('editar-duracion').onclick = ev => editarDuracionGuardada(sesion, { volver: ev.currentTarget, alCambiar: () => vistaResumen(ir, { id: sesion.id, desde }) });
   $('copiar-ia').onclick = async () => {
