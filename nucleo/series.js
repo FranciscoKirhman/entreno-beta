@@ -122,18 +122,9 @@ function consejoConContexto(e, s, incremento = null, { asistido = false, lastre 
     return { tipo: 'bajar', texto: `${por}. La siguiente con ${n(nuevo)} kg para ${o.texto} repeticiones: te lo dejé en gris.`, kg: nuevo, reps: o.reps, rango: o.rango };
   }
   if (c.tipo === 'subir') {
-    // Cuánto subir sale de la serie hecha (Epley): el peso con el que habría salido en la parte alta del rango con la
-    // reserva pedida, al escalón más cercano. Al menos un escalón y como mucho un 10% más, para no pasarse por lo
-    // optimista de la fórmula con muchas repeticiones. 12,5 × 20 al fallo pidiendo 10 a 15 con 1 en reserva da 14,5.
-    const meta = Math.max(e.reps_min || 1, (e.reps_max || reps) - 2);
-    const hechas = reps + (r ?? e.rir ?? 0), pedidas = meta + (e.rir ?? 0);
-    const porEpley = kg * (1 + hechas / 30) / (1 + pedidas / 30);
-    const tope = Math.max(1, Math.floor((kg * 0.1) / incremento + 1e-9));
-    const pasos = Math.min(tope, Math.max(1, Math.round((porEpley - kg) / incremento)));
-    const nuevo = Math.round((kg + pasos * incremento) * 100) / 100;
-    const o = rango(meta);
-    const por = c.liviano ? `${c.texto.replace(/\. En la siguiente.*$/, '')}` : c.texto.replace(/:.*$/, '');
-    return { tipo: c.tipo, texto: `${por}. La siguiente con ${n(nuevo)} kg para ${o.texto} repeticiones: te lo dejé en gris.`, kg: nuevo, reps: o.reps, rango: o.rango };
+    // Con un escalón más se pierden un par de repeticiones. Se dice el peso, no "un escalón", como cuando baja.
+    const o = rango(reps - 2);
+    return { ...c, texto: `${c.texto.replace(/:.*$/, '')}. La siguiente con ${n(kg + incremento)} kg para ${o.texto} repeticiones: te lo dejé en gris.`, kg: kg + incremento, reps: o.reps, rango: o.rango };
   }
   // Más cerca del fallo pero con el peso bien: con el cansancio sale una menos, así que se apunta a eso, no al tope.
   if (pasada) {
@@ -185,10 +176,6 @@ function consejoSolo(e, s, incremento = null, { asistido = false, lastre = false
   if (corporalDe(s, incremento, asistido)) return consejoCorporal(e, reps, r, s.fallo, lastre);
   const { mas, menos } = cambioDe(s, incremento, asistido);
   const antes = menos ? `${menos} o haz 1 a 2 repeticiones menos` : 'haz 1 a 2 repeticiones menos';
-  // Pasarse del rango dice que el peso quedó liviano, aunque se haya llegado al fallo: 12,5 × 20 a RPE 10 pidiendo 10 a 15
-  // no es "mantén la carga". Antes, sin reserva caía en "quedaste más cerca del fallo" y pedía 15 con el mismo peso
-  // (Francisco, 26 de noviembre de 2026: "si a RPE 10 son 20, a RPE 9 no son 15, no tiene sentido").
-  if (e.reps_max && reps > e.reps_max && r != null && r < e.rir) return { tipo: 'subir', liviano: true, texto: `Te pasaste del rango (${reps}, el tope es ${e.reps_max}): el peso quedó liviano aunque llegaste cerca del fallo. En la siguiente serie ${mas}.` };
   if (s.fallo && e.rir >= 1) return { tipo: 'bajar', texto: `Llegaste al fallo y el plan pedía dejar ${e.rir}. En la siguiente serie ${antes}.` };
   if (reps < e.reps_min && r != null && r < e.rir) return { tipo: 'bajar', texto: `No llegaste a ${e.reps_min} y quedaste más cerca del fallo de lo pedido: ${menos ? `${menos} para la siguiente` : 'en la siguiente haz 1 a 2 repeticiones menos'}.` };
   if (reps < e.reps_min && (r == null || r >= e.rir)) return { tipo: 'mantener', texto: `Paraste antes del rango con reserva de sobra. Si te sentías bien, en la siguiente intenta llegar a ${e.reps_min}.` };

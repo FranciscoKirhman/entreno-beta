@@ -1,0 +1,13 @@
+{
+  "upstream": "https://github.com/AssiamahS/opengym3d",
+  "revision": "ea3a60130fdcfb3c4771e44d09f84ebab4ee9bae",
+  "exercise_id": "flexiones",
+  "source_exercise": "push_up",
+  "asset_url": "https://assiamahs.github.io/opengym3d/assets/push_up.glb",
+  "sha256": "67bfd1bf9c9c679dfd81f34202c661f954ce0ec4b15baac56a5781a372d11326",
+  "bytes": 5957800,
+  "human": "MPFB2 / MakeHuman, CC0 (upstream registry)",
+  "motion": "Mesh2Motion / Quaternius, Pushup, CC0 (upstream registry)",
+  "review": "technical_pass_visual_pending",
+  "three_version": "0.170.0"
+}

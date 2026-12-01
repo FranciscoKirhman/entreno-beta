@@ -19,6 +19,7 @@ import * as nube from './nube.js';
 import { pintarProveedores } from './cuenta-ui.js';
 import { encendidaDisponible, actualizarPantalla } from './pantalla.js';
 import { estadoVistaMas, organizarMas } from './mas-paneles.js';
+import { conexionFuturaHtml, enlazarConexionesFuturas } from './conexiones-futuras.js';
 
 /** Tema elegido en este teléfono: 'auto' (como el teléfono), 'claro' u 'oscuro'. index.html lo aplica al abrir. */
 // Color de acento, como los 8 de OpenGym: se guarda en este teléfono y se aplica antes de pintar (index.html).
@@ -33,9 +34,7 @@ function temaElegido() {
 }
 function elegirTema(t) {
   try { if (t === 'auto') localStorage.removeItem('entreno-tema'); else localStorage.setItem('entreno-tema', t); } catch { /* sin almacenamiento: vale solo hasta cerrar */ }
-  const poner = () => { if (t === 'auto') delete document.documentElement.dataset.tema; else document.documentElement.dataset.tema = t; };
-  // El cambio de claro a oscuro se funde en vez de saltar, donde el navegador lo permite.
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(poner); else poner();
+  if (t === 'auto') delete document.documentElement.dataset.tema; else document.documentElement.dataset.tema = t;
 }
 
 /** Versión de prueba: volver a hacer el cuestionario y el historial de ejemplo. */
@@ -55,6 +54,7 @@ export function vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel = null }) {
   $('app').innerHTML = `<div id="vista-mas">
     <h1>Perfil</h1>
     ${CONFIG.modoPrueba ? pruebaHtml() : ''}
+    ${E.tableroOrigen?.datos ? '<section class="tarjeta"><h3>Tu tablero original</h3><p class="pequeno suave">Consulta el calendario, las series y las indicaciones de tu copia del tablero.</p><button type="button" class="boton" id="ver-tablero-original">Abrir tablero original</button></section>' : ''}
     <section class="tarjeta" id="cuenta">${cuentaHtml()}</section>
     ${instalada() ? '' : `<section class="tarjeta" data-mas-panel="instalar"><h3>Instalarla en el teléfono</h3>
       <p class="pequeno"><strong>iPhone:</strong> en Safari, botón Compartir y "Agregar a pantalla de inicio".<br><strong>Android:</strong> en Chrome, menú ⋮ e "Instalar app".<br>Queda con su ícono y abre sin señal en el gimnasio.</p></section>`}
@@ -114,6 +114,7 @@ export function vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel = null }) {
   </div>`;
   completarMedicion();
   enlazarCuenta(ir, sincronizarAlEntrar);
+  $('ver-tablero-original')?.addEventListener('click', () => ir('tablero-original'));
   $('prueba-de-nuevo')?.addEventListener('click', () => { empezarDeNuevo(); ir('cuestionario'); });
   $('prueba-ejemplo')?.addEventListener('click', () => {
     if (!modoEjemplo) return;
@@ -288,6 +289,7 @@ async function restaurarFoto(f) {
 const ICONOS = {
   hevy: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
   ia: '<path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+  strava: '<path d="M3.5 18.5l5-9 4 6 3-4.5 5 7.5"/>',
   salud: '<path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z"/>',
 };
 const icono = n => `<span class="icono-app" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONOS[n]}</svg></span>`;
@@ -323,10 +325,13 @@ function conexionesHtml() {
         <div class="cab-conexion">${icono('ia')}<strong>ChatGPT y Claude</strong><a class="accion-conexion" href="#tu-ia">Usar ahora</a></div>
         <p class="pequeno suave">Tu IA arma o ajusta el plan y la app lo revisa con sus reglas antes de guardarlo. Copiando y pegando funciona sin cuenta; la conexión directa con ChatGPT requiere una cuenta.</p>
       </li>
+      ${conexionFuturaHtml('strava', icono('strava'))}
+      ${conexionFuturaHtml('health-connect', icono('salud'))}
     </ul>`;
 }
 
 function enlazarConexiones(repintar) {
+  enlazarConexionesFuturas($('conexiones'));
   $('archivo-hevy').onchange = async ev => {
     const archivo = ev.target.files[0];
     if (!archivo) return;
@@ -420,7 +425,7 @@ function cuentaHtml() {
     ${R().demo_privada ? '<p class="pequeno">Demo privada con historial importado. El cuestionario es ficticio y las pruebas de interfaz no son entrenamientos reales.</p>' : ''}
     <p class="pequeno">El historial guardado se recupera en tus otros dispositivos. Las series todavía en curso permanecen en este teléfono hasta guardar la sesión. Las fotos y documentos locales se conservan por separado.</p>
     <button type="button" class="boton" id="sincronizar">Sincronizar ahora</button><p id="estado-sincronizacion" role="status"></p>
-    ${revision ? `<div class="aviso ojo"><strong>Tu perfil sigue en este teléfono</strong><p class="pequeno">${cuentaRecuperada(nube.usuarioId()) ? 'La cuenta está vacía. Revisa el traslado y confírmalo para ver tu plan en otros dispositivos.' : 'Primero toca Sincronizar ahora para comprobar si la cuenta tiene datos.'} Tu perfil local conserva ${resumenLocal().sesiones} sesiones.</p>${revision.ok ? '' : `<p class="pequeno" role="alert">${esc(revision.mensaje)}</p><button type="button" class="boton" id="completar-local">Completar mi perfil local</button><p class="pequeno">Vuelves al perfil de este teléfono. Después entra de nuevo con tu cuenta para revisar el traslado.</p>`}</div><button type="button" class="boton primario" id="copiar-local" ${cuentaRecuperada(nube.usuarioId()) && revision.ok ? '' : 'disabled'}>Revisar traslado del perfil local</button>` : ''}
+    ${revision ? `<div class="aviso ojo"><strong>Tu perfil sigue en este teléfono</strong><p class="pequeno">${cuentaRecuperada(nube.usuarioId()) ? 'La cuenta está vacía. Revisa el traslado y confírmalo para ver tu plan en otros dispositivos.' : 'Primero pulsa Sincronizar ahora para comprobar si la cuenta tiene datos.'} Tu perfil local conserva ${resumenLocal().sesiones} sesiones.</p>${revision.ok ? '' : `<p class="pequeno" role="alert">${esc(revision.mensaje)}</p><button type="button" class="boton" id="completar-local">Completar mi perfil local</button><p class="pequeno">Vuelves al perfil de este teléfono. Después entra de nuevo con tu cuenta para revisar el traslado.</p>`}</div><button type="button" class="boton primario" id="copiar-local" ${cuentaRecuperada(nube.usuarioId()) && revision.ok ? '' : 'disabled'}>Revisar traslado del perfil local</button>` : ''}
     <div class="fila-botones"><button type="button" class="boton" id="descargar">Descargar mis datos</button><button type="button" class="boton" id="salir">Salir</button></div>
     <div class="fila-botones"><button type="button" class="boton" id="borrar-cuenta">Borrar mi cuenta</button></div><div id="datos-descargados"></div>`;
   return `<h3>Entrar</h3><p class="pequeno">Con una cuenta, puedes sincronizar tus sesiones guardadas. El coach usa reglas mientras la IA no esté habilitada. Entra con Google o recibe un acceso por correo, sin contraseña.</p>

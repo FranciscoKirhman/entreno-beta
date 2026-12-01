@@ -19,11 +19,11 @@ import { abrirHoja } from './hoja.js';
 import { proponer } from './cambios-ui.js';
 import { sufijo } from '../nucleo/unidades.js';
 import { progresoEjercicioHtml, enlazarProgresoEjercicio } from './progreso-ejercicio.js';
-import { figuraDe } from './figuras-catalogo.js';
-import { sinMovimiento } from './movimiento.js';
 import { montarAnimacion } from './animacion-ui.js';
-import { animacionDe, zonaCadera } from '../nucleo/animaciones.js';
+import { animacionDe } from '../nucleo/animaciones.js';
+import { botonFuturo, avisoFuturo, enlazarFuturos } from './funciones-futuras.js';
 import { cuerpoHtml } from './cuerpo.js';
+import { piloto3dHtml, enlazarPiloto3d } from './opengym-piloto.js';
 
 const VOLVER = { hoy: 'Hoy', semana: 'Semana', plan: 'Tu plan', progreso: 'Progreso', miplan: 'Mi plan', banco: 'Banco de ejercicios', ejercicio: 'Atrás' };
 const EQUIPO = Object.fromEntries(C.secciones.flatMap(s => s.preguntas || []).find(p => p.equipamiento)?.equipamiento || []);
@@ -145,7 +145,7 @@ function criteriosDeVariante(t) {
 }
 
 /** Acciones arriba, como la ficha de un contacto del iPhone: agregar a hoy (o ir a hoy, si ya está en la sesión),
- *  y videos de técnica. Si no se puede agregar, el motivo va debajo. */
+ *  videos de técnica y "Revisar mi técnica", que llegará después. Si no se puede agregar, el motivo va debajo. */
 function accionesHtml(ej, p) {
   const motivo = p?.esHoy ? null : motivoNoAgregar(ej, ctxNucleo());
   const hoyBoton = p?.esHoy
@@ -154,8 +154,10 @@ function accionesHtml(ej, p) {
   return `<div class="acciones-ficha" role="group" aria-label="Acciones">
       ${hoyBoton}
       <a class="accion-ficha" href="${esc(enlaceVideo(ej))}" target="_blank" rel="noopener">${icono('video')}<span>Videos</span></a>
+      ${botonFuturo('revisionTecnica', { forma: 'accion', simbolo: 'camara' })}
     </div>
-    ${motivo ? `<p class="pequeno suave acciones-motivo" id="acciones-motivo">${esc(motivo)}</p>` : ''}`;
+    ${motivo ? `<p class="pequeno suave acciones-motivo" id="acciones-motivo">${esc(motivo)}</p>` : ''}
+    ${avisoFuturo('revisionTecnica')}`;
 }
 
 /** El ejercicio en tu plan: el de hoy o, si no, la próxima vez que toca (o la última). */
@@ -168,7 +170,7 @@ function enElPlan(id) {
   return dia ? { dia, e: dia.ejercicios.find(x => x.ejercicio_id === id), esHoy: dia.fecha === f } : null;
 }
 
-export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undefined } = {}) {
+export function vistaFicha(ir, { id, desde = 'hoy', antes = null } = {}) {
   const ej = indice.porId.get(id);
   if (!ej) return ir(desde);
   const f = hoy();
@@ -178,9 +180,7 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
   const ex = p ? explicarEjercicio({ e: p.e, dia: p.dia, plan: E.plan, respuestas: R(), derivados: D(), indice, evidencia: EVIDENCIA }) : null;
   const lugar = (R().lugares || []).find(l => l.principal) || (R().lugares || [])[0] || { equipamiento: [] };
   const alts = alternativas(id, { indice, equipamiento: lugar.equipamiento || [], bloqueadas: articulacionesBloqueadas(R().lesiones || [], f), nivel: D().nivel });
-  const dibujo = dibujoEjercicio(id), anim = animacionDe(id), figura = figuraDe(id);
-  // Leyenda de la figura anatómica: el color de cada músculo según el catálogo (no es una medición de activación).
-  const marca = tono => (anim && anim.vista !== 'frente' ? `<i class="marca-musculo ${tono}" aria-hidden="true"></i>` : '');
+  const dibujo = dibujoEjercicio(id), anim = animacionDe(id);
   const maq = maquinaDe(ej);
   const u = unidadPeso();
   const kg = x => `${coma(enUnidad(x))} ${u}`;
@@ -191,20 +191,11 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     <button type="button" class="volver" id="volver"${antes ? '' : ` data-vuelve-a="${esc(desde)}"`}>${icono('flecha', 'icono flecha-atras')} ${esc(VOLVER[desde] || 'Atrás')}</button>
     <div class="ficha-pestanas" role="tablist" aria-label="Secciones de la ficha">${PESTANAS.map(([v, t]) => `<button type="button" role="tab" id="pestana-${v}" data-pestana-ficha="${v}" aria-selected="${v === pestanaFicha}" aria-controls="panel-${v}">${t}</button>`).join('')}</div>
     <div class="panel-ficha" id="panel-resumen" role="tabpanel" aria-labelledby="pestana-resumen" data-panel-ficha="resumen"${pestanaFicha === 'resumen' ? '' : ' hidden'}>
-    ${figura ? `<figure class="ficha-figura">
-      <video controls playsinline muted loop preload="metadata" poster="img/figuras/${id}.webp" src="img/figuras/${id}.mp4" aria-label="Demostración de ${esc(ej.nombre)}"></video>
-      <figcaption>${figura.pendiente ? '<small>Figura en revisión</small>' : ''}${esc(figura.detalle)}
-      ${figura.principal ? `<small><i class="figura-principal"></i>Principal · ${esc(figura.principal)}</small>` : ''}
-      ${figura.secundario ? `<small><i class="figura-secundario"></i>Secundario · ${esc(figura.secundario)}</small>` : ''}</figcaption>
-      ${figura.guia ? `<details class="extra ficha-guia-figura"><summary>Apoyos, agarre y recorrido</summary>
-        <p>${esc(figura.guia.preparacion)}</p><p><strong>Agarre.</strong> ${esc(figura.guia.agarre)}</p>
-        <img loading="lazy" class="ficha-agarre" width="480" height="360" src="img/figuras/${id}-agarre.webp" alt="Detalle del agarre en ${esc(ej.nombre)}">
-        <p>${esc(figura.guia.movimiento)}</p><p>${esc(figura.guia.retorno)}</p>
-        <a href="${esc(figura.guia.fuente)}" target="_blank" rel="noopener">Ver referencia de técnica</a></details>` : ''}
-    </figure>` : anim ? '<div class="ficha-animacion" id="ficha-animacion"></div>' : dibujo ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
+    ${anim ? '<div class="ficha-animacion" id="ficha-animacion"></div>' : dibujo ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
     ${anim && dibujo ? `<details class="extra ficha-ilustracion"><summary>Ver la ilustración de las dos posiciones</summary><img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640" loading="lazy"></details>` : ''}
+    ${piloto3dHtml(id)}
     <h1>${esc(ej.nombre)}</h1>
-    <p class="ficha-musculos-texto suave"${figura ? ' hidden' : ''}>${marca('principal')}Principal: ${esc(mayuscula(musculos(ej.musculos_primarios)))}${ej.musculos_secundarios.length ? `<br>${marca('secundario')}Secundarios: ${esc(mayuscula(musculos(ej.musculos_secundarios)))}` : ''}</p>
+    <p class="ficha-musculos-texto suave">Principal: ${esc(mayuscula(musculos(ej.musculos_primarios)))}${ej.musculos_secundarios.length ? `<br>Secundarios: ${esc(mayuscula(musculos(ej.musculos_secundarios)))}` : ''}</p>
     ${ej.extra ? '<p><span class="chip chip-sin-revision">Banco ampliado · sin revisión profesional</span></p>' : ''}
     <p class="ficha-sub suave">${esc(ej.propio ? ['Creado por ti', ...ej.equipamiento.map(q => EQUIPO[q]).filter(Boolean).slice(0, 2)].join(' · ') : [...ej.equipamiento.map(q => EQUIPO[q]).filter(Boolean).slice(0, 2), ej.extra ? null : NIVEL[ej.nivel_minimo]].filter(Boolean).join(' · '))}</p>
     ${E.notasFijas?.[id] ? `<p class="nota-fija">${icono('lapiz', 'icono icono-chico')}<span>Tu nota fija: ${esc(E.notasFijas[id])}</span></p>` : ''}
@@ -270,24 +261,12 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     </div>
   </div>`;
 
-  const videoFigura = document.querySelector('.ficha-figura video');
-  if (videoFigura) {
-    if (!figura.pendiente && !sinMovimiento() && pestanaFicha === 'resumen') videoFigura.play().catch(() => {});
-    const recuperar = () => {
-      const caja = document.createElement('div');
-      caja.className = 'ficha-animacion';
-      videoFigura.closest('figure')?.replaceWith(caja);
-      const leyenda = document.querySelector('.ficha-musculos-texto');
-      if (leyenda) leyenda.hidden = false;
-      if (anim) montarAnimacion(caja, anim, { nombre: ej.nombre, musculos: { primarios: ej.musculos_primarios, secundarios: ej.musculos_secundarios, cadera: zonaCadera(ej) } });
-      else if (dibujo) { const img = new Image(); img.src = dibujo; img.alt = ej.nombre; caja.append(img); }
-    };
-    videoFigura.addEventListener('error', recuperar, { once: true });
-    if (videoFigura.error) recuperar();
-  } else if (anim) montarAnimacion($('ficha-animacion'), anim, { nombre: ej.nombre, musculos: { primarios: ej.musculos_primarios, secundarios: ej.musculos_secundarios, cadera: zonaCadera(ej) } });
+  if (anim) montarAnimacion($('ficha-animacion'), anim, { nombre: ej.nombre });
+  enlazarPiloto3d($('vista-ficha'));
   // Banco ampliado: las instrucciones en español se cargan aparte, solo al abrir una de sus fichas.
   if (ej.extra) tecnicaExtra().then(t => { const ol = $('ficha-pasos'); if (ol && t[id]) ol.innerHTML = t[id].map(x => `<li>${esc(x)}</li>`).join(''); }).catch(() => {});
-  const atras = () => (antes ? vistaFicha(ir, antes) : ir(desde, vuelta ?? (desde === 'hoy' ? { ej: id } : undefined)));
+  enlazarFuturos($('vista-ficha'));
+  const atras = () => (antes ? vistaFicha(ir, antes) : ir(desde, desde === 'hoy' ? { ej: id } : undefined));
   $('volver').onclick = atras;
   $('anotar-ajustes')?.addEventListener('click', ev => {
     const actual = E.notasFijas?.[id] || '';
@@ -327,7 +306,6 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
   // Pestañas, como Hevy: Resumen, Historial y Cómo se hace. Cambiar no vuelve a dibujar la ficha.
   document.querySelectorAll('[data-pestana-ficha]').forEach(b => b.onclick = () => {
     pestanaFicha = b.dataset.pestanaFicha;
-    if (pestanaFicha !== 'resumen') videoFigura?.pause();
     document.querySelectorAll('[data-pestana-ficha]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
     document.querySelectorAll('[data-panel-ficha]').forEach(x => { x.hidden = x.dataset.panelFicha !== pestanaFicha; });
   });

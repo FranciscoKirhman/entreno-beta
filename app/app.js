@@ -8,7 +8,6 @@ import { sincronizarDatosTelefono, limpiarProgresionSesion } from './datos-nube.
 import { revisarSesionEnCuenta, alReponerSesion } from './sesion-nube.js';
 import { hevyAlAbrir } from './hevy-auto.js';
 import { conPropios, idsPropios } from '../nucleo/propios.js';
-import { reservaEnEscala } from '../nucleo/esfuerzo.js';
 import { baseParaGuardar, conservarPlanLocal, MENSAJE_CONFLICTO } from '../nucleo/base-plan.js';
 import { C, E, guardar, R, esc, $, hoy, indice, mostrarMensaje, empezarDeNuevo, entrarEjemplo, salirEjemplo, modoEjemplo, errorGuardado, errorRetornoCuenta, activarCuenta, perfilDePrueba, recuperarCopia, claveSesionCuenta, marcarCuentaRecuperada, EXTRAS, asegurarExtras, usaExtras } from './comun.js';
 import { prepararSesion, unirSesiones } from '../nucleo/sincronizacion.js';
@@ -30,6 +29,8 @@ import { vistaProgreso } from './progreso.js';
 import { vistaMiPlan, configurarMiPlan } from './mi-plan.js';
 import { borradorCiclo, aplicarBorrador } from '../nucleo/ciclo-siguiente.js';
 import { vistaMas } from './mas.js';
+import { pintarPerfilesPrueba, abrirEnlacePerfiles } from './perfiles-prueba-ui.js';
+import { vistaTableroOriginal } from './tablero-original.js';
 import { vistaBanco } from './banco.js';
 import { vistaCheckin } from './checkin.js';
 import { historialReciente, fechasEntrenadas } from './temporada.js';
@@ -47,7 +48,6 @@ import * as nube from './nube.js';
 import { CONFIG } from './config.js';
 import { sinSenalHtml } from './estados-visuales.js';
 import { entrarVista, entrarPose, dibujarGraficos } from './movimiento.js';
-import './principios.js';
 import { instalarAtras, accionAtras, esVuelta, recordarPantalla, alturaDe, volviendoConGesto } from './atras.js';
 import { alOcultar } from './comun.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
@@ -257,7 +257,7 @@ function vistaInicio() {
 const VISTAS_CON_PLAN = ['hoy', 'entrenar', 'rutina', 'semana', 'progreso', 'checkin', 'plan', 'resumen', 'eleccion', 'miplan'];
 // Cuatro pestañas: Entrenar (la sesión de hoy y el plan como rutinas, como Hevy), Coach, Mi plan (con Progreso, Semana y
 // el siguiente ciclo adentro) y Perfil (Más).
-const PESTANA = { eleccion: 'entrenar', hoy: 'entrenar', resumen: 'entrenar', rutina: 'entrenar', semana: 'miplan', banco: 'miplan', checkin: 'entrenar', plan: 'miplan', perfil: 'mas', seccion: 'mas', progreso: 'miplan', pasado: 'miplan', datos: 'mas', };
+const PESTANA = { eleccion: 'entrenar', hoy: 'entrenar', rutina: 'entrenar', semana: 'miplan', banco: 'miplan', checkin: 'entrenar', plan: 'miplan', perfil: 'mas', seccion: 'mas', progreso: 'miplan', pasado: 'miplan', datos: 'mas', 'tablero-original': 'mas' };
 let antesDeFicha = null, finEntrada = null, extraActual = null, primeraVista = true, retornoInicial = null;
 let planConImagenes;
 function ir(vista, extra) {
@@ -266,8 +266,6 @@ function ir(vista, extra) {
   if (VISTAS_CON_PLAN.includes(vista) && E.plan?.bloqueado) { vistaBloqueada(); return; }
   if (vista === 'plan' && E.plan?.libre) vista = 'inicio'; // sin plan todavía: armarlo o seguir sin plan
   if (E.vista === 'eleccion' && vista !== 'eleccion') E.eleccionInicio = hoy(); // ya eligió (o se fue a otra pestaña)
-  // Un plan guardado antes del tope de reserva (16 de noviembre de 2026) puede traer 5: se deja en la escala al abrirlo.
-  if (E.plan !== planConImagenes && reservaEnEscala(E.plan)) guardar();
   if (E.plan !== planConImagenes) { planConImagenes = E.plan; guardarImagenesDelPlan(); } // plan nuevo: sus dibujos, para verlos sin señal
   const anterior = E.vista;
   // La sesión es una pantalla aparte: llegar a 'hoy' sin sesión en curso ni pedirla (al abrir la app, después de un
@@ -288,11 +286,13 @@ function ir(vista, extra) {
   marcarNovedadCoach();
   pintarModo();
   pintarCampana();
+  pintarPerfilesPrueba();
+  abrirEnlacePerfiles(); // #perfiles=…: el enlace privado reemplaza pasar el archivo a cada teléfono
   // "Mis datos" (el respaldo) está en Perfil, Ajustes: la ruta datos lleva ahí.
   const vistas = {
     inicio: vistaInicio, eleccion: () => vistaEleccion(ir), cuestionario: () => vistaRapido(ir, armarPlan), perfil: () => vistaPerfil(ir, armarPlan), seccion: () => vistaSeccion(ir),
     plan: () => vistaPlan(ir, { armarPlan, nuevo: extra?.nuevo }), hoy: () => vistaHoy(ir, extra), entrenar: () => vistaEntrenar(ir), rutina: () => vistaRutina(ir), ejercicio: () => vistaFicha(ir, extra || {}), semana: () => vistaSemana(ir),
-    banco: () => vistaBanco(ir, extra || {}), coach: () => vistaCoach(ir, extra), checkin: () => vistaCheckin(ir, extra), resumen: () => vistaResumen(ir, extra || {}), progreso: () => vistaProgreso(ir), miplan: () => vistaMiPlan(ir, extra), pasado: () => vistaDiaPasado(ir, extra || {}), datos: () => ir('mas', { panel: 'respaldo' }), mas: () => vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel: extra?.panel }),
+    banco: () => vistaBanco(ir, extra || {}), coach: () => vistaCoach(ir, extra), checkin: () => vistaCheckin(ir, extra), resumen: () => vistaResumen(ir, extra || {}), progreso: () => vistaProgreso(ir), miplan: () => vistaMiPlan(ir, extra), pasado: () => vistaDiaPasado(ir, extra || {}), datos: () => ir('mas', { panel: 'respaldo' }), mas: () => vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel: extra?.panel }), 'tablero-original': () => vistaTableroOriginal(ir),
   };
   // Al volver atrás, la pantalla queda a la altura donde se dejó (la misma que se vio debajo al deslizar).
   const vuelta = vista !== anterior && (esVuelta(anterior, vista) || volviendoConGesto());
@@ -328,6 +328,8 @@ function ir(vista, extra) {
 // Tocar una pestaña abre su portada (en Progreso, sin la subpantalla que quedó abierta), como Hevy.
 // Con una sesión en curso, tocar Entrenar vuelve a ella.
 $('nav').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (!b) return; if (b.dataset.ir === 'miplan') elegirSeccionProgreso(null); if (b.dataset.ir === 'entrenar' && sesionEnCurso()) return ir('hoy', { sesion: true }); ir(b.dataset.ir); });
+// El enlace de los perfiles también sirve si la app ya estaba abierta (solo cambia lo que va después del #).
+addEventListener('hashchange', () => abrirEnlacePerfiles());
 
 /** Encabezado: sin señal (lo anotado se guarda igual) o, con cuenta, el correo. En la versión de prueba, nada. */
 function pintarModo() {
@@ -377,7 +379,7 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 retornoInicial = retornoGuardado(E.pantallaGuardada, E, hoy());
 // Con plan, la primera vez del día se elige entre la sesión planificada y una vacía (salvo a mitad del cuestionario).
 ir(!retornoInicial && !['cuestionario', 'perfil', 'seccion'].includes(E.vista) && eleccionPendiente() ? 'eleccion'
-  : retornoInicial?.vista || (['cuestionario', 'hoy', 'semana', 'coach', 'progreso', 'miplan', 'mas', 'checkin', 'plan', 'perfil', 'seccion'].includes(E.vista) ? E.vista : (E.plan ? 'hoy' : 'inicio')), retornoInicial?.extra);
+  : retornoInicial?.vista || (['cuestionario', 'hoy', 'semana', 'coach', 'progreso', 'miplan', 'mas', 'checkin', 'plan', 'perfil', 'seccion', 'tablero-original'].includes(E.vista) ? E.vista : (E.plan ? 'hoy' : 'inicio')), retornoInicial?.extra);
 requestAnimationFrame(() => requestAnimationFrame(() => { $('app').dataset.cargaMs = String(Math.round(performance.now())); anotarApertura('dibujo'); }));
 observarCuerpos(); // figuras del cuerpo (app/cuerpo.js): se dibujan solas al aparecer
 // Atrás: deslizar desde el borde izquierdo o el botón atrás del teléfono (app/atras.js).
@@ -398,10 +400,10 @@ document.addEventListener('click', () => { if (repintadoPendiente) setTimeout(re
 const guardarPantalla = () => { E.pantallaGuardada = pantallaGuardada(E.vista, extraActual, scrollY, E.vista === 'hoy' ? fechaSesionActiva(E, hoy()) : hoy()); };
 alOcultar(guardarPantalla);
 
-// Lo que se ve en pantalla, sin lo que cambia en cada sincronización aunque no cambie nada visible.
-const volatiles = new Set(['guardadoEn', 'avisosSinc', 'sincronizacionCuenta', 'sincSesiones', 'pantallaGuardada', 'firmaPreferenciasCuenta']);
-const firmaVisible = () => JSON.stringify(E, (k, v) => (volatiles.has(k) ? undefined : v));
 async function iniciarEnSegundoPlano() {
+  // Lo que se ve en pantalla, sin lo que cambia en cada sincronización aunque no cambie nada visible.
+  const volatiles = new Set(['guardadoEn', 'avisosSinc', 'sincronizacionCuenta', 'sincSesiones', 'pantallaGuardada', 'firmaPreferenciasCuenta']);
+  const firmaVisible = () => JSON.stringify(E, (k, v) => (volatiles.has(k) ? undefined : v));
   const alIniciar = E, usuarioAlIniciar = nube.usuarioId();
   const firmaAntes = firmaVisible(), extraAntes = extraActual;
   let iniciado;
@@ -441,24 +443,4 @@ async function iniciarEnSegundoPlano() {
 // Dejar que la copia llegue a la pantalla antes de cargar el cliente de cuentas o hacer consultas.
 configurarCampana({ sincronizar: () => sincronizarAlEntrar({ forzar: true }) });
 configurarMiPlan({ armarPlan });
-requestAnimationFrame(() => setTimeout(() => iniciarEnSegundoPlano().catch(e => console.warn('No pude iniciar la cuenta', e)).finally(() => { ultimaSinc = Date.now(); }), 0));
-// Al volver a la app después de un rato se pone al día con la cuenta, como al abrir: otro dispositivo pudo guardar una
-// sesión, cambiar el plan o seguir el chat, y una app instalada puede pasar días sin cerrarse (antes lo de otro
-// dispositivo no aparecía hasta cerrarla y abrirla). No a media sesión: ahí manda este teléfono y lo anotado sube solo
-// (app/sesion-nube.js). La pantalla se redibuja solo si llegó algo distinto, y nunca mientras se escribe o hay una hoja
-// abierta (repintarSinMover).
-const RATO_SINC_MS = 3 * 60000;
-let ultimaSinc = 0, poniendoAlDia = false;
-async function ponerAlDiaAlVolver() {
-  if (document.visibilityState !== 'visible' || poniendoAlDia || !ultimaSinc || Date.now() - ultimaSinc < RATO_SINC_MS) return;
-  if (!nube.conectado() || navigator.onLine === false || sesionEnCurso()) return;
-  poniendoAlDia = true;
-  const estado = E, usuario = nube.usuarioId(), firmaAntes = firmaVisible();
-  try { await sincronizarAlEntrar(); }
-  catch { /* sin señal o la cuenta cambió: sigue la copia del teléfono y se intenta en la próxima vuelta */ }
-  finally { poniendoAlDia = false; ultimaSinc = Date.now(); }
-  if (E !== estado || nube.usuarioId() !== usuario) return;
-  if (firmaVisible() !== firmaAntes) repintarSinMover();
-  try { completarCierres(ir); } catch (e) { console.warn('No pude completar el cierre de la sesión', e); }
-}
-document.addEventListener('visibilitychange', () => { ponerAlDiaAlVolver().catch(e => console.warn('No pude poner la app al día', e)); });
+requestAnimationFrame(() => setTimeout(() => iniciarEnSegundoPlano().catch(e => console.warn('No pude iniciar la cuenta', e)), 0));

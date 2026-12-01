@@ -113,8 +113,6 @@ body:has(.barra :is(#modo, #campana):not([hidden])) .cab-sesion{top:calc(env(saf
 /* El consejo del entrenador, una línea sin caja bajo la última serie hecha. */
 #vista-hoy .serie .consejo{grid-column:1 / -1;margin:0;padding:0 0 4px 50px;background:none;font-size:var(--hoy13,13px);line-height:1.35}
 #vista-hoy .serie .consejo.bien{color:var(--good)}
-#vista-hoy .serie .consejo.record-alcance{display:flex;align-items:center;gap:5px;color:var(--accent);font-weight:600}
-#vista-hoy .serie .consejo.record-alcance .icono{flex:0 0 14px;width:14px;height:14px}
 #vista-hoy .fila-agregar{margin-top:8px}
 #vista-hoy .agregar-serie{width:100%;min-height:44px;background:var(--fill);color:var(--ink);border-radius:10px;font-weight:600}
 .sesion-vacia-estado{display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 0 16px}
@@ -649,67 +647,58 @@ body:not(.en-sesion) .medalla-record{top:calc(env(safe-area-inset-top,0px) + 16p
 #vista-hoy .tabla-series.cardio .cab-series,#vista-hoy .serie.cardio{grid-template-columns:44px minmax(0,1fr) 64px 84px 44px}
 #vista-hoy input[data-tiempo]{font-variant-numeric:tabular-nums;letter-spacing:.01em}
 
-/* Gráfico de progreso (app/grafico.js, lineaHevy): valor grande arriba, línea suave de borde a borde con área en
-   degradado, récord punteado, burbuja al tocar o pasar el puntero y botones de período (1M, 3M, 6M, 1A, Todo). */
-.chips-medida-hevy{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:8px -16px 12px;padding:2px 16px;scroll-snap-type:x proximity}
-.chips-medida-hevy::-webkit-scrollbar{display:none}
-.chips-medida-hevy .chip-opcion{flex:none;scroll-snap-align:center;min-height:44px;padding:0 16px;border-radius:999px;border:0;background:var(--fill);color:var(--ink);font:inherit;font-size:15px;white-space:nowrap}
-.chips-medida-hevy .chip-opcion[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-.gh-ritmo{margin-top:10px}
-.grafico-hevy{margin:0 0 8px}
-.grafico-hevy .gh-cab p{margin:0}
-.grafico-hevy .gh-valor{font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-.02em;color:var(--ink);overflow-wrap:anywhere}
-.grafico-hevy .gh-unidad{font-size:18px;font-weight:600;letter-spacing:0;color:var(--ink-muted)}
-.grafico-hevy .gh-sub{font-size:14px;color:var(--ink-muted);margin-top:4px!important}
-.grafico-hevy .gh-sub b{color:var(--accent);font-weight:700}
-.grafico-hevy .gh-pastilla{display:inline-block;margin-top:8px!important;font-size:14px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--fill);color:var(--ink-muted);font-variant-numeric:tabular-nums}
-.grafico-hevy .gh-pastilla.sube{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
-.grafico-hevy .gh-pastilla.baja{color:var(--critical);background:color-mix(in srgb,var(--critical) 14%,transparent)}
-/* De borde a borde: el lienzo sale del relleno de la tarjeta (16 px a cada lado). */
-.grafico-hevy .gh-lienzo{position:relative;margin:6px -16px 0}
-.grafico-hevy svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Gráfico como Hevy: valor grande arriba, línea del color de la app, cursor al tocar y medidas que se deslizan (app/grafico.js) */
+.grafico-hevy{margin:4px 0 8px}
+.grafico-hevy .gh-cab{margin:0 0 6px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.grafico-hevy .gh-valor{font-size:24px;font-weight:700;color:var(--ink)}
+.grafico-hevy .gh-fecha{font-size:16px;color:var(--accent)}
+.grafico-hevy svg{width:100%;height:auto;display:block;touch-action:pan-y;cursor:crosshair;overflow:visible}
+.grafico-hevy svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .grafico-hevy svg:focus{outline:none}
-.grafico-hevy svg:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:12px}
-.grafico-hevy .g-eje{font:500 12px/1 var(--f-texto);fill:var(--ink-muted)}
+.grafico-hevy svg:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
+.grafico-hevy .gh-linea{fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.grafico-hevy .gh-area{fill:color-mix(in srgb,var(--accent) 10%,transparent);stroke:none}
+.grafico-hevy .gh-punto{fill:var(--accent);stroke:var(--surface);stroke-width:1.5}
+.grafico-hevy .gh-punto.elegido{r:6;fill:var(--accent);stroke:color-mix(in srgb,var(--accent) 35%,var(--surface));stroke-width:4}
+.grafico-hevy .gh-cursor{stroke:color-mix(in srgb,var(--accent) 55%,transparent);stroke-width:1.5}
 .grafico-hevy .g-base{stroke:var(--line);stroke-width:1}
-.grafico-hevy .gh-deg-a{stop-color:var(--accent);stop-opacity:.26}
-.grafico-hevy .gh-deg-b{stop-color:var(--accent);stop-opacity:0}
-.grafico-hevy .gh-linea{fill:none;stroke:var(--accent);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
-.grafico-hevy .gh-linea.en-curso{stroke-dasharray:2 6;opacity:.8}
-.grafico-hevy .gh-punto{fill:var(--accent);stroke:var(--surface);stroke-width:2}
-.grafico-hevy .gh-punto.actual{stroke:color-mix(in srgb,var(--accent) 30%,var(--surface));stroke-width:5}
-/* Sesión en curso: punto hueco del color de la app. Semana de descarga: punto hueco gris. */
-.grafico-hevy .gh-punto.en_curso{fill:var(--surface);stroke:var(--accent);stroke-width:2.5}
-.grafico-hevy .gh-punto.descarga{fill:var(--surface);stroke:var(--ink-muted);stroke-width:2.5}
-.grafico-hevy .gh-record{stroke:var(--accent);stroke-width:1;stroke-dasharray:3 4;opacity:.6}
-.grafico-hevy .gh-record-texto{font:700 12px/1 var(--f-texto);fill:var(--accent)}
-.grafico-hevy .gh-guia{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
-.grafico-hevy .gh-meta{stroke:var(--good);stroke-width:1.2;stroke-dasharray:5 4}
-.grafico-hevy .gh-meta-texto{font:700 12px/1 var(--f-texto);fill:var(--good)}
-/* Lo elegido al tocar: cursor, anillo sobre el punto y burbuja con el valor. */
-.grafico-hevy .gh-cursor,.grafico-hevy .gh-sel{visibility:hidden;pointer-events:none}
-.grafico-hevy.gh-activo .gh-cursor,.grafico-hevy.gh-activo .gh-sel{visibility:visible}
-.grafico-hevy .gh-cursor{stroke:var(--accent);stroke-width:1.5;opacity:.45}
-.grafico-hevy .gh-sel{fill:var(--accent);stroke:var(--surface);stroke-width:3}
-.grafico-hevy .gh-burbuja{position:absolute;z-index:2;pointer-events:none;display:flex;flex-direction:column;gap:2px;padding:7px 11px;border-radius:12px;background:var(--surface);color:var(--ink);font-size:13px;line-height:1.25;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,.16),0 0 0 1px var(--line)}
-.grafico-hevy .gh-burbuja[hidden]{display:none}
-.grafico-hevy .gh-burbuja strong{font-size:17px;font-weight:800}
-.grafico-hevy .gh-burbuja span{color:var(--ink-muted)}
-.grafico-hevy .gh-burbuja b{color:var(--accent)}
-.grafico-hevy .gh-cambio{font-weight:700;font-variant-numeric:tabular-nums}
+.gh-titulo{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.gh-titulo h2{margin:0}
+.gh-periodo select{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:var(--accent);font:inherit;font-weight:600;font-size:16px;padding:8px 22px 8px 8px;min-height:44px;
+  background-image:linear-gradient(45deg,transparent 50%,var(--accent) 50%),linear-gradient(135deg,var(--accent) 50%,transparent 50%);background-position:right 8px center,right 3px center;background-size:5px 5px;background-repeat:no-repeat}
+.chips-medida-hevy{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:4px -16px 8px;padding:2px 16px;scroll-snap-type:x proximity}
+.chips-medida-hevy::-webkit-scrollbar{display:none}
+.chips-medida-hevy .chip-opcion{flex:none;scroll-snap-align:center;min-height:40px;padding:0 16px;border-radius:999px;border:0;background:var(--fill);color:var(--ink);font:inherit;font-size:15px;white-space:nowrap}
+.chips-medida-hevy .chip-opcion[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.gh-ritmo{margin-top:4px}
+.grafico-hevy .g-eje{font-size:10.5px;fill:var(--ink-muted)}
+
+/* Gráfico de progreso, segunda versión: más alto y legible, récord, tendencia, cambios y detalle del punto */
+.grafico-hevy .gh-cab{display:block;margin:0 0 4px}
+.grafico-hevy .gh-cab p{margin:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.grafico-hevy .gh-valor{font-size:28px;letter-spacing:-.01em}
+.grafico-hevy .gh-cambios{min-height:20px;margin-top:2px!important;color:var(--ink-muted)}
+.grafico-hevy .gh-cambio{font-weight:600;font-variant-numeric:tabular-nums}
 .grafico-hevy .gh-cambio.sube{color:var(--good)}
 .grafico-hevy .gh-cambio.baja{color:var(--critical)}
-.grafico-hevy .gh-nota{font-size:13px;color:var(--ink-muted);margin:6px 0 0;text-align:center}
-.gh-periodos{display:flex;gap:4px;margin:10px 0 0;padding:3px;border-radius:12px;background:var(--fill)}
-.gh-periodos button{flex:1;min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--ink-muted);font:inherit;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
-.gh-periodos button[aria-pressed="true"]{background:var(--segmento);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.gh-periodos button:disabled{opacity:.35}
-.gh-periodos button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.gh-vacio{margin:8px 0 0}
+.grafico-hevy .gh-chip-record{align-self:center;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.grafico-hevy .g-eje{font-size:12px}
+.grafico-hevy .gh-linea{stroke-width:2.8}
+.grafico-hevy .gh-punto{r:4}
+.grafico-hevy .gh-punto.elegido{r:7}
+.grafico-hevy .gh-tendencia{stroke:var(--ink-muted);stroke-width:1.4;stroke-dasharray:4 4;opacity:.7}
+.grafico-hevy .gh-record{fill:none;stroke:var(--accent);stroke-width:2;opacity:.55}
+.grafico-hevy .gh-record-texto{font-size:11px;font-weight:700;fill:var(--accent)}
+/* Sesión en curso: línea punteada y punto hueco (como "In progress" de Hevy). Descarga: punto hueco gris. */
+.grafico-hevy .gh-linea.en-curso{stroke-dasharray:2 5;opacity:.8}
+.grafico-hevy .gh-punto.en_curso{fill:var(--surface);stroke:var(--accent);stroke-width:2}
+.grafico-hevy .gh-punto.descarga{fill:var(--surface);stroke:var(--ink-muted);stroke-width:2}
+.grafico-hevy .gh-pie{display:flex;align-items:center;gap:8px;margin:6px 0 0}
+.grafico-hevy .gh-pie-linea{width:18px;border-top:1.6px dashed var(--ink-muted)}
 .grafico-hevy .gh-detalle{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--fill);font-size:14px}
 .grafico-hevy .gh-detalle[hidden]{display:none}
 .grafico-hevy .gh-detalle-texto{min-width:0;overflow-wrap:anywhere}
-.grafico-hevy .gh-ver{flex:none;min-height:44px;font-weight:600}
+.grafico-hevy .gh-ver{flex:none;min-height:36px;font-weight:600}
 /* Gráfico semanal tocable, con la línea del promedio (app/progreso-hevy.js) */
 .grafico-semanas .grafico-semanas-total{margin:0}
 .grafico-semanas .gs-cambio{margin:2px 0 10px;min-height:20px;color:var(--ink-muted)}
@@ -772,41 +761,3 @@ body.escribiendo-coach #nav{display:none!important}
 #descanso.extra.pasado{background:color-mix(in srgb,var(--surface) 92%,transparent);color:var(--ink)}
 #descanso.extra.pasado .tiempo{color:var(--warning)}
 #descanso.extra.pasado [data-listo]{background:var(--fill);color:var(--ink)}
-/* Bajo la nota de un ejercicio: enviarla al coach ahora o guardarla para mí. Solo con algo escrito. */
-#vista-hoy .nota-acciones{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 6px}
-#vista-hoy textarea.nota-ej:placeholder-shown+.nota-acciones{display:none}
-#vista-hoy .nota-accion{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--accent-soft);color:var(--accent);font:600 14px/1.2 var(--f-texto);cursor:pointer}
-#vista-hoy .nota-accion .icono{flex:0 0 16px;width:16px;height:16px}
-#vista-hoy .nota-respuesta{margin:0 0 6px;font-size:var(--hoy15,15px);line-height:1.4}
-#vista-hoy .nota-respuesta:empty{display:none}
-#vista-hoy .nota-respuesta p{margin:0 0 4px}
-#vista-hoy .nota-estado{color:var(--ink-muted);font-size:13px}
-/* La nota enviada y la respuesta del coach, como una conversación: lo tuyo a la derecha, la respuesta con su cara,
-   el formato y los botones del chat. */
-#vista-hoy .nota-enviada{width:fit-content;max-width:86%;margin:0 0 8px auto;padding:8px 12px;border-radius:18px 18px 4px 18px;background:var(--accent);color:var(--accent-ink);font-size:14px;line-height:1.35;overflow-wrap:anywhere}
-#vista-hoy .nota-coach{display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;align-items:start;color:var(--ink)}
-#vista-hoy .nota-coach .coach-avatar{width:32px;height:32px}
-#vista-hoy .nota-globo{min-width:0;padding:10px 12px;border-radius:4px 18px 18px 18px;background:var(--fill)}
-#vista-hoy .nota-coach.esperando .nota-globo{display:flex;flex-direction:column;gap:4px}
-#vista-hoy .nota-coach.esperando .nota-estado{margin:0}
-#vista-hoy .nota-coach .nota-quien{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-muted)}
-#vista-hoy .nota-coach .texto-chat p{margin:0 0 6px}
-#vista-hoy .nota-coach .texto-chat p:last-child{margin-bottom:0}
-#vista-hoy .nota-coach .texto-chat ul{margin:4px 0 6px;padding-left:18px}
-#vista-hoy .nota-coach .texto-chat li{margin:2px 0}
-#vista-hoy .nota-coach .propuesta-chat{margin-top:10px;padding:8px 10px;border-radius:12px;background:var(--surface);border-left:3px solid var(--accent)}
-#vista-hoy .nota-coach .propuesta-chat p{margin:0 0 2px;font-size:13px;color:var(--accent)}
-#vista-hoy .nota-coach .propuesta-chat ul{margin:0;padding-left:18px;font-size:14px}
-#vista-hoy .nota-coach .opciones-chat{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:10px}
-#vista-hoy .nota-coach .opciones-chat .boton{min-height:44px;white-space:normal}
-#vista-hoy .nota-coach .respuestas-rapidas{margin-top:8px}
-#vista-hoy .nota-seguimiento{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-#vista-hoy .nota-seguimiento .nota-enviada{font-size:13px}
-@media (prefers-reduced-motion:no-preference){
-  /* Solo cuando llega la respuesta (app/hoy.js: vigilarNotas), no en cada repintado de la sesión. */
-  #vista-hoy .nota-respuesta.recien .nota-coach{animation:entrar-nota .32s cubic-bezier(.2,.7,.3,1) both}
-  @keyframes entrar-nota{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
-}
-#vista-hoy.reordenando .nota-acciones,#vista-hoy.reordenando .nota-respuesta{display:none}
-/* El gris de las repeticiones con el rango del plan ("10 a 15"): más chico para que quepa en el campo. */
-#vista-hoy .serie input.con-rango::placeholder{font-size:13px;letter-spacing:-.02em}

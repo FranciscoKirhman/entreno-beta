@@ -2,7 +2,6 @@
 // navegador y nube.hay() devuelve false.
 import { CONFIG } from './config.js';
 import { aIso } from '../nucleo/hevy-csv.js';
-import { rirEnEscala } from '../nucleo/esfuerzo.js';
 import { sesionDelServidor } from '../nucleo/sincronizacion.js';
 import { planSinPropios, sinIdPropio } from '../nucleo/propios.js';
 import { planParaCuenta } from '../nucleo/plan-cuenta.js';
@@ -201,7 +200,7 @@ export async function cargarPlan() {
       lugar: d.lugares?.nombre || null, racional: d.racional, calentamiento: d.calentamiento, estiramiento: d.estiramiento, cardio: d.cardio,
       ejercicios: d.plan_ejercicios.sort((a, b) => a.orden - b.orden).map(e => ({
         ejercicio_id: e.ejercicio_id, orden: e.orden, prioridad: e.prioridad, series: e.series, reps_min: e.reps_min, reps_max: e.reps_max,
-        unidad: e.unidad, rir: rirEnEscala(e.rir), descanso_seg: e.descanso_seg, carga_kg: e.carga_kg == null ? null : Number(e.carga_kg), nota: e.nota,
+        unidad: e.unidad, rir: e.rir, descanso_seg: e.descanso_seg, carga_kg: e.carga_kg == null ? null : Number(e.carga_kg), nota: e.nota,
         rango_extendido: e.rango_extendido, ...(e.superserie ? { superserie: e.superserie } : {}),
       })),
     })),
@@ -304,9 +303,7 @@ export async function guardarCheckin({ semana, plan_inicio, respuestas = {}, ban
     resumen_automatico: { series, sesiones }, banderas_rojas: banderas, cambios_aplicados: cambios }));
 }
 // consulta: id de la consulta (lo genera el teléfono). Si se corta, la respuesta se pide con respuestaChat.
-// sesionEnCurso va en su propio campo: el servidor la agrega solo al mensaje para la IA, nunca al texto que leen la
-// alarma y las reglas (nucleo/sesion-en-curso.js).
-export const chat = (mensaje, historial, archivo, modo = 'chat', consulta = null, sesionEnCurso = '') => funcion('coach', { cuerpo: { mensaje, historial, ...(archivo ? { archivo } : {}), ...(modo !== 'chat' ? { modo } : {}), ...(consulta ? { consulta } : {}), ...(sesionEnCurso ? { sesion_en_curso: sesionEnCurso } : {}) } });
+export const chat = (mensaje, historial, archivo, modo = 'chat', consulta = null) => funcion('coach', { cuerpo: { mensaje, historial, ...(archivo ? { archivo } : {}), ...(modo !== 'chat' ? { modo } : {}), ...(consulta ? { consulta } : {}) } });
 export const respuestaChat = consulta => funcion(`coach?consulta=${encodeURIComponent(consulta)}`, { metodo: 'GET' });
 export const estadoChat = () => funcion('coach', { metodo: 'GET' });
 export async function cargarSuplementos() {
@@ -384,16 +381,11 @@ export const descargarDatos = () => funcion('cuenta', { metodo: 'GET' });
 // ── Lo que antes quedaba solo en el teléfono (migración 20261013000000) ─────
 // Ejercicios propios, medidas del cuerpo y notas fijas: un documento por tipo. Fechas de la regla: ciclo_registros.
 export const cargarDatosTelefono = async () => ok(await supa.from('datos_telefono').select('clave, valor, actualizado'));
-// signal: para cortar una petición que quedó colgada (app/sesion-nube.js la usa con plazo).
-export async function guardarDatoTelefono(clave, valor, { signal } = {}) {
-  const consulta = supa.from('datos_telefono').upsert({ user_id: uid(), clave, valor, actualizado: new Date().toISOString() });
-  ok(await (signal ? consulta.abortSignal(signal) : consulta));
+export async function guardarDatoTelefono(clave, valor) {
+  ok(await supa.from('datos_telefono').upsert({ user_id: uid(), clave, valor, actualizado: new Date().toISOString() }));
 }
 /** Una sola clave de datos_telefono ({valor, actualizado} o null), sin traer las demás. */
-export async function cargarDatoTelefono(clave, { signal } = {}) {
-  const consulta = supa.from('datos_telefono').select('valor, actualizado').eq('clave', clave);
-  return ok(await (signal ? consulta.abortSignal(signal) : consulta).maybeSingle());
-}
+export const cargarDatoTelefono = async clave => ok(await supa.from('datos_telefono').select('valor, actualizado').eq('clave', clave).maybeSingle());
 export async function borrarDatoTelefono(clave) { ok(await supa.from('datos_telefono').delete().eq('clave', clave)); }
 export const cargarIniciosRegla = async () => ok(await supa.from('ciclo_registros').select('inicio_regla')).map(x => x.inicio_regla);
 /** Deja en la cuenta exactamente estas fechas de inicio de la regla. */

@@ -26,7 +26,6 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="stylesheet" href="historias.css">
 <link rel="stylesheet" href="feed.css">
 <link rel="stylesheet" href="mi-plan.css">
-<link rel="stylesheet" href="principios.css">
 <script>window.entrenoPrecarga = Object.fromEntries(["../contenido/cuestionario.json","../contenido/ejercicios.json","../contenido/checkin.json","../contenido/evidencia.json","../contenido/planes.json","../contenido/tecnica.json","img/disponibles.json"].map(u => [u, fetch(u)]));</script>
 <link rel="modulepreload" href="actualizacion.js">
 <link rel="modulepreload" href="ajustes-sesion.js">
@@ -48,6 +47,7 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="cola.js">
 <link rel="modulepreload" href="comun.js">
 <link rel="modulepreload" href="conexion-ia.js">
+<link rel="modulepreload" href="conexiones-futuras.js">
 <link rel="modulepreload" href="config.js">
 <link rel="modulepreload" href="copia-entreno.js">
 <link rel="modulepreload" href="cuenta-ui.js">
@@ -64,11 +64,10 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="estados-visuales.js">
 <link rel="modulepreload" href="feed.js">
 <link rel="modulepreload" href="ficha.js">
-<link rel="modulepreload" href="figura-anatomica-frente.js">
-<link rel="modulepreload" href="figura-anatomica.js">
+<link rel="modulepreload" href="figura-frente.js">
 <link rel="modulepreload" href="figura.js">
-<link rel="modulepreload" href="figuras-catalogo.js">
 <link rel="modulepreload" href="fotos-local.js">
+<link rel="modulepreload" href="funciones-futuras.js">
 <link rel="modulepreload" href="grafico.js">
 <link rel="modulepreload" href="herramientas-coach.js">
 <link rel="modulepreload" href="hevy-auto.js">
@@ -90,10 +89,11 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="movimiento.js">
 <link rel="modulepreload" href="musculos.js">
 <link rel="modulepreload" href="nube.js">
+<link rel="modulepreload" href="opengym-piloto.js">
 <link rel="modulepreload" href="ordenar-arrastre.js">
 <link rel="modulepreload" href="pantalla.js">
+<link rel="modulepreload" href="perfiles-prueba-ui.js">
 <link rel="modulepreload" href="plan.js">
-<link rel="modulepreload" href="principios.js">
 <link rel="modulepreload" href="progresion-sesion.js">
 <link rel="modulepreload" href="progreso-ejercicio.js">
 <link rel="modulepreload" href="progreso-hevy.js">
@@ -107,6 +107,7 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="semana.js">
 <link rel="modulepreload" href="sesion-libre-ui.js">
 <link rel="modulepreload" href="sesion-nube.js">
+<link rel="modulepreload" href="tablero-original.js">
 <link rel="modulepreload" href="tamano-texto.js">
 <link rel="modulepreload" href="teclado-series.js">
 <link rel="modulepreload" href="temporada.js">
@@ -118,7 +119,6 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="../nucleo/animacion-ejercicios.js">
 <link rel="modulepreload" href="../nucleo/animaciones-frente.js">
 <link rel="modulepreload" href="../nucleo/animaciones.js">
-<link rel="modulepreload" href="../nucleo/arrastre-semana.js">
 <link rel="modulepreload" href="../nucleo/asistente-capas.js">
 <link rel="modulepreload" href="../nucleo/base-plan.js">
 <link rel="modulepreload" href="../nucleo/bienestar.js">
@@ -149,13 +149,11 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="../nucleo/derivar.js">
 <link rel="modulepreload" href="../nucleo/descansos-guardados.js">
 <link rel="modulepreload" href="../nucleo/descansos.js">
-<link rel="modulepreload" href="../nucleo/desempeno-ejercicio.js">
 <link rel="modulepreload" href="../nucleo/dia-pasado.js">
 <link rel="modulepreload" href="../nucleo/discos.js">
 <link rel="modulepreload" href="../nucleo/dolor.js">
 <link rel="modulepreload" href="../nucleo/duracion-sesion.js">
 <link rel="modulepreload" href="../nucleo/editar-sesion.js">
-<link rel="modulepreload" href="../nucleo/ejercicios-mencionados.js">
 <link rel="modulepreload" href="../nucleo/esfuerzo.js">
 <link rel="modulepreload" href="../nucleo/estado-sesion.js">
 <link rel="modulepreload" href="../nucleo/estiramiento-sesion.js">
@@ -164,6 +162,7 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="../nucleo/feed.js">
 <link rel="modulepreload" href="../nucleo/ficha.js">
 <link rel="modulepreload" href="../nucleo/firma-perfil.js">
+<link rel="modulepreload" href="../nucleo/funciones-futuras.js">
 <link rel="modulepreload" href="../nucleo/hevy-api.js">
 <link rel="modulepreload" href="../nucleo/hevy-csv.js">
 <link rel="modulepreload" href="../nucleo/historial-ejemplo.js">
@@ -172,20 +171,16 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="../nucleo/ics.js">
 <link rel="modulepreload" href="../nucleo/imagenes-calentamiento.js">
 <link rel="modulepreload" href="../nucleo/importar-plan.js">
-<link rel="modulepreload" href="../nucleo/lugar-sesion.js">
 <link rel="modulepreload" href="../nucleo/mcp.js">
-<link rel="modulepreload" href="../nucleo/medidas-mes.js">
 <link rel="modulepreload" href="../nucleo/medidas.js">
 <link rel="modulepreload" href="../nucleo/modelo-tiempo.js">
 <link rel="modulepreload" href="../nucleo/motor-plan.js">
-<link rel="modulepreload" href="../nucleo/movimientos.js">
 <link rel="modulepreload" href="../nucleo/nivel.js">
-<link rel="modulepreload" href="../nucleo/nota-al-coach.js">
 <link rel="modulepreload" href="../nucleo/notas.js">
 <link rel="modulepreload" href="../nucleo/opcionales.js">
 <link rel="modulepreload" href="../nucleo/otras-apps.js">
+<link rel="modulepreload" href="../nucleo/perfiles-enlace.js">
 <link rel="modulepreload" href="../nucleo/perfiles-prueba.js">
-<link rel="modulepreload" href="../nucleo/peso-partida.js">
 <link rel="modulepreload" href="../nucleo/plan-cuenta.js">
 <link rel="modulepreload" href="../nucleo/plan-libre.js">
 <link rel="modulepreload" href="../nucleo/preguntas-coach.js">
@@ -212,7 +207,6 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="../nucleo/retorno-app.js">
 <link rel="modulepreload" href="../nucleo/retorno-cuenta.js">
 <link rel="modulepreload" href="../nucleo/revision-semanal.js">
-<link rel="modulepreload" href="../nucleo/ritmo-animacion.js">
 <link rel="modulepreload" href="../nucleo/salud-apple.js">
 <link rel="modulepreload" href="../nucleo/semana-a-medias.js">
 <link rel="modulepreload" href="../nucleo/semanal.js">
@@ -223,11 +217,9 @@ try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test
 <link rel="modulepreload" href="../nucleo/series.js">
 <link rel="modulepreload" href="../nucleo/sesion-activa.js">
 <link rel="modulepreload" href="../nucleo/sesion-borrador.js">
-<link rel="modulepreload" href="../nucleo/sesion-en-curso.js">
 <link rel="modulepreload" href="../nucleo/sesion-vacia.js">
 <link rel="modulepreload" href="../nucleo/sesion-viva.js">
 <link rel="modulepreload" href="../nucleo/siguiente-serie.js">
-<link rel="modulepreload" href="../nucleo/sin-guiones.js">
 <link rel="modulepreload" href="../nucleo/sin-registro.js">
 <link rel="modulepreload" href="../nucleo/sincronizacion.js">
 <link rel="modulepreload" href="../nucleo/sobrecarga.js">

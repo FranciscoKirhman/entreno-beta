@@ -31,6 +31,7 @@ import { ajuste } from './ajustes-sesion.js';
 import { abrirPorId } from './historias.js';
 import { comprobaciones, punteria } from '../nucleo/comprobacion-rir.js';
 import { graficoSemanasHtml, tableroProgresoHtml, enlazarProgresoHevy, esfuerzoHtml, enlazarEsfuerzo, anioHtml, enlazarAnio, musculosMapaHtml, enlazarMusculosMapa, seccionProgreso, elegirSeccionProgreso, TITULO_SECCION } from './progreso-hevy.js';
+import { botonFuturo, avisoFuturo, enlazarFuturos } from './funciones-futuras.js';
 
 const nombreEj = id => indice.porId.get(id)?.nombre || id;
 let verTodo = false;
@@ -159,6 +160,7 @@ function resumenPeriodoHtml() {
       <ol class="pequeno">${a.ejercicios.map(e => `<li>${esc(e.nombre)}: ${e.sesiones} ${e.sesiones === 1 ? 'sesión' : 'sesiones'}</li>`).join('')}</ol>
     </details>
     <button type="button" class="boton fila-boton" data-historia="${tipo === 'año' ? `año|${r.periodo.desde.slice(0, 4)}` : `mes|${r.periodo.desde.slice(0, 7)}`}">${icono('reproducir')} Ver como historia</button>` : `<p class="pequeno">Sin sesiones en ${esc(nombreP(r.periodo.desde))} todavía.</p>`}
+    ${botonFuturo('entrenarConAmigos', { simbolo: 'personas' })}${avisoFuturo('entrenarConAmigos')}
   </section>`;
 }
 
@@ -183,13 +185,14 @@ function medidasHtml() {
       const puntos = lista.filter(m => m[c] != null).map(m => ({ fecha: m.fecha, valor: valor(c, m[c]), texto: `${n(valor(c, m[c]))} ${unidad(c)}` }));
       // Meta de peso, como OpenGym: una línea en el gráfico y el cambio en verde si te acerca, en rojo si te aleja.
       const meta = c === 'peso_kg' && E.metaPeso ? enUnidad(E.metaPeso) : null;
+      const vs = [...puntos.map(p => p.valor), ...(meta != null ? [meta] : [])], lo = Math.min(...vs), hi = Math.max(...vs), margen = Math.max(1, (hi - lo) * 0.2);
       const desde = puntos[0].fecha < sumar(hoy(), -6) ? puntos[0].fecha : sumar(hoy(), -6);
       const cambio = cambioMedida(lista, c, hoy());
       const diferencia = cambio ? valor(c, cambio.hasta) - valor(c, cambio.desde) : 0;
       const rumbo = meta != null && cambio ? direccionMeta(cambio.desde, cambio.hasta, E.metaPeso) : null;
       grafico = `${campos.length > 1 ? `<div class="chips-botones chips-medida" role="group" aria-label="Qué medida">${campos.map(x => `<button type="button" class="chip-opcion" data-medida-cuerpo="${x}" aria-pressed="${x === c}">${esc(campo(x)[1])}</button>`).join('')}</div>` : ''}
         <div class="cifra-grafico"><span>${esc(campo(c)[1])}</span><strong class="num">${esc(`${n(puntos.at(-1).valor)} ${unidad(c)}`)}${cambio ? ` <span class="pequeno ${rumbo ? `rumbo-${rumbo}` : 'suave'}">(${diferencia > 0 ? '+' : diferencia < 0 ? '−' : ''}${n(Math.abs(diferencia))} en el último mes${rumbo === 'hacia' ? ', hacia tu meta' : rumbo === 'lejos' ? ', lejos de tu meta' : ''})</span>` : ''}</strong></div>
-        ${lineaHevy({ puntos, desde, hasta: hoy(), nombre: campo(c)[1], meta: meta != null ? { valor: meta, texto: `Meta ${n(meta)} ${unidad(c)}` } : null, titulo: `${campo(c)[1]}, ${puntos.length} ${puntos.length === 1 ? 'medición' : 'mediciones'}`, cambio: d => `${d > 0 ? '+' : d < 0 ? '−' : ''}${n(Math.abs(d))} ${unidad(c)}`, neutro: true, nota: 'Con la próxima medición vas a ver la línea.' })}
+        ${lineaHevy({ puntos, desde, hasta: hoy(), min: Math.max(0, lo - margen), max: hi + margen, marcas: [{ valor: lo, texto: n(lo) }, { valor: hi, texto: n(hi) }, ...(meta != null ? [{ valor: meta, texto: `Meta ${n(meta)}` }] : [])], titulo: `${campo(c)[1]}, ${puntos.length} ${puntos.length === 1 ? 'medición' : 'mediciones'}`, unir: 400, izquierda: 44 , cambio: d => `${d > 0 ? '+' : d < 0 ? '−' : ''}${n(Math.abs(d))} ${unidad(c)}`, ritmo: d => `${d > 0 ? '+' : d < 0 ? '−' : ''}${n(Math.abs(d))} ${unidad(c)}`, neutro: true})}
         ${c === 'peso_kg' ? `<form id="form-meta-peso" class="meta-peso"><label class="pequeno">Meta de peso (${u}) <input type="text" inputmode="decimal" id="meta-peso" value="${meta != null ? esc(n(meta)) : ''}" placeholder="Sin meta" autocomplete="off"></label><button type="submit" class="boton chico">Guardar meta</button></form>` : ''}`;
     }
     const imagen = x => { const src = `img/medidas/${x.replace(/_(kg|pct|cm)$/, '')}.webp`; return IMAGENES.has(src) ? `<img class="img-medida" src="${src}" alt="" width="40" height="40" decoding="async">` : ''; };
@@ -435,6 +438,7 @@ export async function vistaProgreso(ir) {
   document.querySelectorAll('[data-ficha]').forEach(b => b.onclick = () => { ir('ejercicio', { id: b.dataset.ficha, desde: 'progreso' }); scrollTo(0, 0); });
   document.querySelectorAll('[data-periodo-resumen]').forEach(b => b.onclick = () => { periodoElegido = b.dataset.periodoResumen; const y = scrollY; vistaProgreso(ir); scrollTo(0, y); });
   document.querySelectorAll('#vista-progreso [data-historia]').forEach(b => b.onclick = () => abrirPorId(b.dataset.historia, { volver: b }));
+  enlazarFuturos($('vista-progreso'));
   $('todos-ejercicios')?.addEventListener('click', () => { todosEjercicios = !todosEjercicios; const y = scrollY; vistaProgreso(ir); scrollTo(0, y); });
   // Medidas del cuerpo
   const repintarMedidas = () => { const y = scrollY; vistaProgreso(ir); scrollTo(0, y); };
