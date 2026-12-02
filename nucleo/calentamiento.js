@@ -45,14 +45,23 @@ export function tramosDeCardio(texto) {
 }
 
 /**
- * Series de calentamiento antes de las de trabajo, con su peso: la mitad y tres cuartos del peso de trabajo, y con
- * cargas altas (60 kg o más) una tercera al 85%. Se redondea a lo que permite el equipo (con barra, nunca menos que la
- * barra sola). Sin peso de trabajo conocido, una serie de calentamiento vacía.
+ * Series de calentamiento antes de las de trabajo, con su peso. Como las arma un preparador físico (Francisco, 1 de
+ * diciembre de 2026: "más específico, largo y progresivo"):
+ * - Cuánto calentar depende del ejercicio (nivel, nucleo/calentamiento-sesion.js: nivelesAproximacion). El primero de
+ *   cada músculo lleva la subida completa; uno cuyo músculo ya viene trabajado, un tanteo corto (2 series); un aislado,
+ *   una serie liviana.
+ * - La subida completa es más larga mientras más pesado: de 2 series (menos de 30 kg) a 5 (60 kg o más), y una más si
+ *   el trabajo es de 6 repeticiones o menos. Cada serie sube el peso y baja las repeticiones, así la última se parece a
+ *   la de trabajo pero es corta y no cansa. Con barra, la primera es la barra sola.
+ * Se redondea a lo que permite el equipo (con barra, nunca menos que la barra sola). Sin peso de trabajo conocido, una
+ * serie de calentamiento vacía.
  * @param kgTrabajo   peso de la primera serie de trabajo (escrito hoy, del plan o de la vez anterior)
  * @param incremento  lo mínimo que se puede subir con ese equipo (motor-plan.incrementoPara)
  * @param barra       peso de la barra sola, si el ejercicio usa barra
  * @param modo        'corporal' o 'asistido' (modoCalentamiento): sin una carga que subir de a poco, calentamientoCorporal
- * @param repsMin     repeticiones mínimas de las series de trabajo (las usa el modo corporal)
+ * @param repsMin     repeticiones mínimas de las series de trabajo (con 6 o menos, la subida tiene un escalón más)
+ * @param nivel       'completo' (por defecto), 'tanteo' o 'aislado'
+ * @param unBrazo     con un brazo por vez (nucleo/brazos.js): una serie menos, la más liviana, porque cada una se hace dos veces
  */
 /** Esquemas de la calculadora de calentamiento (como la de Hevy): [porcentaje del peso de trabajo, repeticiones]. */
 export const ESQUEMAS_CALENTAMIENTO = {
@@ -61,16 +70,30 @@ export const ESQUEMAS_CALENTAMIENTO = {
   largo: [[0.4, 10], [0.6, 6], [0.8, 3], [0.9, 1]],
   uno: [[0.6, 8]],
 };
-export function seriesDeCalentamiento(kgTrabajo, { incremento = 2.5, barra = 0, esquema = 'auto', modo = null, repsMin = null } = {}) {
+/** La subida automática: [porcentaje del peso de trabajo, repeticiones], según el nivel, el peso y las repeticiones. */
+export function esquemaAutomatico(kgTrabajo, { nivel = 'completo', repsMin = null } = {}) {
+  if (nivel === 'aislado') return [[0.5, 12]];
+  if (nivel === 'tanteo') return kgTrabajo >= 30 ? [[0.6, 5], [0.8, 2]] : [[0.65, 6]];
+  const pesado = Number(repsMin) > 0 && Number(repsMin) <= 6;
+  if (kgTrabajo >= 60) return pesado ? [[0.4, 8], [0.55, 5], [0.7, 3], [0.8, 2], [0.9, 1]] : [[0.4, 10], [0.55, 6], [0.7, 4], [0.85, 2]];
+  if (kgTrabajo >= 30) return pesado ? [[0.45, 8], [0.65, 4], [0.8, 2], [0.9, 1]] : [[0.5, 10], [0.7, 5], [0.85, 2]];
+  return [[0.5, 10], [0.75, 5]];
+}
+
+export function seriesDeCalentamiento(kgTrabajo, { incremento = 2.5, barra = 0, esquema = 'auto', modo = null, repsMin = null, nivel = 'completo', unBrazo = false } = {}) {
   if (modo) return calentamientoCorporal(kgTrabajo, { modo, repsMin, incremento });
   if (!(kgTrabajo > 0)) return [{ tipo: 'calentamiento' }];
-  const pasos = ESQUEMAS_CALENTAMIENTO[esquema] || (kgTrabajo >= 60 ? [[0.5, 8], [0.75, 5], [0.85, 2]] : [[0.5, 10], [0.75, 5]]);
+  const pasos = ESQUEMAS_CALENTAMIENTO[esquema] || esquemaAutomatico(kgTrabajo, { nivel, repsMin });
   const redondo = x => Math.max(barra, Math.round(x / incremento) * incremento);
   const out = [];
+  // Con barra y la subida completa, se parte con la barra sola: ensaya el movimiento sin peso.
+  if (barra > 0 && nivel === 'completo' && esquema === 'auto' && kgTrabajo >= barra + 20) out.push({ tipo: 'calentamiento', kg: barra, reps: 10 });
   for (const [p, reps] of pasos) {
     const kg = Math.round(redondo(kgTrabajo * p) * 100) / 100;
-    if (kg > 0 && kg < kgTrabajo && kg !== out.at(-1)?.kg) out.push({ tipo: 'calentamiento', kg, reps });
+    // Siempre subiendo: un escalón que al redondear queda igual o por debajo del anterior se salta.
+    if (kg > 0 && kg < kgTrabajo && kg > (out.at(-1)?.kg ?? 0)) out.push({ tipo: 'calentamiento', kg, reps: out.length && reps >= out.at(-1).reps ? Math.max(1, out.at(-1).reps - 2) : reps });
   }
+  if (unBrazo && out.length > 1) out.shift();
   return out.length ? out : [{ tipo: 'calentamiento' }];
 }
 

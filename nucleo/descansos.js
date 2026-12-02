@@ -25,7 +25,8 @@ export const deUnLado = ej => Boolean(ej) && (ej.patron === 'unilateral_pierna' 
  *  lo que toma prepararla y anotarla. */
 export function duracionSerie(e, fila, ej = null) {
   const n = Number(fila?.reps) || ((Number(e.reps_min) || 0) + (Number(e.reps_max) || 0)) / 2 || 10;
-  const trabajo = e.unidad === 'seg' || e.unidad === 'm' ? n : n * DESCANSOS.segPorRep * (deUnLado(ej) ? 2 : 1);
+  // Un brazo por vez (el interruptor de las isolaterales, nucleo/brazos.js) también son dos lados.
+  const trabajo = e.unidad === 'seg' || e.unidad === 'm' ? n : n * DESCANSOS.segPorRep * (deUnLado(ej) || e.brazos === 'uno' ? 2 : 1);
   return trabajo + DESCANSOS.preparacion;
 }
 

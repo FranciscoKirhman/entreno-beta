@@ -37,6 +37,30 @@ export function entrarEnOrden(elementos, { paso = 60, desde = 40 } = {}) {
 }
 
 /**
+ * Las cifras grandes (minutos, kilos, series) se cuentan desde 0 hasta su valor en 600 ms, una sola vez por elemento.
+ * Lee el número tal como está escrito ("3.698", "95"); lo que no es un número se deja quieto.
+ */
+const contadas = new WeakSet();
+export function contarCifras(elementos) {
+  if (sinMovimiento() || typeof requestAnimationFrame !== 'function') return;
+  for (const el of [...elementos].filter(Boolean)) {
+    const texto = el.textContent.trim();
+    if (contadas.has(el) || !/^\d{1,3}(\.\d{3})*$|^\d+$/.test(texto)) continue;
+    contadas.add(el);
+    const meta = Number(texto.replace(/\./g, '')), t0 = performance.now();
+    if (meta < 2) continue;
+    const paso = t => { const p = Math.min(1, (t - t0) / 600); el.textContent = Math.round(meta * (1 - (1 - p) ** 3)).toLocaleString('es-CL'); if (p < 1 && el.isConnected) requestAnimationFrame(paso); };
+    requestAnimationFrame(paso);
+  }
+}
+
+/** Un cambio recién hecho se marca con un halo del color de "bien" que se apaga (una vez, 900 ms). */
+export const destacar = el => animar(el, [{ boxShadow: '0 0 0 3px var(--good)' }, { boxShadow: '0 0 0 3px transparent' }], { duration: 900, easing: 'ease-out' });
+
+/** Una fila nueva (una serie agregada por un ajuste) entra desde arriba. */
+export const entrarFila = el => animar(el, [{ opacity: 0, translate: '0 -8px' }, { opacity: 1, translate: '0 0' }], { duration: 260 });
+
+/**
  * Chispas: un puñado de puntos que salen del centro de "el", suben abriéndose y caen (una sola vez, menos de 1 s).
  * Para lo que se celebra: un récord o la sesión completa. No tapa nada ni recibe toques.
  */

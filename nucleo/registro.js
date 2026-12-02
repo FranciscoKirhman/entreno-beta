@@ -24,6 +24,18 @@ export const TIPOS_SERIE = {
 /** Tipo de una serie anotada. Las anotadas antes de que existieran los tipos usan la marca de fallo. */
 export const tipoDe = s => (s?.tipo && TIPOS_SERIE[s.tipo] ? s.tipo : s?.fallo ? 'fallo' : 'normal');
 
+/**
+ * El tipo de una serie después de anotar su esfuerzo: RPE 10 (RIR 0) es fallo, así que la F se pone sola; y si después
+ * se cambia a menos de 10, deja de ser fallo y vuelve a ser normal (Francisco, 1 de diciembre de 2026: "si no sacó 10
+ * no es fallo"). El calentamiento, el drop set y la serie de comprobación (que va al fallo a propósito) no se tocan.
+ * @returns el tipo que corresponde ('fallo', 'normal' o el que tenía)
+ */
+export function tipoConEsfuerzo(fila, rpe) {
+  const t = tipoDe(fila);
+  if (fila?.comprobacion || !['normal', 'fallo'].includes(t) || rpe == null || rpe === '') return t;
+  return Number(rpe) >= 10 ? 'fallo' : 'normal';
+}
+
 /** Si cuenta para progresar y para el volumen: las normales y al fallo (no el calentamiento ni el drop set). */
 export const esDeTrabajo = s => !['calentamiento', 'drop'].includes(tipoDe(s));
 

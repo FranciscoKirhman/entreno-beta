@@ -21,8 +21,10 @@ import { icono } from './iconos.js';
 import { ajustesHtml, enlazarAjustes, deshacerEjercicioDeSesion } from './progresion-sesion.js';
 import { correccionesDeSesion, pasarSeriesA } from '../nucleo/cambio-por-nota.js';
 import { subirACuenta } from './cola.js';
+import { contarCifras, entrarEnOrden, destacar } from './movimiento.js';
 import { reloj, tendenciaDescansos } from '../nucleo/descansos.js';
 
+const vistos = new Set(); // resúmenes ya abiertos en esta visita: las cifras se cuentan solo la primera vez
 const nombreEj = (id, respaldo) => indice.porId.get(id)?.nombre || respaldo || 'Ejercicio';
 // Insignia de cada récord (hoja RS01 del banco de imágenes). Mientras no esté cortada, se muestra la etiqueta "Récord".
 const INSIGNIA = { peso: 'peso', e1rm: 'e1rm', volumen: 'volumen', reps_con_peso: 'repeticiones', reps: 'repeticiones', duracion: 'tiempo', menos_ayuda: 'peso', reps_con_ayuda: 'repeticiones' };
@@ -299,7 +301,14 @@ export function vistaResumen(ir, { id, desde = null } = {}) {
     b.disabled = true;
     await corregirRegistro(sesion, b.dataset.corregirDe, b.dataset.corregirA);
     vistaResumen(ir, { id: sesion.id, desde });
+    destacar(document.getElementById('cada-ejercicio'));
   });
+  // La primera vez que se abre el resumen de una sesión, las cifras se cuentan y "Para la próxima" entra en orden.
+  if (!vistos.has(sesion.id)) {
+    vistos.add(sesion.id);
+    contarCifras($('vista-resumen').querySelectorAll('.cifras-resumen .cifra strong'));
+    entrarEnOrden($('vista-resumen').querySelectorAll('#ajustes-proxima .prox-item'), { desde: 200, paso: 90 });
+  }
   $('guardar-como-rutina').onclick = () => guardarComoRutina(sesion, ir);
   $('editar-duracion').onclick = ev => editarDuracionGuardada(sesion, { volver: ev.currentTarget, alCambiar: () => vistaResumen(ir, { id: sesion.id, desde }) });
   $('copiar-ia').onclick = async () => {

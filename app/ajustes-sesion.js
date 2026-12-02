@@ -16,7 +16,7 @@ const ESQUEMAS = { auto: 'Automática (2 o 3 series)', corto: '2 series: 50% y 7
 const largo = seg => (seg ? [Math.floor(seg / 60) && `${Math.floor(seg / 60)} min`, seg % 60 && `${seg % 60} s`].filter(Boolean).join(' ') : 'Apagado');
 
 /** Lo elegido, con sus valores por defecto (todo encendido, como viene Hevy; "anterior" de la misma sesión del plan). */
-export const ajuste = clave => ({ esquemaCal: 'auto', calentamientoStats: false, esfuerzo: true, avisoRecord: true, sonido: true, superserieSigue: true, discos: true, cronoFila: true, descanso: 90, anterior: 'rutina', estiloCierre: 'tarjeta', ...(E.ajustesSesion || {}) })[clave];
+export const ajuste = clave => ({ esquemaCal: 'auto', calentamientoStats: false, esfuerzo: true, avisoRecord: true, sonido: true, superserieSigue: true, discos: true, cronoFila: true, descanso: 90, anterior: 'rutina', estiloCierre: 'animada', ...(E.ajustesSesion || {}) })[clave];
 const poner = (clave, valor) => { (E.ajustesSesion ||= {})[clave] = valor; datoCambiado('ajustes_sesion'); };
 
 const fila = (id, texto, valor) => `<button type="button" class="ajuste-fila" data-ajuste-fila="${id}"><span>${texto}</span><span class="ajuste-valor">${esc(valor)}</span>${icono('flecha', 'icono ajuste-flecha')}</button>`;
@@ -32,7 +32,7 @@ export function abrirAjustesSesion(volver, { ir, alCambiar }) {
         ${fila('descanso', 'Descanso por defecto', largo(ajuste('descanso')))}
         ${fila('anterior', 'Valores anteriores', ANTERIOR[ajuste('anterior')])}
         ${fila('esquemaCal', 'Calculadora de calentamiento', ESQUEMAS[ajuste('esquemaCal')].split(' (')[0].split(':')[0])}
-        ${fila('estiloCierre', 'Tarjeta al terminar un ejercicio', ESTILOS_CIERRE[ajuste('estiloCierre')] || 'Tarjeta')}
+        ${fila('estiloCierre', 'Tarjeta al terminar un ejercicio', ESTILOS_CIERRE[ajuste('estiloCierre')] || ESTILOS_CIERRE.animada)}
         ${fila('unidades', 'Unidades, esfuerzo y tema', `kg o lb, ${modo}`)}
       </div>
       <div class="ajustes-grupo">
@@ -73,7 +73,7 @@ export function abrirAjustesSesion(volver, { ir, alCambiar }) {
     });
     if (que === 'estiloCierre') abrirHoja({
       titulo: 'Tarjeta al terminar un ejercicio', volver,
-      nota: 'Lo que aparece al marcar la última serie de un ejercicio: lo que hiciste y qué pasa la próxima vez. Tarjeta: con las cifras en grande. Cinta: una franja corta. Logro: con una barra por serie.',
+      nota: 'Lo que aparece al marcar la última serie de un ejercicio: lo que hiciste y qué pasa la próxima vez. Logro que se recoge: celebra y a los segundos queda como una franja corta con las barras de tus series. Tarjeta: con las cifras en grande. Cinta: solo la franja. Logro: con una barra por serie, sin recogerse.',
       opciones: Object.entries(ESTILOS_CIERRE).map(([v, t]) => ({ valor: v, icono: v === ajuste('estiloCierre') ? icono('visto') : '', clase: 'confirmar', nombre: t })),
       alElegir: x => { poner('estiloCierre', x); alCambiar?.(); reabrir(); },
     });

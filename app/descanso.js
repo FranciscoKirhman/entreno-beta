@@ -2,11 +2,13 @@
 // al terminar (vibra en Android y suena un pitido corto). Se dibuja sobre el menú, fuera de la vista, así sigue
 // corriendo aunque la vista se vuelva a dibujar o se cambie de pantalla.
 import { imagenAsistente, asistenteActual } from './cuestionario.js';
-import { entrarPose } from './movimiento.js';
+import { entrarPose, entrarFila } from './movimiento.js';
 import { ajuste } from './ajustes-sesion.js';
 import { programarAvisoDescanso, cancelarAvisoDescanso } from './aviso-descanso.js';
 
 let fin = 0, reloj = null, audio = null, etiqueta = '', siguientes = [], textoFinal = '¡A la siguiente serie!';
+// Con varios tramos (el cardio que sube de a poco, un estiramiento por lados) se ve el nombre del tramo que corre.
+let variosTramos = false;
 // Series por tiempo (plancha y parecidas): al terminar, o al tocar Listo antes, se avisa cuántos segundos se hicieron.
 let alFin = null, inicio = 0;
 // El anillo alrededor del asistente se vacía con el tramo; inicioTramo y fin dicen cuánto queda.
@@ -52,8 +54,13 @@ function caja() {
 
 function pintarAviso(el) {
   const b = el.querySelector('.descanso-aviso');
+  // Entra solo cuando aparece o cambia de qué se trata, no con cada segundo de la cuenta.
+  const tema = avisoTexto.replace(/\(\d+ s\)/, '');
+  const nuevo = Boolean(avisoTexto) && b.dataset.tema !== tema;
   b.hidden = !avisoTexto;
-  b.textContent = avisoTexto;
+  if (b.textContent !== avisoTexto) b.textContent = avisoTexto;
+  b.dataset.tema = tema;
+  if (nuevo && el.classList.contains('visible')) entrarFila(b);
   document.body.classList.toggle('con-aviso-viva', Boolean(avisoTexto) && el.classList.contains('visible'));
 }
 
@@ -81,7 +88,7 @@ function pintar() {
   resta = Math.max(0, resta);
   el.querySelector('.tiempo').textContent = formato(resta);
   el.querySelector('.etiqueta').textContent = resta ? etiqueta : textoFinal;
-  el.classList.toggle('calentando', Boolean(resta) && etiqueta.startsWith('Calentamiento')); // el descanso variable se explica
+  el.classList.toggle('calentando', Boolean(resta) && (etiqueta.startsWith('Calentamiento') || variosTramos)); // el descanso variable y cada tramo se explican
   // Cuatro veces por segundo, con una transición lineal de 250 ms: se vacía de forma continua. Solo cambia el trazo.
   const queda = Math.max(0, fin - Date.now()), total = Math.max(1, fin - inicioTramo);
   el.querySelector('.descanso-anillo .progreso').style.strokeDashoffset = (ANILLO * (1 - queda / total)).toFixed(2);
@@ -184,6 +191,7 @@ export function iniciarTramos(tramos, final = '¡Listo!', { alTerminar = null } 
   entreSeries = false;
   alFin = alTerminar; inicio = Date.now();
   try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { audio = null; }
+  variosTramos = tramos.filter(t => !t.cambio).length > 1;
   const [primero, ...resto] = tramos;
   fin = Date.now() + primero.seg * 1000;
   inicioTramo = Date.now();

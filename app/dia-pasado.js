@@ -126,7 +126,13 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
     const t = ev.target;
     if (t.dataset.c !== 'rir') return;
     const s = b.ejercicios[Number(t.dataset.k)]?.series[Number(t.dataset.i)];
-    if (s) { s.rir = t.value === '' ? null : Number(t.value); guardar(); }
+    if (s) {
+      s.rir = t.value === '' ? null : Number(t.value);
+      // RIR 0 (RPE 10) es fallo: la F se pone sola; con más reserva, vuelve a efectiva. Calentamiento y drop no cambian.
+      if (s.rir === 0 && s.tipo === 'efectiva') s.tipo = 'fallo';
+      else if (s.rir != null && s.rir > 0 && s.tipo === 'fallo') s.tipo = 'efectiva';
+      guardar(); repintar();
+    }
   });
   raiz.querySelectorAll('[data-tipo]').forEach(x => x.onclick = () => { const s = serie(x.dataset.tipo); s.tipo = SIGUIENTE_TIPO[s.tipo] || 'efectiva'; guardar(); repintar(); });
   raiz.querySelectorAll('[data-quitar-serie]').forEach(x => x.onclick = () => { const [k, i] = x.dataset.quitarSerie.split('.').map(Number); b.ejercicios[k].series.splice(i, 1); if (!b.ejercicios[k].series.length) b.ejercicios.splice(k, 1); guardar(); repintar(); });
