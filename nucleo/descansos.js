@@ -1,3 +1,4 @@
+import { porLados } from './lados.js';
 // Descansos reales: cuánto se descansó de verdad entre series, contra lo que pedía el plan. Sale de la hora en que se
 // marcó cada serie (r.t en el registro del día), que la app ya guardaba. Explica de dónde salen los minutos de más de
 // una sesión: descansos más largos que los pedidos y cambios de ejercicio más lentos que el minuto del modelo
@@ -18,15 +19,17 @@ export const DESCANSOS = { minimo: 15, maximo: 480, cambioModelo: 60, segPorRep:
 const mediana = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return Math.round(s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2); };
 const TRABAJO = new Set(['normal', 'fallo']);
 
-/** De a un lado por vez: las repeticiones se hacen dos veces. */
-export const deUnLado = ej => Boolean(ej) && (ej.patron === 'unilateral_pierna' || /\b(a un brazo|a una pierna|unilateral)\b/i.test(ej.nombre || ''));
+/** De a un lado por vez: las repeticiones (o los segundos) se hacen dos veces (nucleo/lados.js). */
+export const deUnLado = ej => porLados(ej);
 
 /** Segundos que dura una serie: repeticiones a 4 segundos (por lado), segundos tal cual y metros a 1 por segundo, más
  *  lo que toma prepararla y anotarla. */
 export function duracionSerie(e, fila, ej = null) {
   const n = Number(fila?.reps) || ((Number(e.reps_min) || 0) + (Number(e.reps_max) || 0)) / 2 || 10;
   // Un brazo por vez (el interruptor de las isolaterales, nucleo/brazos.js) también son dos lados.
-  const trabajo = e.unidad === 'seg' || e.unidad === 'm' ? n : n * DESCANSOS.segPorRep * (deUnLado(ej) || e.brazos === 'uno' ? 2 : 1);
+  const lados = deUnLado(ej) || e.brazos === 'uno';
+  // Por lados: los dos lados y unos segundos para cambiar de postura entre medio.
+  const trabajo = (e.unidad === 'seg' || e.unidad === 'm' ? n : n * DESCANSOS.segPorRep) * (lados ? 2 : 1) + (lados && e.unidad === 'seg' ? 5 : 0);
   return trabajo + DESCANSOS.preparacion;
 }
 

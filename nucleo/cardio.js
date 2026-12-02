@@ -68,7 +68,13 @@ export function editarCardio({ id, minutos, ritmo = 'suave' }, ctx) {
     plan.dias.push(dia); plan.dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
   }
   dia.cardio = id === null ? null : `${cardio.nombre} ${minutos} minutos a ritmo ${ritmo}.`;
-  const revision = validarPlan(plan, ctx);
-  if (!revision.ok) return { error: revision.errores.map(e => e.mensaje).join(' ') };
+  // Solo bloquea lo que el cambio de cardio empeora: un problema que el plan ya tenía en otro día (por ejemplo, un
+  // ejercicio repetido) no puede impedir agregar o quitar el cardio de hoy. Antes se revisaba el plan entero y el aviso
+  // de un ejercicio repetido bloqueaba el cardio (beta, 2 de diciembre de 2026).
+  // El tiempo disponible sí se sigue revisando, como antes: el cardio no puede pasarse de los minutos de la persona.
+  const clave = e => [e.codigo, e.fecha || '', e.ejercicio || '', e.musculo || ''].join('|');
+  const yaEstaban = new Set(validarPlan(ctx.plan, ctx).errores.map(clave));
+  const nuevos = validarPlan(plan, ctx).errores.filter(e => !yaEstaban.has(clave(e)));
+  if (nuevos.length) return { error: nuevos.map(e => e.mensaje).join(' ') };
   return { plan, texto: dia.cardio, minutosSesion: duracionSesion(dia) };
 }
