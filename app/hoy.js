@@ -36,11 +36,12 @@ import { subirACuenta } from './cola.js';
 import { marcarPorCerrar } from './cierre-sesion.js';
 import { iniciarDescanso, detenerDescanso, iniciarTramos, avisoViva } from './descanso.js';
 import { ejercicioDeNota } from '../nucleo/cambio-por-nota.js';
-import { admiteUnBrazo, ultimoModo, pesoPorModo } from '../nucleo/brazos.js';
+import { admiteUnBrazo, ultimoModo, pesoPorModo, sinUnBrazo } from '../nucleo/brazos.js';
+import { porLados, comoUnaSerie, ladoDebil } from '../nucleo/lados.js';
 import { ESCALERAS, NIVEL_INICIAL, nivelDeEscalera, anotarEscalera, pasoDeEscalera } from '../nucleo/escaleras-calentamiento.js';
 import { cierreEjercicioHtml, esCierre } from './cierre-ejercicio.js';
 import { celebrarAlDibujar, enlazarCierres } from './cierre-animacion.js';
-import { tramosDePaso, tramosDeCardio, seriesDeCalentamiento, descansoCalentamiento, rangoDescansoCalentamiento, modoCalentamiento, textoCalentamientoCorporal } from '../nucleo/calentamiento.js';
+import { tramosDePaso, tramosDeCardio, seriesDeCalentamiento, descansoCalentamiento, rangoDescansoCalentamiento, modoCalentamiento, textoCalentamientoCorporal, CAMBIO_DE_LADO_SEG, consejoPrueba } from '../nucleo/calentamiento.js';
 import { calentamientoDeSesion, minutosCalentamiento, partePaso, aproximacionesDelPlan, conAproximaciones, nivelesAproximacion, zonasDeSesion } from '../nucleo/calentamiento-sesion.js';
 import { estiramientoDeSesion } from '../nucleo/estiramiento-sesion.js';
 import { articulacionesBloqueadas } from '../nucleo/catalogo.js';
@@ -62,7 +63,7 @@ import { nombreAsistente, asistenteActual, imagenAsistente } from './cuestionari
 import { capasAsistente } from '../nucleo/asistente-capas.js';
 import * as nube from './nube.js';
 import { descansoHtml, sesionCompletaHtml } from './estados-visuales.js';
-import { repintarConservando, celebrar, sinMovimiento, entrarPaso, selectorDe, destacar, entrarFila } from './movimiento.js';
+import { repintarConservando, celebrar, sinMovimiento, entrarPaso, selectorDe, destacar, entrarFila, girarNumero, chispas } from './movimiento.js';
 import { activarTecladoSeries } from './teclado-series.js';
 import { mandarAlCoach, respuestaCoachHtml, elegirOpcionNota } from './coach-ui.js';
 import { mensajeNotaEjercicio, respuestaDeNota, idsConNota, pesoParaTabla } from '../nucleo/nota-al-coach.js';
@@ -435,6 +436,13 @@ function cargaPlanDe(e, dia, f) {
   return cargaSugerida({ e, ej: indice.porId.get(e.ejercicio_id), lugar: lugarDe(dia),
     registros: registrosParaCarga(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) }) ?? partidaDe(e, dia, f)?.kg ?? null;
 }
+/** Los dos lados de cada serie de trabajo de un ejercicio en una sesión guardada (nota del ejercicio), o null. */
+function ladosDeSesion(ejercicioId, fecha) {
+  const s = E.sesiones.find(x => x.fecha === fecha && (x.series || []).some(y => y.ejercicio_id === ejercicioId));
+  return s?.notas?.find(n => n.ejercicio_id === ejercicioId)?.respuestas?.lados || null;
+}
+/** "El lado 2 salió 2 menos": qué hacer con eso. */
+const textoLadoDebil = (d, seg) => `El lado ${d.lado} ${seg ? 'aguantó' : 'salió'} ${d.diferencia}${seg ? ' s' : ''} menos. ${seg ? `En la siguiente, parte por el lado ${d.lado}.` : `Parte por el lado ${d.lado}; para la próxima, ese lado marca el peso.`}`;
 /** Uno o dos brazos hoy (nucleo/brazos.js): lo elegido hoy o, si no, lo de la vez anterior que se eligió. */
 function brazosHoy(f, e, k) {
   if (!admiteUnBrazo(indice.porId.get(e.ejercicio_id))) return null;
@@ -527,9 +535,12 @@ function aproximacionesHoy(dia, e, lista, f) {
   const kgTrabajo = (lista || []).find(x => deTrabajoFila(x) && x.kg != null)?.kg ?? cargaConBrazos(e, dia, f) ?? prev?.carga_kg ?? null;
   // Con el cuerpo (dominadas, fondos) o con ayuda no hay "la mitad del peso": repeticiones fáciles (calentamientoCorporal).
   // Cuánto calienta: la subida completa, un tanteo o una serie liviana, según lo que ya trabajó antes hoy.
-  const nivel = nivelesAproximacion({ dia, porId: indice.porId, bloqueadas: articulacionesBloqueadas(R().lesiones, f) }).get(e.ejercicio_id) || 'completo';
+  const niveles = nivelesAproximacion({ dia, porId: indice.porId, bloqueadas: articulacionesBloqueadas(R().lesiones, f) });
+  const nivel = niveles.get(e.ejercicio_id) || 'completo';
+  // La serie de prueba va solo en el primer ejercicio grande del día que lleva la subida completa.
+  const primeroGrande = [...niveles].find(([id, n]) => n === 'completo' && indice.porId.get(id)?.tipo === 'compuesto')?.[0];
   return seriesDeCalentamiento(kgTrabajo, { incremento: (ej && incrementoPara(ej, lugarDe(dia))) || 2.5, barra: ej?.equipamiento.includes('barra_rack') ? 20 : 0, esquema: ajuste('esquemaCal'), modo: modoCalentamiento(ej), repsMin: e.reps_min, nivel,
-    unBrazo: brazosHoy(f, e, dia.ejercicios.indexOf(e)) === 'uno' });
+    unBrazo: brazosHoy(f, e, dia.ejercicios.indexOf(e)) === 'uno', prueba: e.ejercicio_id === primeroGrande && !modoCalentamiento(ej) });
 }
 /**
  * Pone las series de calentamiento al comienzo de los ejercicios que las llevan (una vez por día y ejercicio: si la
@@ -706,8 +717,12 @@ function escaleraFilaHtml(p, f, hecho) {
   const e = nivelParte(p.escalera, f, { conHoy: true }), r = resultadoParte(f, p.escalera);
   const falta = p.zonasCuidado?.length ? 'suave por tu molestia' : e.nivel > p.nivel ? `sube a nivel ${e.nivel} la próxima sesión` : e.nivel < p.nivel ? `baja a nivel ${e.nivel} la próxima sesión`
     : p.nivel >= 4 ? 'nivel más alto' : e.faltan === 1 ? 'sube en 1 sesión' : `sube en ${e.faltan} sesiones`;
-  return `<span class="escalera-nivel"><span class="escalera-puntos" aria-hidden="true">${[1, 2, 3, 4].map(n => `<i class="${n <= p.nivel ? 'lleno' : ''}"></i>`).join('')}</span>Nivel ${p.nivel} de 4 · ${falta}</span>
-    ${hecho ? `<span class="escalera-como" role="group" aria-label="${esc(`Cómo te fue en ${p.name.split(',')[0]}`)}"><button type="button" data-escalera="${esc(p.escalera)}" data-resultado="facil" aria-pressed="${r === 'facil'}">Muy fácil</button><button type="button" data-escalera="${esc(p.escalera)}" data-resultado="costo" aria-pressed="${r === 'costo'}">Me costó</button></span>` : ''}`;
+  return `<span class="escalera-nivel"><span class="escalera-puntos" aria-hidden="true">${[1, 2, 3, 4].map(n => `<i class="${n <= p.nivel ? 'lleno' : ''}"></i>`).join('')}</span>Nivel ${p.nivel} de 4 · ${falta}</span>`;
+}
+/** Ya hecha: "Muy fácil" y "Me costó", a todo el ancho de la fila y lado a lado (opcionales: sin tocar, cuenta como bien). */
+function escaleraComoHtml(p, f) {
+  const r = resultadoParte(f, p.escalera);
+  return `<div class="escalera-como" role="group" aria-label="${esc(`Cómo te fue en ${p.name.split(',')[0]} (opcional)`)}"><button type="button" data-escalera="${esc(p.escalera)}" data-resultado="facil" aria-pressed="${r === 'facil'}">Muy fácil</button><button type="button" data-escalera="${esc(p.escalera)}" data-resultado="costo" aria-pressed="${r === 'costo'}">Me costó</button></div>`;
 }
 
 /** La fila del calentamiento o del estiramiento en Entrenar, que abre su pantalla; o la sugerencia para agregarlo. */
@@ -738,6 +753,7 @@ function filaPasosHtml(dia, f, tipo) {
         <div><strong>${esc(parte.nombre)}</strong><small>${esc(parte.dosis || p.name)}</small>${p.escalera ? escaleraFilaHtml(p, f, s.hechos[i]) : ''}<details><summary>Cómo hacerlo</summary>${animacionDePaso(p) ? `<div class="paso-animacion" data-animar="${esc(parte.nombre)}" data-paso-nombre="${esc(p.name)}" data-paso-clave="${esc(p.clave || '')}" data-paso-ej="${esc(p.agregar_id || '')}"></div>` : ''}<p class="pequeno">${esc(p.how || 'Sigue la dosis indicada en el plan.')}</p></details></div>
         ${relojPaso(p, parte.nombre)}
         <button type="button" class="boton-icono paso-tabla-hecho" data-paso-tabla="${tipo}" data-paso-indice="${i}" aria-pressed="${s.hechos[i]}" aria-label="${esc(`${parte.nombre} hecho`)}">${s.hechos[i] ? icono('visto') : E.pasosOmitidos?.[f]?.[tipo]?.[clave] ? '×' : '○'}</button>
+        ${p.escalera && s.hechos[i] ? escaleraComoHtml(p, f) : ''}
       </div>`; }).join('')}
   </details>`;
 }
@@ -937,7 +953,8 @@ function avance(dia) {
   const filas = [...dia.ejercicios.flatMap((e, k) => filasDe(dia.fecha, e, k).map(x => conPeso(e.ejercicio_id, x))), ...fuera];
   // Las de calentamiento cuentan solo si se hicieron: saltarlas no deja la sesión incompleta.
   const cuentan = filas.filter(x => x.hecho || tipoDe(x) !== 'calentamiento');
-  return { hechas: cuentan.filter(x => x.hecho).length, total: cuentan.length, cifras: cifras(filas) };
+  // Por lados, el volumen va con el lado más débil, como se guarda (nucleo/lados.js).
+  return { hechas: cuentan.filter(x => x.hecho).length, total: cuentan.length, cifras: cifras(filas.map(comoUnaSerie)) };
 }
 const avanceHtml = ({ hechas, total, cifras: c }) => `<div class="avance" id="avance" aria-live="polite">
   <div class="fila-avance"><span class="pequeno"><strong class="num">${hechas}</strong> de ${total} series${hechas && hechas === total ? ' · ¡completa!' : ''}</span><div class="medidor" aria-hidden="true"><i style="width:${total ? Math.round((hechas / total) * 100) : 0}%"></i></div></div>
@@ -966,6 +983,7 @@ function detallesSesionHtml(dia) {
  * aplicado queda escrito en su ejercicio todo el día (E.vivaHecho), y lo rechazado no vuelve (E.vivaNo).
  */
 let vivaActual = null, relojViva = null;
+const grisAnterior = new Map(); // peso en gris de cada fila en el dibujo anterior (para girarlo cuando cambia)
 // Fase 2 del plan del 28 de octubre de 2026: la serie de comprobación de hoy, la técnica pendiente de cada ejercicio y la
 // puntería de RIR con que se corrige el consejo de cada serie. Se calculan al pintar la sesión (sesionHoy).
 let extrasHoy = { comprobacion: null, tecnica: new Map(), correccion: 0, ultima: null, sePasa: false, actual: null };
@@ -1029,7 +1047,7 @@ function propuestaTiempo(dia, f) {
   if (ahora <= quedan + 5 && !accesorios.length && !opcionales.length) return null;
   const r = opcionales.length && (duracionReal(baseAjuste, ritmo) ?? Infinity) <= quedan
     ? { ...baseAjuste, minutos: duracionReal(baseAjuste, ritmo), quitados: [], agregados: [] }
-    : ajustarTiempo(baseAjuste, { minutos: quedan, hechas, cardioHecho, ritmo, accesorios, porId: indice.porId, topeSeries: topeSeriesHoy() });
+    : ajustarTiempo(baseAjuste, { minutos: quedan, hechas, cardioHecho, ritmo, accesorios, porId: indice.porId, topeSeries: topeSeriesHoy(), quitarCardio: false });
   r.quitados.push(...opcionales.map(e => e.ejercicio_id));
   if (!r.superseries?.length && !r.quitados.length && !r.agregados.length && r.cardio === base.cardio && JSON.stringify(r.ejercicios.map(e => e.series)) === JSON.stringify(base.ejercicios.map(e => e.series))) return null;
   const nombre = id => indice.porId.get(id)?.nombre || id;
@@ -1265,6 +1283,9 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   const dos = !queEs && conDosMancuernas(ejCat), par = dos && R().mancuernas === 'par';
   // Isolaterales: el peso es siempre por lado, y con un brazo las repeticiones son de cada brazo (nucleo/brazos.js).
   const brazos = brazosHoy(f, e, k);
+  // De a un lado por vez (nucleo/lados.js): una columna por lado. El lado 2 copia el lado 1 salvo que se escriba otro.
+  const lados = !cardio && !dist && porLados(ejCat, { brazos });
+  const prevLados = lados && previas?.fecha ? ladosDeSesion(e.ejercicio_id, previas.fecha) : null;
   const cabKg = queEs || (dos ? `${u} ${par ? 'par' : 'c/u'}` : brazos ? `${u}/lado` : u);
   const nombreKg = `${u === 'lb' ? 'Libras' : 'Kilos'}${queEs ? ` de ${queEs}` : dos ? (par ? ' del par' : ' de cada mancuerna') : ''}`;
   let iTrabajo = 0; // posición entre las series de trabajo, para mostrar lo de la vez anterior
@@ -1279,6 +1300,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   const cargaPlan = cargaHoy.kg;
   // El consejo del entrenador va solo bajo la última serie de trabajo hecha: las anteriores ya se leyeron.
   const ultimaHecha = filas.reduce((u, x, j) => (x.hecho && deTrabajo(tipoDe(x)) ? j : u), -1);
+  const debil = lados ? ladoDebil(filas.filter(x => x.hecho && deTrabajo(tipoDe(x))), { seg }) : null;
   // Terminado (todas las de trabajo hechas, sin un ajuste por decidir en él): el consejo final va en la tarjeta de
   // cierre (app/cierre-ejercicio.js) en vez de una línea bajo la última serie.
   const conCierre = !cardio && ultimaHecha >= 0 && !filas.some(x => !x.hecho && deTrabajo(tipoDe(x))) && esCierre(filas[ultimaHecha].consejo)
@@ -1300,6 +1322,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     const kgGris = trabajo ? ((!r.hecho && ajusteKg ? ajusteKg.kg : null) ?? kgHoy ?? cargaPlan ?? (anteriorSirve(ej, previas?.fecha, f) ? prev?.carga_kg : null) ?? null) : sug?.kg ?? null;
     if (trabajo && r.kg != null) kgHoy = r.kg;
     if (trabajo && r.hecho && r.consejo?.kg != null) kgHoy = r.consejo.kg; // el peso que sugirió el consejo pasa al gris
+    if (sug?.prueba && r.hecho && r.consejo?.kg != null) kgHoy = r.consejo.kg; // lo que dijo la serie de prueba, también
     if (trabajo && r.hecho && ajusteKg && (r.t || 0) > ajusteKg.t) ajusteKg = null; // ya se hizo una serie después del ajuste
     const repsGris = seg ? e.reps_min : trabajo && repsHoy != null ? repsHoy : dist ? e.reps_max : trabajo ? repsObjetivoDe(e, kgGris, f, dia) : sug?.reps ?? null;
     // El récord al alcance, para buscarlo cuando conviene: solo en la serie que sigue de toda la sesión (una frase a la
@@ -1319,7 +1342,9 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     const repsVista = conRango ? `${e.reps_min} a ${e.reps_max}` : seg ? relojTexto(repsGris) : repsGris ?? '';
     if (trabajo && !r.hecho && !siguiente) siguiente = { etiqueta: etiq[i], reps: repsGris };
     if (trabajo && r.hecho) { repsHoy = repsTrasSerie(r); repsAconsejadas = r.consejo?.reps ?? null; }
-    const antes = prev ? (seg ? ((prev.duracion_seg ?? prev.reps) != null ? `${prev.duracion_seg ?? prev.reps} s` : '')
+    const parPrev = prev && prevLados ? prevLados[iTrabajo - 1] : null;
+    const antes = prev && parPrev ? (seg ? `${parPrev[0]}·${parPrev[1]} s` : `${prev.carga_kg != null ? `${coma(enUnidad(prev.carga_kg))} × ` : ''}${parPrev[0]}·${parPrev[1]}`)
+      : prev ? (seg ? ((prev.duracion_seg ?? prev.reps) != null ? `${prev.duracion_seg ?? prev.reps} s` : '')
       : dist ? `${prev.carga_kg != null ? `${coma(enUnidad(prev.carga_kg))} × ` : ''}${prev.distancia_m != null ? `${prev.distancia_m} m` : ''}`
       : `${prev.carga_kg != null ? `${coma(enUnidad(prev.carga_kg))} × ` : ''}${prev.reps ?? ''}`) : '';
     // Debajo, el esfuerzo de esa vez, como Hevy ("@ 9 rpe").
@@ -1330,13 +1355,17 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     const antesHtml = `${esc(antes)}${esfPrev ? `<small class="antes-esf">${esc(esfPrev)}</small>` : ''}${cuando ? `<small class="antes-esf">${esc(cuando)}</small>` : ''}`;
     // Como en Hevy, tocar lo de la vez anterior lo copia a la fila (sin marcarla).
     const copiar = prev && !r.hecho && antes ? ` data-copiar="${id}" data-i="${i}" data-kg="${prev.carga_kg ?? ''}" data-reps="${seg ? prev.duracion_seg ?? prev.reps ?? '' : dist ? prev.distancia_m ?? '' : prev.reps ?? ''}"` : '';
-    return `<div class="serie-contenedor"><button type="button" class="quitar-serie" data-quitar-serie="${id}" data-i="${i}" aria-label="Quitar la serie ${etiq[i]} de ${esc(e.nombre || ej?.nombre || id)}" tabindex="-1" hidden>Quitar</button><div class="serie tipo-${t}${r.hecho ? ' hecha' : ''}${seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${r.record?.length && r.hecho ? ' con-record' : ''}">
+    return `<div class="serie-contenedor"><button type="button" class="quitar-serie" data-quitar-serie="${id}" data-i="${i}" aria-label="Quitar la serie ${etiq[i]} de ${esc(e.nombre || ej?.nombre || id)}" tabindex="-1" hidden>Quitar</button><div class="serie tipo-${t}${r.hecho ? ' hecha' : ''}${seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${lados ? ' lados' : ''}${r.record?.length && r.hecho ? ' con-record' : ''}">
       <button type="button" class="tipo-serie" data-tipo-serie="${id}" data-i="${i}" aria-label="Serie ${etiq[i]}, ${TIPOS_SERIE[t].nombre.toLowerCase()}${r.record?.length && r.hecho ? ', récord' : ''}. Cambiar el tipo">${etiq[i]}${r.record?.length && r.hecho ? icono('trofeo', 'icono trofeo-serie') : ''}</button>
       ${copiar ? `<button type="button" class="antes num"${copiar} aria-label="${esc(`La vez anterior: ${antes} ${esfPrev}. Copiar a la serie ${etiq[i]}`)}">${antesHtml}</button>` : `<span class="antes num">${antesHtml}</span>`}
       ${seg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="kg" value="${esc(coma(enUnidad(r.kg)))}" placeholder="${esc(coma(enUnidad(kgGris)))}" aria-label="${nombreKg}, serie ${etiq[i]}">`}
-      <input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps"${seg ? ' data-tiempo' : ''}${conRango ? ' class="con-rango"' : ''} value="${esc(seg ? relojTexto(r.reps) : r.reps ?? '')}" placeholder="${esc(repsVista)}" aria-label="${seg ? 'Tiempo, en minutos y segundos' : dist ? 'Metros' : 'Repeticiones'}, serie ${etiq[i]}">
-      ${seg ? (r.hecho || !ajuste('cronoFila') ? '<span aria-hidden="true"></span>' : `<button type="button" class="crono-serie" data-crono="${id}" data-i="${i}" aria-label="Contar los segundos de la serie ${etiq[i]}">${icono('reloj', 'icono')}</button>`) : dist || !conEsfuerzo ? '' : trabajo ? cajaEsfuerzo(id, i, r, e, etiq[i]) : '<span aria-hidden="true"></span>'}
+      <input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps"${seg ? ' data-tiempo' : ''}${conRango ? ' class="con-rango"' : ''} value="${esc(seg ? relojTexto(r.reps) : r.reps ?? '')}" placeholder="${esc(repsVista)}" aria-label="${seg ? 'Tiempo, en minutos y segundos' : dist ? 'Metros' : 'Repeticiones'}${lados ? ', lado 1' : ''}, serie ${etiq[i]}">
+      ${lados ? `<input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps2"${seg ? ' data-tiempo' : ''} value="${esc(seg ? relojTexto(r.reps2) : r.reps2 ?? '')}" placeholder="${esc(r.reps != null ? (seg ? relojTexto(r.reps) : r.reps) : repsVista)}" aria-label="${seg ? 'Tiempo' : 'Repeticiones'}, lado 2, serie ${etiq[i]}. Si lo dejas vacío, es igual al lado 1">` : ''}
+      ${seg ? (r.hecho || !ajuste('cronoFila') ? '<span aria-hidden="true"></span>' : `<button type="button" class="crono-serie" data-crono="${id}" data-i="${i}" aria-label="Contar los segundos de la serie ${etiq[i]}">${icono('reloj', 'icono')}</button>`) : dist || !conEsfuerzo ? '' : trabajo || sug?.prueba ? cajaEsfuerzo(id, i, r, e, etiq[i]) : '<span aria-hidden="true"></span>'}
       <button type="button" class="check" data-hecho="${id}" data-i="${i}" aria-pressed="${Boolean(r.hecho)}" aria-label="Serie ${etiq[i]} hecha">${r.hecho ? icono('visto', 'visto-serie') : ''}</button>
+      ${sug?.prueba && !r.hecho ? '<p class="consejo prueba-aviso">Serie de prueba: tu peso de trabajo por 2. Anota cómo se sintió y ajusto el peso de hoy.</p>' : ''}
+      ${sug?.prueba && r.hecho && r.consejo?.texto ? `<p class="consejo ${r.consejo.tipo || 'bien'}">${esc(r.consejo.texto)}</p>` : ''}
+      ${lados && trabajo && i === ultimaHecha && debil ? `<p class="consejo bajar lado-debil">${esc(textoLadoDebil(debil, seg))}</p>` : ''}
       ${r.consejo?.texto && trabajo && i === ultimaHecha && !conCierre ? `<p class="consejo ${r.consejo?.tipo || 'bien'}">${esc(r.consejo.texto)}</p>` : ''}
       ${alcance ? `<p class="consejo record-alcance">${icono('trofeo')}<span>${esc(alcance)}</span></p>` : ''}</div></div>`;
   }).join('');
@@ -1369,11 +1398,11 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     ${paraAquiHtml(e, k, siguiente)}
     ${g && g.pos < g.total ? `<div class="linea-descanso sin-toque linea-ss">${icono('reloj')} <span>${esc(descTexto)}</span><button type="button" class="separar-ss" data-separar-ss="${id}" aria-label="Separar la superserie ${g.letra}">Separar</button></div>` : `<button type="button" class="linea-descanso" data-descanso-ej="${id}">${icono('reloj')} ${esc(descTexto)}</button>`}
     ${brazos ? `<div class="brazos-ej"><div class="segmentos" role="group" aria-label="${esc(`Uno o dos brazos en ${e.nombre || ej?.nombre || ''}`)}">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos="${id}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>${cargaPlan ? `<span class="pequeno suave">${brazos === 'dos' ? `${coma(enUnidad(cargaPlan))} por lado = ${coma(enUnidad(cargaPlan * 2))} ${u} en total` : 'Un lado y después el otro, sin descanso entre lados'}</span>` : ''}</div>` : ''}
-    <div class="tabla-series${cardio ? ' cardio' : seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}">
-      ${cardio ? `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span><span aria-hidden="true">${cardio === 'pisos' ? 'Pisos' : 'Km'}</span><span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>` : `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span>${seg ? '' : `<span aria-hidden="true">${cabKg}</span>`}<span aria-hidden="true">${seg ? 'Seg' : dist ? 'Metros' : brazos === 'uno' ? 'Reps c/u' : 'Reps'}</span>${seg ? '<span aria-hidden="true"></span>' : dist || !conEsfuerzo ? '' : `<button type="button" class="cab-rir" data-ayuda-rir aria-label="Qué es el ${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}">${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}</button>`}<span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>`}
+    <div class="tabla-series${cardio ? ' cardio' : seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${lados ? ' lados' : ''}">
+      ${cardio ? `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span><span aria-hidden="true">${cardio === 'pisos' ? 'Pisos' : 'Km'}</span><span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>` : `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span>${seg ? '' : `<span aria-hidden="true">${cabKg}</span>`}${lados ? '<span aria-hidden="true">Lado 1</span><span aria-hidden="true">Lado 2</span>' : `<span aria-hidden="true">${seg ? 'Seg' : dist ? 'Metros' : brazos === 'uno' ? 'Reps c/u' : 'Reps'}</span>`}${seg ? '<span aria-hidden="true"></span>' : dist || !conEsfuerzo ? '' : `<button type="button" class="cab-rir" data-ayuda-rir aria-label="Qué es el ${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}">${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}</button>`}<span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>`}
       ${calHtml}${filasHtml}
     </div>
-    ${conCierre ? cierreEjercicioHtml({ nombre: e.nombre || ej?.nombre || id, series: filas.filter(x => x.hecho && deTrabajo(tipoDe(x))), consejo: filas[ultimaHecha].consejo, estilo: ajuste('estiloCierre'), peso: !seg && !queEs, id }) : ''}
+    ${conCierre ? cierreEjercicioHtml({ nombre: e.nombre || ej?.nombre || id, series: filas.filter(x => x.hecho && deTrabajo(tipoDe(x))).map(comoUnaSerie), consejo: filas[ultimaHecha].consejo, estilo: ajuste('estiloCierre'), peso: !seg && !queEs, id }) : ''}
     <div class="fila-agregar"><button type="button" class="boton agregar-serie" data-agregar="${id}">+ Agregar serie</button><button type="button" class="boton" data-agregar-despues="${e.ejercicio_id}">+ Agregar ejercicio aquí</button></div>
 
   </li>`;
@@ -1522,9 +1551,12 @@ function enlazar(ir, dia) {
   raiz.querySelectorAll('[data-paso-tabla]').forEach(b => b.onclick = () => {
     const tipo = b.dataset.pasoTabla, i = Number(b.dataset.pasoIndice), p = pasosDe(dia, f, tipo)[i], clave = p.clave || `${i}|${p.name}`;
     const hecho = b.getAttribute('aria-pressed') === 'true';
+    const antes = estadoPasos(pasosDe(dia, f, tipo), tipo, f).completo;
     marcarPaso(f, tipo, p, i, !hecho);
     (((E.pasosOmitidos ||= {})[f] ||= {})[tipo] ||= {})[clave] = false;
     guardar(); repintarConservando(() => vistaHoy(ir), b);
+    // El último paso del calentamiento: unas chispas sobre su título, como al completar la sesión pero más chicas.
+    if (!antes && estadoPasos(pasosDe(dia, f, tipo), tipo, f).completo) chispas(document.querySelector(`[data-panel="pasos-${tipo}"] summary`), { cuantas: 8, fuerza: 0.7 });
   });
   // "Muy fácil" o "Me costó" en una parte ya hecha: cambia cómo cuenta hoy para su escalera (tocar de nuevo vuelve a "bien").
   raiz.querySelectorAll('[data-escalera]').forEach(b => b.onclick = () => {
@@ -1574,12 +1606,20 @@ function enlazar(ir, dia) {
   // Mira también las series ya hechas hoy y cuántas faltan: así dice cuánto bajar (o subir) y lo deja en gris.
   const consejo = (e, r, lista = [], i = -1) => {
     const ej = indice.porId.get(e.ejercicio_id);
-    const previas = lista.slice(0, Math.max(0, i)).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(x => ({ ...x, fallo: tipoDe(x) === 'fallo' }));
+    const previas = lista.slice(0, Math.max(0, i)).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(x => ({ ...comoUnaSerie(x), fallo: tipoDe(x) === 'fallo' }));
+    r = comoUnaSerie(r); // por lados, aconseja con el lado más débil
     const quedan = i < 0 ? null : lista.slice(i + 1).filter(x => !x?.hecho && deTrabajo(tipoDe(x))).length;
     // lastre: a las de peso corporal que lo admiten se les suma peso para seguir, con el cómo de cada una
     // (nucleo/catalogo.js, comoLastre). Con el lastre ya anotado sube de a 2,5 kg y la serie siguiente lo deja en gris.
     // tecnica y correccion: técnica primero y la puntería de RIR (extrasHoy). La serie de comprobación dice lo suyo arriba.
     if (r.comprobacion) return null;
+    // La serie de prueba del calentamiento: según su esfuerzo, el peso para la primera de trabajo (nucleo/calentamiento.js).
+    if (tipoDe(r) === 'calentamiento' && r.aprox != null) {
+      const s0 = aproximacionesHoy(dia, e, lista, f)[r.aprox];
+      if (!s0?.prueba) return null;
+      const c = consejoPrueba(e, r.rpe ?? null, Number(r.kg ?? s0.kg), (ej && incrementoPara(ej, lugar)) || 2.5);
+      return c && { ...c, prueba: true };
+    }
     const paso = ej ? incrementoPara(ej, lugar) ?? (comoLastre(ej) && Number(r.kg) > 0 ? PASO_LASTRE : null) : null;
     return deTrabajo(tipoDe(r)) ? consejoSerie(e, { ...r, fallo: tipoDe(r) === 'fallo' }, paso, { asistido: esAsistido(ej), lastre: comoLastre(ej) || Boolean(ej && indice.porId.has(`${ej.id}_lastre`)), previas, quedan,
       tecnica: extrasHoy.tecnica.get(e.ejercicio_id) || null, correccion: extrasHoy.correccion }) : null;
@@ -1588,7 +1628,7 @@ function enlazar(ir, dia) {
   // Escribir kilos (o libras) y repeticiones: se guarda en kilos, sin volver a dibujar.
   raiz.addEventListener('input', ev => {
     const t = ev.target;
-    if (t.dataset.ej && ['kg', 'reps', 'rir', 'dist', 'seg'].includes(t.dataset.c)) {
+    if (t.dataset.ej && ['kg', 'reps', 'reps2', 'rir', 'dist', 'seg'].includes(t.dataset.c)) {
       const { e, k } = ejercicioDe(t.dataset.ej);
       const { lista } = materializar(f, e, k);
       // El campo de tiempo, como Hevy: los números entran desde la derecha y se ve como reloj (15:00).
@@ -1606,6 +1646,8 @@ function enlazar(ir, dia) {
       const nc = E.notas[f]?.[t.dataset.ej];
       if (r.hecho && r.comprobacion && nc?.prediccion && Number(r.reps) > 0) nc.comprobacion = { predichas: nc.prediccion, reales: Number(r.reps), kg: r.kg ?? null };
       lista[t.dataset.i] = r;
+      // El lado 2 vacío muestra lo del lado 1: se supone igual mientras no se escriba otro.
+      if (t.dataset.c === 'reps') { const l2 = t.parentElement?.querySelector('[data-c="reps2"]'); if (l2 && !l2.value) l2.placeholder = t.value || l2.placeholder; }
       guardarPronto(); // cada tecla: se guarda al terminar de escribir (comun.js)
     } else if (t.dataset.nota && t.tagName === 'TEXTAREA') {
       if (t.dataset.visible !== undefined) {
@@ -1948,11 +1990,19 @@ function enlazar(ir, dia) {
     const { e, k } = ejercicioDe(id), { lista } = materializar(f, e, k);
     const meta = Number(lista[i]?.reps) > 0 ? Number(lista[i].reps) : e.reps_min;
     const estado = E; // si cambia la cuenta o el día mientras corre, no se anota en otro lado
-    iniciarTramos([{ seg: meta, texto: `${e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || 'Serie'}, serie ${i + 1}` }], '¡Listo!', { alTerminar: segundos => {
+    const nombreEj = e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || 'Serie';
+    // Por lados (plancha lateral): lado 1, unos segundos para cambiar de postura y lado 2, con un solo toque.
+    const lados = porLados(indice.porId.get(e.ejercicio_id), { brazos: brazosHoy(f, e, k) });
+    const tramos = lados
+      ? [{ seg: meta, texto: `Serie ${i + 1} · lado 1` }, { seg: CAMBIO_DE_LADO_SEG, texto: 'Cambia de lado', cambio: true }, { seg: meta, texto: `Serie ${i + 1} · lado 2` }]
+      : [{ seg: meta, texto: `${nombreEj}, serie ${i + 1}` }];
+    iniciarTramos(tramos, '¡Listo!', { alTerminar: segundos => {
       if (segundos < 3) return; // un toque por error no anota nada
       if (E !== estado || f !== fechaSesionActiva(E, hoy())) return;
       const { lista: actual } = materializar(f, e, k);
-      actual[i] = { ...actual[i], reps: segundos };
+      // Con "Listo" antes de tiempo, cada lado se queda con lo que alcanzó a contar.
+      const dosLados = lados ? { reps: Math.min(segundos, meta), reps2: Math.max(0, segundos - meta - CAMBIO_DE_LADO_SEG) || null } : { reps: segundos };
+      actual[i] = { ...actual[i], ...dosLados };
       guardar();
       if (!actual[i].hecho) marcarSerie(id, i); else repintar();
     } });
@@ -1965,9 +2015,10 @@ function enlazar(ir, dia) {
     const posicion = lista.slice(0, i).filter(x => deTrabajo(tipoDe(x))).length;
     const ant = e.ejercicio_id ? anteriorEj(e.ejercicio_id, f, dia.foco, dia) : null, prev = ant?.series[posicion] ?? null;
     const hoyAntes = [...lista.slice(0, i)].reverse().find(x => deTrabajo(tipoDe(x)) && x.kg != null);
+    const pruebaKg = lista.slice(0, i).find(x => x?.hecho && x.consejo?.prueba)?.consejo?.kg ?? null;
     // Si el consejo de la serie anterior sugirió otro peso, ese es el que va (lo que se ve en gris).
     const delAnterior = anteriorSirve(indice.porId.get(e.ejercicio_id), ant?.fecha, f) ? prev?.carga_kg : null;
-    return { kg: (hoyAntes?.hecho ? hoyAntes.consejo?.kg : null) ?? hoyAntes?.kg ?? cargaHoyDe(e, dia, f).kg ?? delAnterior ?? null, prev };
+    return { kg: (hoyAntes?.hecho ? hoyAntes.consejo?.kg : null) ?? hoyAntes?.kg ?? pruebaKg ?? cargaHoyDe(e, dia, f).kg ?? delAnterior ?? null, prev };
   }
   function marcarSerie(id, i) {
     const { e, k } = ejercicioDe(id);
@@ -1997,6 +2048,8 @@ function enlazar(ir, dia) {
       if (r.kg == null && s?.kg != null) r.kg = s.kg;
       if (r.reps == null && s?.reps != null) r.reps = s.reps;
     }
+    // Por lados, el lado 2 sin escribir es igual al lado 1 (se supone parejo mientras no se diga otra cosa).
+    if (!r.hecho && deTrabajo(t) && r.reps != null && r.reps2 == null && porLados(indice.porId.get(e.ejercicio_id), { brazos: brazosHoy(f, e, k) })) r.reps2 = r.reps;
     if (!r.hecho) { r.t ||= Date.now(); empezarSesion(f); } // marcar la primera serie también empieza la sesión
     if (!r.hecho && enPausa(f)) (E.pausas ||= {})[f] = alternarPausa(pausaDe(f), Date.now()); // marcar una serie reanuda
     r.hecho = !r.hecho;
@@ -2009,10 +2062,11 @@ function enlazar(ir, dia) {
     }
     // Récord, como en Hevy: contra todo lo anterior de ese ejercicio y las series previas de hoy.
     let recs = [];
-    if (r.hecho && deTrabajo(t) && e.ejercicio_id && !cardio) {
-      const comoSerie = x => ({ ...camposGuardados(e, x), rir: x.rir ?? (x.rpe != null ? 10 - x.rpe : null) });
+    // Con un brazo no hay récord: los récords son de dos brazos (nucleo/brazos.js: sinUnBrazo).
+    if (r.hecho && deTrabajo(t) && e.ejercicio_id && !cardio && brazosHoy(f, e, k) !== 'uno') {
+      const comoSerie = x => ({ ...camposGuardados(e, comoUnaSerie(x)), rir: x.rir ?? (x.rpe != null ? 10 - x.rpe : null) });
       // Lo anterior incluye otra sesión de hoy ya guardada (por ejemplo, una de Hevy en la mañana).
-      const previas = [...seriesAnotadas(E.sesiones, {}).filter(x => x.ejercicio_id === e.ejercicio_id && x.fecha <= f),
+      const previas = [...seriesAnotadas(sinUnBrazo(E.sesiones), {}).filter(x => x.ejercicio_id === e.ejercicio_id && x.fecha <= f),
         ...lista.slice(0, i).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(comoSerie)];
       recs = recordsDeSerie(previas, comoSerie(r), { asistido: esAsistido(indice.porId.get(e.ejercicio_id)) });
     }
@@ -2408,6 +2462,12 @@ function enlazar(ir, dia) {
   // El ajuste también va sobre el reloj de descanso: es lo que se ve entre series. Tocarlo lleva a la tarjeta.
   avisoViva(textoAvisoViva(vivaActual), irAlAvisoViva);
   enlazarCierres(raiz);
+  // El peso en gris que cambió desde el dibujo anterior (lo sugirió el consejo, la serie de prueba o un ajuste) gira.
+  raiz.querySelectorAll('.serie:not(.hecha) input[data-c="kg"]').forEach(x => {
+    const clave = `${f}|${x.dataset.ej}|${x.dataset.i}`, antes = grisAnterior.get(clave);
+    if (!x.value && antes != null && antes !== x.placeholder) girarNumero(x);
+    grisAnterior.set(clave, x.placeholder);
+  });
   raiz.querySelector('[data-viva-si]')?.addEventListener('click', () => { clearInterval(relojViva); relojViva = null; aceptarViva(); });
   raiz.querySelector('[data-viva-no]')?.addEventListener('click', () => {
     clearInterval(relojViva); relojViva = null;
@@ -2431,12 +2491,17 @@ function enlazar(ir, dia) {
       for (const r of filasDe(f, e, k).filter(x => x.hecho)) {
         const tipo = tipoParaGuardar(r);
         series.push({ orden: orden++, ejercicio_id: e.ejercicio_id, ejercicio_nombre: e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || id, tipo,
-          ...camposGuardados(e, r),
+          ...camposGuardados(e, comoUnaSerie(r)),
           rpe: r.rpe ?? null, rir: tipo === 'fallo' ? 0 : r.rpe != null ? 10 - r.rpe : null });
       }
       const n = { ...((E.notas[f] || {})[id] || {}) };
       // Un brazo se guarda en la nota del ejercicio, aunque hoy no se haya tocado el interruptor (venía de la vez anterior).
       if (brazosHoy(f, e, k) === 'uno') n.brazos = 'uno';
+      // Por lados: los dos números de cada serie de trabajo (la serie guarda el más débil).
+      if (porLados(indice.porId.get(e.ejercicio_id), { brazos: brazosHoy(f, e, k) })) {
+        const pares = filasDe(f, e, k).filter(x => x.hecho && deTrabajo(tipoDe(x))).map(x => [x.reps ?? null, x.reps2 ?? x.reps ?? null]);
+        if (pares.length) n.lados = pares;
+      }
       if (Object.keys(n).length) {
         const { nota, para_entrenador, ...respuestas } = n;
         notas.push({ fecha: f, ejercicio_id: e.ejercicio_id, respuestas, nota: nota || null, para_entrenador: Boolean(para_entrenador) });

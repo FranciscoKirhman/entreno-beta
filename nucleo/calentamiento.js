@@ -62,6 +62,7 @@ export function tramosDeCardio(texto) {
  * @param repsMin     repeticiones mínimas de las series de trabajo (con 6 o menos, la subida tiene un escalón más)
  * @param nivel       'completo' (por defecto), 'tanteo' o 'aislado'
  * @param unBrazo     con un brazo por vez (nucleo/brazos.js): una serie menos, la más liviana, porque cada una se hace dos veces
+ * @param prueba      la última es la serie de prueba: el peso de trabajo por 2 (consejoPrueba dice qué hacer con ella)
  */
 /** Esquemas de la calculadora de calentamiento (como la de Hevy): [porcentaje del peso de trabajo, repeticiones]. */
 export const ESQUEMAS_CALENTAMIENTO = {
@@ -80,7 +81,7 @@ export function esquemaAutomatico(kgTrabajo, { nivel = 'completo', repsMin = nul
   return [[0.5, 10], [0.75, 5]];
 }
 
-export function seriesDeCalentamiento(kgTrabajo, { incremento = 2.5, barra = 0, esquema = 'auto', modo = null, repsMin = null, nivel = 'completo', unBrazo = false } = {}) {
+export function seriesDeCalentamiento(kgTrabajo, { incremento = 2.5, barra = 0, esquema = 'auto', modo = null, repsMin = null, nivel = 'completo', unBrazo = false, prueba = false } = {}) {
   if (modo) return calentamientoCorporal(kgTrabajo, { modo, repsMin, incremento });
   if (!(kgTrabajo > 0)) return [{ tipo: 'calentamiento' }];
   const pasos = ESQUEMAS_CALENTAMIENTO[esquema] || esquemaAutomatico(kgTrabajo, { nivel, repsMin });
@@ -94,7 +95,35 @@ export function seriesDeCalentamiento(kgTrabajo, { incremento = 2.5, barra = 0, 
     if (kg > 0 && kg < kgTrabajo && kg > (out.at(-1)?.kg ?? 0)) out.push({ tipo: 'calentamiento', kg, reps: out.length && reps >= out.at(-1).reps ? Math.max(1, out.at(-1).reps - 2) : reps });
   }
   if (unBrazo && out.length > 1) out.shift();
+  // Serie de prueba: en vez de los escalones más altos (85% o más), el peso de trabajo por 2. Cansa poco y dice antes
+  // de empezar si hoy es día para ese peso (Francisco, 2 de diciembre de 2026).
+  if (prueba && out.length && nivel === 'completo' && esquema === 'auto') {
+    while (out.length > 1 && out.at(-1).kg >= kgTrabajo * 0.85) out.pop();
+    out.push({ tipo: 'calentamiento', kg: Math.round(redondo(kgTrabajo) * 100) / 100, reps: 2, prueba: true });
+  }
   return out.length ? out : [{ tipo: 'calentamiento' }];
+}
+
+/**
+ * Qué dice la serie de prueba (el peso de trabajo por 2) según su esfuerzo. Con ese peso y la reserva pedida salen
+ * reps_min + rir repeticiones; con 2 deberían sobrar las demás. Si sale 2 puntos de RPE más dura de lo esperado, hoy se
+ * parte un escalón más abajo (al menos un 5%); si sale 3 o más puntos más fácil, uno más arriba; si no, el mismo.
+ * @param e    prescripción del ejercicio ({reps_min, rir})
+ * @param rpe  el de la serie de prueba
+ * @param kg   el peso de trabajo
+ * @returns {{tipo, texto, kg?}} kg: el peso para la primera serie de trabajo, si cambia
+ */
+export function consejoPrueba(e, rpe, kg, incremento = 2.5) {
+  if (rpe == null || !(kg > 0)) return null;
+  const inc = incremento > 0 ? incremento : 2.5;
+  const esperado = Math.max(1, Math.min(9, 10 - ((Number(e.reps_min) || 8) + (Number(e.rir) ?? 2) - 2)));
+  const n = x => String(Math.round(x * 100) / 100).replace('.', ',');
+  if (rpe >= esperado + 2) {
+    const nuevo = Math.max(inc, Math.floor((kg - Math.max(inc, kg * 0.05)) / inc + 1e-9) * inc);
+    return { tipo: 'bajar', kg: nuevo, texto: `La de prueba salió más dura que lo normal (RPE ${n(rpe)}; lo esperable era cerca de ${n(esperado)}): hoy parte con ${n(nuevo)} kg.` };
+  }
+  if (rpe <= esperado - 3) return { tipo: 'subir', kg: kg + inc, texto: `La de prueba salió muy liviana (RPE ${n(rpe)}): hoy puedes partir con ${n(kg + inc)} kg.` };
+  return { tipo: 'bien', texto: `La de prueba salió como se esperaba: parte con ${n(kg)} kg.` };
 }
 
 /** Cómo se calienta un ejercicio: con su peso (null), con el cuerpo ('corporal', también con lastre) o con la ayuda de

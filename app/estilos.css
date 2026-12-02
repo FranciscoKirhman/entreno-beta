@@ -1104,3 +1104,8 @@ button.ej-semana{min-height:44px}
 /* Corregir el registro desde el resumen (nucleo/cambio-por-nota.js) */
 .correccion-registro .correccion-item + .correccion-item{margin-top:14px;padding-top:14px;border-top:.5px solid var(--border)}
 .correccion-registro .correccion-item .boton{margin-top:10px;width:100%}
+/* Anotar un día pasado: uno o dos brazos y lado 1 y lado 2. */
+.filas-pasado.lados{grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 54px 36px}
+.filas-pasado.seg.lados{grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 36px}
+.brazos-pasado{margin:4px 0 8px}
+.brazos-pasado button{min-width:0;min-height:34px;padding:0 12px;font-size:14px;color:var(--ink)}

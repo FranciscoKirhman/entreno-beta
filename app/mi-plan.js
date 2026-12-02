@@ -31,6 +31,7 @@ import { abrirCambiosPlan, hayCambiosPlan } from './cambios-plan.js';
 import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
+import { sinMovimiento, destacar } from './movimiento.js';
 
 const mayus = t => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const nombreZona = m => NOMBRE_ZONA[m] || m;
@@ -94,7 +95,25 @@ export function vistaMiPlan(ir, extra = {}) {
   raiz.querySelectorAll('[data-mp-hoy]').forEach(b => b.onclick = () => ir('hoy', { sesion: true }));
   raiz.querySelectorAll('[data-mp-rehacer]').forEach(b => b.onclick = () => armarPlanFn?.());
   enlazarTemporada(repintar);
+  sesionesMovidas(raiz);
   mostrarMensaje();
+}
+
+// Una sesión que cambió de día desde la última vez que se vio Mi plan (la movió el coach, "Mover" o "Hacer hoy"): llega
+// deslizándose desde el lado de su día anterior, con un halo, y un aviso corto dice de qué día a qué día.
+const fechaVista = new Map();
+function sesionesMovidas(raiz) {
+  const movidas = [];
+  for (const el of raiz.querySelectorAll('[data-mp-clave]')) {
+    const clave = el.dataset.mpClave, antes = fechaVista.get(clave), ahora = el.dataset.mpDia;
+    if (antes && antes !== ahora) movidas.push({ el, antes, ahora });
+    fechaVista.set(clave, ahora);
+  }
+  for (const { el, antes, ahora } of movidas.slice(0, 2)) {
+    el.scrollIntoView({ block: 'center', behavior: sinMovimiento() ? 'auto' : 'smooth' });
+    if (!sinMovimiento()) el.animate([{ transform: `translateY(${antes < ahora ? -36 : 36}px)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 250, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+    destacar(el);
+  }
 }
 
 /** Favoritos y evitados, cuidados y ajustes del plan: cada uno en su pantalla, con volver a Mi plan. */
@@ -155,7 +174,7 @@ function sesionHtml(d, estado, pasada) {
   const accion = pasada ? (estado?.sesion?.id ? `<button type="button" class="enlace" data-mp-resumen="${esc(estado.sesion.id)}">Ver lo que hiciste</button>` : '')
     : esHoy ? '<button type="button" class="enlace" data-mp-hoy>Ir a la sesión</button>' : '';
   const ejercicios = (d.ejercicios || []).map(e => `<li><span>${esc(e.nombre || nombreEj(e.ejercicio_id))}</span><span class="num">${esc(dosis(e))}</span></li>`).join('');
-  return `<details class="mp-sesion${esHoy ? ' hoy' : ''}" data-mp-dia="${esc(d.fecha)}"${!pasada && d.fecha === destinoPlan ? ' open' : ''}>
+  return `<details class="mp-sesion${esHoy ? ' hoy' : ''}" data-mp-dia="${esc(d.fecha)}" data-mp-clave="${esc(`${d.semana ?? ''}|${d.plantilla || d.foco || ''}`)}"${!pasada && d.fecha === destinoPlan ? ' open' : ''}>
     <summary><span class="mp-fecha">${esc(diaCorto(d.fecha))}</span><span class="mp-foco">${esc(d.foco)}</span>${chip ? `<span class="chip mp-chip ${clase}">${esc(chip)}</span>` : ''}</summary>
     <div class="mp-detalle">${ejercicios ? `<ul class="mp-ejs">${ejercicios}</ul>` : ''}${d.cardio ? `<p class="pequeno">${esc(d.cardio)}</p>` : ''}
       <p class="pequeno suave mp-pie"><span>~${minutosDe(d)} min</span>${accion}</p></div>

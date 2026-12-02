@@ -130,6 +130,7 @@ export function minutosRestantes({ ejercicios, cardio }, hechas = {}, cardioHech
  * @param minutos     número, o null para "tiempo indefinido" (la versión más larga razonable)
  * @param hechas      hechasDelDia(registro): con algo hecho, los minutos son los que quedan
  * @param cardioHecho el cardio ya se marcó: no se toca
+ * @param quitarCardio false: el cardio se acorta, pero no se quita (el ajuste automático al empezar)
  * @param ritmo       factor de tus últimas sesiones (ritmoPersonal); 1 es el modelo del plan
  * @param accesorios  ejercicios que pueden sumarse si sobra tiempo, del más al menos necesario, ya prescritos
  * @param porId       catálogo por id: con él rigen los topes (series por músculo y por sesión) y el core no sale
@@ -137,7 +138,7 @@ export function minutosRestantes({ ejercicios, cardio }, hechas = {}, cardioHech
  * @returns {{ejercicios, cardio, minutos, quitados: string[], agregados: string[], enCurso: boolean, tope: boolean}}
  *   tope: la sesión no crece más aunque haya tiempo (ya tiene lo razonable para hoy)
  */
-export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado } = {}) {
+export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado, quitarCardio = true } = {}) {
   const enCurso = Object.values(hechas).some(h => h.empezado);
   let lista = structuredClone(base.ejercicios || []).sort((a, b) => a.orden - b.orden);
   let cardio = base.cardio ?? null;
@@ -189,8 +190,10 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
     while (sobra() && lista.length > 3 && menosImportante()) quitar(menosImportante());
     // 4. Descansos de 90 segundos como máximo.
     for (const e of lista) { if (!sobra()) break; e.descanso_seg = Math.min(e.descanso_seg ?? 90, 90); }
-    // 5. Sin cardio, y recién ahí más ejercicios fuera (el core también, si no queda otra).
-    if (tocaCardio && sobra()) cardioA(0);
+    // 5. Sin cardio, y recién ahí más ejercicios fuera (el core también, si no queda otra). El ajuste automático al
+    // empezar (quitarCardio = false) nunca lo saca: solo lo acorta a 10 minutos (Francisco, 2 de diciembre de 2026:
+    // "le falta cardio, se lo quitaste"). Quitarlo queda para cuando la persona elige menos minutos en la rueda.
+    if (tocaCardio && quitarCardio && sobra()) cardioA(0);
     while (sobra() && lista.length > 1 && menosImportante(false)) quitar(menosImportante(false));
   } else if (minutos == null || estimar() < minutos) {
     // Más tiempo que el plan. Cada paso entra solo si cabe en los minutos elegidos y en los topes; sin límite, entran

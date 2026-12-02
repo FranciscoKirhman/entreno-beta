@@ -10,7 +10,9 @@ export function propuestaChatHtml(p) {
   const paquete = p.paquete || { plan: p.plan };
   const plan = paquete.plan;
   const filas = (paquete.sesiones || []).map(x => `<li><strong>${esc(x.sesion.fecha || new Date(x.sesion.inicio).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' }))}: ${esc(x.sesion.titulo)}</strong>${x.sesion.comentario ? `<p>${esc(x.sesion.comentario)}</p>` : ''}<ul>${x.series.map(s => `<li>${esc(s.ejercicio_nombre)}: ${detalleSerie(s)}${s.ejercicio_id ? '' : ' (conservado por nombre)'}</li>`).join('')}</ul></li>`).join('');
-  const resumen = `<div class="propuesta-chat"><p><strong>${estado}</strong></p><ul>${(p.resumen || ['Revisa el plan antes de decidir.']).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  // Recién aceptada: un visto que se dibuja al lado del estado (app/estilo-hevy.css, visto-dibujado).
+  const visto = p.estado === 'aplicada' ? `<svg class="visto-dibujado${p.recien ? ' recien' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7"/></svg>` : '';
+  const resumen = `<div class="propuesta-chat"><p class="propuesta-estado">${visto}<strong>${estado}</strong></p><ul>${(p.resumen || ['Revisa el plan antes de decidir.']).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
   // Una propuesta resuelta o vencida ya no trae su paquete (nucleo/compactar-chat.js): queda solo el resumen.
   if (!p.paquete && !p.plan) return `${resumen}</div>`;
   return `${resumen}<details><summary>Ver los cambios completos</summary>

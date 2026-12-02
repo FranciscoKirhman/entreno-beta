@@ -33,3 +33,16 @@ export function pesoPorModo(kg, { hoy = 'dos', antes = null, incremento = 2.5 } 
   const inc = incremento > 0 ? incremento : 2.5;
   return Math.max(inc, Math.round(Math.round((kg * f) / inc) * inc * 100) / 100);
 }
+
+/** ¿En esa sesión el ejercicio se hizo con un brazo? (lo dice su nota) */
+export const unBrazoEn = (sesion, ejercicioId) => (sesion?.notas || []).some(n => n.ejercicio_id === ejercicioId && n.respuestas?.brazos === 'uno');
+
+/**
+ * Las sesiones sin las series hechas con un brazo: los récords son de dos brazos (Francisco, 2 de diciembre de 2026:
+ * "queremos que estén balanceados, deberían ser récords de dos brazos"). Lo de un brazo queda anotado igual, pero no
+ * marca récords ni sirve de comparación para uno.
+ */
+export function sinUnBrazo(sesiones = []) {
+  return sesiones.map(s => ((s.notas || []).some(n => n.respuestas?.brazos === 'uno')
+    ? { ...s, series: (s.series || []).filter(x => !unBrazoEn(s, x.ejercicio_id)) } : s));
+}

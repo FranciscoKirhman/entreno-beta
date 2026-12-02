@@ -20,6 +20,7 @@ import { editarDuracionGuardada } from './duracion-sesion.js';
 import { icono } from './iconos.js';
 import { ajustesHtml, enlazarAjustes, deshacerEjercicioDeSesion } from './progresion-sesion.js';
 import { correccionesDeSesion, pasarSeriesA } from '../nucleo/cambio-por-nota.js';
+import { sinUnBrazo, unBrazoEn } from '../nucleo/brazos.js';
 import { subirACuenta } from './cola.js';
 import { contarCifras, entrarEnOrden, destacar } from './movimiento.js';
 import { reloj, tendenciaDescansos } from '../nucleo/descansos.js';
@@ -95,7 +96,7 @@ function textoParaIA({ sesion, r, dia, foco }) {
  *  (por ejemplo, una de Hevy en la mañana y otra en la app en la tarde). */
 function historialAntes(sesion) {
   const otras = E.sesiones.filter(s => s !== sesion && (s.fecha < sesion.fecha || (s.fecha === sesion.fecha && (s.hora || '') < (sesion.hora || '99:99'))));
-  return seriesAnotadas(otras, {});
+  return seriesAnotadas(sinUnBrazo(otras), {}); // los récords son de dos brazos
 }
 
 /** "Es tu sesión número 25", como la felicitación de Hevy: cuenta las sesiones guardadas hasta esta. */
@@ -158,6 +159,7 @@ function datosResumen(sesion) {
   }
   const asistidos = new Set((sesion.series || []).map(s => s.ejercicio_id).filter(x => esAsistido(indice.porId.get(x))));
   const r = resumenSesion({ sesion, dia, historial: historialAntes(sesion), asistidos });
+  r.records = r.records.filter(x => !unBrazoEn(sesion, x.ejercicio_id)); // con un brazo no hay récord
   return { r, dia, foco: dia?.foco || sesion.titulo || 'Entrenamiento' };
 }
 

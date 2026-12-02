@@ -12,6 +12,8 @@ import { miniatura } from './imagenes.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { modoCardio, leerReloj, relojTexto } from '../nucleo/unidades.js';
+import { porLados } from '../nucleo/lados.js';
+import { admiteUnBrazo } from '../nucleo/brazos.js';
 
 const TIPO = { efectiva: '', calentamiento: 'C', fallo: 'F', drop: 'D' };
 const SIGUIENTE_TIPO = { efectiva: 'calentamiento', calentamiento: 'fallo', fallo: 'efectiva', drop: 'efectiva' };
@@ -55,15 +57,20 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
     if (modoCardio(e)) return tarjetaCardio(e, k);
     const seg = e.unidad === 'seg', dist = e.unidad === 'm';
     const p = e.plan;
+    // Uno o dos brazos y lado 1 y lado 2, como en Hoy (nucleo/brazos.js, nucleo/lados.js).
+    const ej = indice.porId.get(e.ejercicio_id), brazos = admiteUnBrazo(ej) ? (e.brazos === 'uno' ? 'uno' : 'dos') : null;
+    const lados = !dist && porLados(ej, { brazos });
     const pista = p ? `Plan: ${p.series} × ${p.reps_min}${p.reps_max !== p.reps_min ? ` a ${p.reps_max}` : ''}${seg ? ' s' : dist ? ' m' : ''}${p.carga_kg ? ` · ${n(p.carga_kg)} ${u}` : ''}` : '';
     return `<section class="tarjeta ej-pasado">
       <div class="cab-pasado">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<div><strong>${esc(e.nombre)}</strong>${pista ? `<span class="pequeno suave">${esc(pista)}</span>` : ''}</div>
         <button type="button" class="boton-icono" data-quitar-ej="${k}" aria-label="Quitar ${esc(e.nombre)}">${icono('cerrar')}</button></div>
-      <div class="filas-pasado${seg ? ' seg' : dist ? ' dist' : ''}">
-        <span class="cab">Serie</span>${seg ? '' : `<span class="cab">${u}</span>`}<span class="cab">${seg ? 'Seg' : dist ? 'Metros' : 'Reps'}</span>${seg || dist ? '' : `<span class="cab">${modo === 'rir' ? 'RIR' : 'RPE'}</span>`}<span></span>
+      ${brazos ? `<div class="segmentos brazos-pasado" role="group" aria-label="Uno o dos brazos">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos-pasado="${k}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>` : ''}
+      <div class="filas-pasado${seg ? ' seg' : dist ? ' dist' : ''}${lados ? ' lados' : ''}">
+        <span class="cab">Serie</span>${seg ? '' : `<span class="cab">${brazos ? `${u}/lado` : u}</span>`}${lados ? '<span class="cab">Lado 1</span><span class="cab">Lado 2</span>' : `<span class="cab">${seg ? 'Seg' : dist ? 'Metros' : 'Reps'}</span>`}${seg || dist ? '' : `<span class="cab">${modo === 'rir' ? 'RIR' : 'RPE'}</span>`}<span></span>
         ${e.series.map((s, i) => `<button type="button" class="tipo-serie tipo-${s.tipo === 'efectiva' ? 'normal' : s.tipo}" data-tipo="${k}.${i}" aria-label="Serie ${i + 1}, tocar para cambiar el tipo">${TIPO[s.tipo] || i + 1}</button>
           ${seg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-c="kg" data-k="${k}" data-i="${i}" value="${esc(n(s.kg))}" placeholder="${esc(n(p?.carga_kg))}" aria-label="${u === 'lb' ? 'Libras' : 'Kilos'}, serie ${i + 1}">`}
-          <input type="text" inputmode="numeric" autocomplete="off" data-c="reps" data-k="${k}" data-i="${i}" value="${esc(s.reps ?? '')}" placeholder="${esc(seg ? p?.reps_min ?? '' : p?.reps_max ?? '')}" aria-label="${seg ? 'Segundos' : dist ? 'Metros' : 'Repeticiones'}, serie ${i + 1}">
+          <input type="text" inputmode="numeric" autocomplete="off" data-c="reps" data-k="${k}" data-i="${i}" value="${esc(s.reps ?? '')}" placeholder="${esc(seg ? p?.reps_min ?? '' : p?.reps_max ?? '')}" aria-label="${seg ? 'Segundos' : dist ? 'Metros' : 'Repeticiones'}${lados ? ', lado 1' : ''}, serie ${i + 1}">
+          ${lados ? `<input type="text" inputmode="numeric" autocomplete="off" data-c="reps2" data-k="${k}" data-i="${i}" value="${esc(s.reps2 ?? '')}" placeholder="${esc(s.reps ?? '')}" aria-label="${seg ? 'Segundos' : 'Repeticiones'}, lado 2, serie ${i + 1}. Vacío es igual al lado 1">` : ''}
           ${seg || dist ? '' : `<select data-c="rir" data-k="${k}" data-i="${i}" aria-label="${modo === 'rir' ? 'RIR' : 'RPE'}, serie ${i + 1}"><option value="">·</option>${escalaDe(modo).map(v => { const rir = modo === 'rir' ? v : 10 - v; return `<option value="${rir}"${s.rir === rir ? ' selected' : ''}>${textoEsfuerzo(v, modo)}</option>`; }).join('')}</select>`}
           <button type="button" class="boton-icono" data-quitar-serie="${k}.${i}" aria-label="Quitar la serie ${i + 1}">${icono('cerrar', 'icono icono-chico')}</button>`).join('')}
       </div>
@@ -134,6 +141,7 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
       guardar(); repintar();
     }
   });
+  raiz.querySelectorAll('[data-brazos-pasado]').forEach(x => x.onclick = () => { b.ejercicios[Number(x.dataset.brazosPasado)].brazos = x.dataset.modo; guardar(); repintar(); });
   raiz.querySelectorAll('[data-tipo]').forEach(x => x.onclick = () => { const s = serie(x.dataset.tipo); s.tipo = SIGUIENTE_TIPO[s.tipo] || 'efectiva'; guardar(); repintar(); });
   raiz.querySelectorAll('[data-quitar-serie]').forEach(x => x.onclick = () => { const [k, i] = x.dataset.quitarSerie.split('.').map(Number); b.ejercicios[k].series.splice(i, 1); if (!b.ejercicios[k].series.length) b.ejercicios.splice(k, 1); guardar(); repintar(); });
   raiz.querySelectorAll('[data-quitar-ej]').forEach(x => x.onclick = () => { b.ejercicios.splice(Number(x.dataset.quitarEj), 1); guardar(); repintar(); });
@@ -162,7 +170,7 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
     if (problema) return avisar(problema);
     const otra = E.sesiones.find(s => s.fecha === b.fecha && !s.origen && s.id !== b.id);
     if (otra) return avisar(`El ${fechaCorta(b.fecha)} ya tiene una sesión anotada: ábrela desde el historial para corregirla.`);
-    const ses = sesionDelBorrador(b, crypto.randomUUID());
+    const ses = sesionDelBorrador(b, crypto.randomUUID(), indice);
     E.sesiones = [...E.sesiones.filter(s => s.id !== ses.id), ses];
     E.borradorPasado = null; buscar = '';
     E.mensaje = corrigiendo ? 'Sesión corregida.' : `Sesión del ${fechaCorta(ses.fecha)} anotada: ${ses.series.length} serie${ses.series.length === 1 ? '' : 's'}.`;

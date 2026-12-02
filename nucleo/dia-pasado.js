@@ -4,6 +4,11 @@
 // formato que guarda Hoy, así el historial, los récords, el resumen y la cuenta la tratan igual.
 
 import { unidadDe, camposGuardados, modoCardio } from './unidades.js';
+import { porLados, delLadoDebil } from './lados.js';
+import { admiteUnBrazo } from './brazos.js';
+// Uno o dos brazos (nucleo/brazos.js) y lado 1 y lado 2 (nucleo/lados.js) también al anotar un día pasado: el borrador
+// guarda brazos en el ejercicio y reps2 (el lado 2) en cada serie, y al guardar van en la nota del ejercicio, igual que
+// en Hoy (Francisco, 2 de diciembre de 2026: "vamos a tener que empezar a trabajar con esta nueva data").
 
 const vacia = () => ({ kg: null, reps: null, rir: null, tipo: 'efectiva' });
 
@@ -31,6 +36,13 @@ export function borradorDeSesion(s, indice) {
     if (cardio) { g.series.push({ dist: cardio === 'pisos' ? x.reps ?? null : x.distancia_m != null ? x.distancia_m / 1000 : null, seg: x.duracion_seg ?? null, tipo: x.tipo || 'efectiva' }); continue; }
     g.series.push({ kg: x.carga_kg ?? null, reps: g.unidad === 'seg' ? x.duracion_seg ?? null : g.unidad === 'm' ? x.distancia_m ?? null : x.reps ?? null, rir: x.rir ?? (x.rpe != null ? Math.max(0, 10 - x.rpe) : null), tipo: x.tipo || 'efectiva', distancia_m: x.distancia_m });
   }
+  // Lo que dice la nota de cada ejercicio: con un brazo, y los dos lados de cada serie de trabajo.
+  for (const g of ejercicios) {
+    const r = (s.notas || []).find(n => n.ejercicio_id && n.ejercicio_id === g.ejercicio_id)?.respuestas || {};
+    if (r.brazos === 'uno') g.brazos = 'uno';
+    const trabajo = g.series.filter(x => ['efectiva', 'fallo'].includes(x.tipo || 'efectiva'));
+    (r.lados || []).forEach(([a, b], i) => { if (trabajo[i] && a != null) Object.assign(trabajo[i], { reps: a, reps2: b ?? a }); });
+  }
   return { id: s.id, fecha: s.fecha, hora: s.hora, titulo: s.titulo || 'Sesión', duracion_min: s.duracion_min ?? null, comentario: s.comentario || '', notas: s.notas || [], ejercicios };
 }
 
@@ -50,7 +62,8 @@ export function seriesDelBorrador(b) {
       if (!(Number(s.reps) > 0)) continue;
       const rir = s.tipo === 'fallo' || e.unidad === 'm' ? (s.tipo === 'fallo' ? 0 : null) : s.rir ?? null;
       out.push({ orden: orden++, ejercicio_id: e.ejercicio_id, ejercicio_nombre: e.nombre, tipo: s.tipo || 'efectiva',
-        ...camposGuardados(e, { ...s, reps: Number(s.reps) }), rpe: rir == null ? null : 10 - rir, rir,
+        // Por lados, la serie guarda el lado más débil (el lado 2 vacío es igual al lado 1).
+        ...camposGuardados(e, { ...s, reps: Number(delLadoDebil(s.reps2 == null || s.reps2 === '' ? { reps: s.reps } : s)) }), rpe: rir == null ? null : 10 - rir, rir,
         ...(s.distancia_m && e.unidad !== 'm' ? { distancia_m: s.distancia_m } : {}) });
     }
   }
@@ -65,10 +78,31 @@ export function problemaBorrador(b, hoy) {
   return null;
 }
 
+/**
+ * Las notas de la sesión con lo de brazos y lados de cada ejercicio (respuestas.brazos y respuestas.lados).
+ * @param indice para saber qué ejercicios van por lados; sin él, las notas quedan como estaban
+ */
+export function notasDelBorrador(b, indice = null) {
+  const notas = (b.notas || []).map(n => ({ ...n, respuestas: { ...(n.respuestas || {}) } }));
+  if (!indice) return notas;
+  for (const e of b.ejercicios) {
+    const ej = indice.porId.get(e.ejercicio_id);
+    if (!ej) continue;
+    const brazos = admiteUnBrazo(ej) && e.brazos === 'uno' ? 'uno' : null;
+    const pares = porLados(ej, { brazos }) ? e.series.filter(x => ['efectiva', 'fallo'].includes(x.tipo || 'efectiva') && Number(x.reps) > 0).map(x => [Number(x.reps), x.reps2 == null || x.reps2 === '' ? Number(x.reps) : Number(x.reps2)]) : [];
+    let n = notas.find(x => x.ejercicio_id === e.ejercicio_id);
+    if (!n && !brazos && !pares.length) continue;
+    if (!n) notas.push(n = { fecha: b.fecha, ejercicio_id: e.ejercicio_id, respuestas: {}, nota: null, para_entrenador: false });
+    if (brazos) n.respuestas.brazos = 'uno'; else delete n.respuestas.brazos;
+    if (pares.length) n.respuestas.lados = pares; else delete n.respuestas.lados;
+  }
+  return notas;
+}
+
 /** La sesión lista para guardar (mantiene el id si se está corrigiendo). */
-export function sesionDelBorrador(b, nuevoId) {
+export function sesionDelBorrador(b, nuevoId, indice = null) {
   const n = Number(b.duracion_min);
   return { id: b.id || nuevoId, fecha: b.fecha, hora: b.hora || null, // sin hora inventada: la cuenta usa mediodía
     titulo: (b.titulo || '').trim() || 'Sesión',
-    duracion_min: n > 0 ? Math.round(n) : null, comentario: (b.comentario || '').trim() || null, series: seriesDelBorrador(b), notas: b.notas || [] };
+    duracion_min: n > 0 ? Math.round(n) : null, comentario: (b.comentario || '').trim() || null, series: seriesDelBorrador(b), notas: notasDelBorrador(b, indice) };
 }

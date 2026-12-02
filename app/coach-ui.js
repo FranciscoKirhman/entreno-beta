@@ -33,6 +33,8 @@ import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
 import { ejerciciosMencionados } from '../nucleo/ejercicios-mencionados.js';
 import { miniatura } from './imagenes.js';
 import { sinGuiones } from '../nucleo/sin-guiones.js';
+// Propuestas recién aceptadas: la próxima vez que se pintan, su visto se dibuja (una sola vez).
+const aplicadasRecien = new WeakSet();
 
 const borradores = new WeakMap(), decisiones = new WeakSet();
 let consultaActual = null, limpiarRedaccion = () => {}, irActual = null, estadoChatTexto = null, pidiendoIdeas = null;
@@ -662,7 +664,7 @@ async function ejecutarOpcion(msg, op, ir, { deNota } = {}) {
   try {
     const aceptada = await decidir(op.accion, op.etiqueta, ir, { deNota });
     if (E !== estado || nube.usuarioId() !== uid) return;
-    if (aceptada) { msg.opciones = null; msg.estadoPropuesta = op.accion.tipo === 'confirmar_ia' ? 'aplicada' : op.accion.tipo === 'descartar_ia' ? 'descartada' : null; }
+    if (aceptada) { msg.opciones = null; msg.estadoPropuesta = op.accion.tipo === 'confirmar_ia' ? 'aplicada' : op.accion.tipo === 'descartar_ia' ? 'descartada' : null; if (msg.estadoPropuesta === 'aplicada') aplicadasRecien.add(msg); }
     else if (op.accion.id && E.chatPorTraer?.id === op.accion.id) msg.estadoPropuesta = 'por_comprobar';
     guardar();
   } finally { decisiones.delete(msg); if (deNota) pintarChat(); } // en el chat, quien llama repinta
@@ -677,7 +679,7 @@ export function respuestaCoachHtml(i, { sugerencias = false } = {}) {
   const m = E.chat[i];
   if (!m) return '';
   const opciones = opcionesMensaje(m), ocupada = decisiones.has(m);
-  return `<div class="texto-chat">${textoRico(m.texto)}</div>${mencionadosHtml(m.texto)}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${sugerencias && m.sugerencias?.length && !opciones?.length ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia" data-nota-sugerencia="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}`;
+  return `<div class="texto-chat">${textoRico(m.texto)}</div>${mencionadosHtml(m.texto)}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado, recien: aplicadasRecien.delete(m) }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${sugerencias && m.sugerencias?.length && !opciones?.length ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia" data-nota-sugerencia="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}`;
 }
 /** Un botón tocado bajo la nota: "ir" navega; reintentar y activar el permiso viven en el chat; lo demás, como en el chat.
  *  Devuelve true si se quedó en la sesión. */
@@ -943,7 +945,7 @@ function burbuja(m, i) {
   const cabeza = etiqueta ? `<span class="tipo-mensaje">${icono(m.tipo === 'revision' || m.tipo === 'descarga' || m.tipo === 'semana_a_medias' ? 'calendario' : m.tipo === 'sesion' ? 'pesa' : 'lapiz', 'icono icono-chico')} ${etiqueta}${m.porEnviar ? ` · ${esperaTexto()}` : ''}</span>` : '';
   // Lo escrito sin señal: el mensaje queda a la vista, más tenue, con "En espera" debajo.
   const espera = m.porEnviar && !etiqueta ? `<span class="estado-envio">En espera · ${esperaTexto()}</span>` : '';
-  return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja ${m.rol}${etiqueta ? ' automatico' : ''}${espera ? ' en-espera' : ''}${m.propuesta ? ' con-propuesta' : ''}">${cabeza}<div class="texto-chat">${m.rol === 'coach' || etiqueta ? textoRico(m.texto, { conservarGuiones: m.rol !== 'coach' }) : esc(m.texto)}${m.enlace ? ` <a class="enlace" href="${esc(m.enlace)}" target="_blank" rel="noopener">Ver videos</a>` : ''}</div>${m.rol === 'coach' ? mencionadosHtml(m.texto) : ''}${calendario}${semana}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${m.deshacer ? '<button type="button" class="enlace deshacer-chat" data-deshacer>Deshacer</button>' : ''}${m.sugerencias?.length && i === E.chat.length - 1 ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia">${esc(x)}</button>`).join('')}</div>` : ''}</div>${espera}`;
+  return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja ${m.rol}${etiqueta ? ' automatico' : ''}${espera ? ' en-espera' : ''}${m.propuesta ? ' con-propuesta' : ''}">${cabeza}<div class="texto-chat">${m.rol === 'coach' || etiqueta ? textoRico(m.texto, { conservarGuiones: m.rol !== 'coach' }) : esc(m.texto)}${m.enlace ? ` <a class="enlace" href="${esc(m.enlace)}" target="_blank" rel="noopener">Ver videos</a>` : ''}</div>${m.rol === 'coach' ? mencionadosHtml(m.texto) : ''}${calendario}${semana}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado, recien: aplicadasRecien.delete(m) }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${m.deshacer ? '<button type="button" class="enlace deshacer-chat" data-deshacer>Deshacer</button>' : ''}${m.sugerencias?.length && i === E.chat.length - 1 ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia">${esc(x)}</button>`).join('')}</div>` : ''}</div>${espera}`;
 }
 
 /**
@@ -975,7 +977,7 @@ async function aceptarConTexto({ msg, op }, texto, ir, borrador) {
   try {
     const aceptada = await decidir(op.accion, texto, ir);
     if (E !== estado || usuario !== nube.usuarioId()) return false;
-    if (aceptada) { msg.opciones = null; msg.estadoPropuesta = 'aplicada'; }
+    if (aceptada) { msg.opciones = null; msg.estadoPropuesta = 'aplicada'; aplicadasRecien.add(msg); }
     else if (E.chatPorTraer?.id === op.accion.id) msg.estadoPropuesta = 'por_comprobar';
     guardar();
     return aceptada;

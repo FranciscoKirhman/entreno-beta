@@ -57,6 +57,9 @@ export function contarCifras(elementos) {
 /** Un cambio recién hecho se marca con un halo del color de "bien" que se apaga (una vez, 900 ms). */
 export const destacar = el => animar(el, [{ boxShadow: '0 0 0 3px var(--good)' }, { boxShadow: '0 0 0 3px transparent' }], { duration: 900, easing: 'ease-out' });
 
+/** Un número que cambió solo (el peso en gris que sugiere la app): gira en el eje horizontal para que se note. */
+export const girarNumero = el => animar(el, [{ transform: 'rotateX(90deg)', opacity: 0.2 }, { transform: 'rotateX(0deg)', opacity: 1 }], { duration: 320 });
+
 /** Una fila nueva (una serie agregada por un ajuste) entra desde arriba. */
 export const entrarFila = el => animar(el, [{ opacity: 0, translate: '0 -8px' }, { opacity: 1, translate: '0 0' }], { duration: 260 });
 
