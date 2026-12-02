@@ -1,0 +1,69 @@
+/* Panel del entrenador y sección Entrenador de Perfil (app/entrenador.js, app/entrenador-alumno.js). */
+.panel-entrenador{padding-bottom:24px}
+.panel-volver{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 4px 0 0;border:0;background:none;color:var(--accent);font:inherit;font-size:17px;cursor:pointer}
+.panel-volver .icono{width:20px;height:20px;transform:scaleX(-1)}
+.panel-entrenador h2{font-size:20px;font-weight:700;margin:18px 0 6px}
+.panel-seccion h2{margin-top:4px}
+.panel-total{margin:0 0 6px}
+
+.chip.estado-urgente{background:var(--critical-soft);color:var(--critical)}
+.chip.estado-atento{background:var(--warning-soft);color:var(--warning)}
+.chip.estado-bien{background:var(--good-soft);color:var(--good)}
+
+.panel-alumnos{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.panel-alumno{position:relative;display:flex;flex-direction:column;gap:8px;width:100%;margin:0;padding-right:36px;text-align:left;color:var(--ink);font:inherit;cursor:pointer;border-left:4px solid transparent}
+.panel-alumno.estado-borde-urgente{border-left-color:var(--critical)}
+.panel-alumno.estado-borde-atento{border-left-color:var(--warning)}
+.panel-alumno.estado-borde-bien{border-left-color:var(--good)}
+.panel-alumno-cabeza{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:17px}
+.panel-flecha{position:absolute;right:12px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--ink-muted)}
+.panel-cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.panel-cifras span{display:flex;flex-direction:column;min-width:0}
+.panel-cifras small{font-size:12px;color:var(--ink-muted)}
+.panel-cifras b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel-alertas{display:flex;flex-direction:column;gap:4px}
+.panel-alerta{font-size:14px;line-height:1.35;padding-left:12px;position:relative}
+.panel-alerta::before{content:"";position:absolute;left:0;top:.5em;width:6px;height:6px;border-radius:50%;background:var(--warning)}
+.panel-alerta.urgente::before{background:var(--critical)}
+
+.panel-ficha-cabeza{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.panel-ficha-cabeza h1{margin-right:auto}
+.panel-cifras-grandes .cifra small{font-size:13px;color:var(--ink-muted)}
+.panel-cifras-grandes .cifra strong{font-variant-numeric:tabular-nums}
+
+.panel-form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.panel-form textarea,.panel-form select,.panel-form input[type=date]{width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font:inherit}
+.panel-form-fila{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.panel-form-fila label{display:flex;flex-direction:column;gap:4px}
+.panel-instrucciones li{align-items:center}
+
+.panel-sesion,.panel-dia{padding:0}
+.panel-sesion summary,.panel-dia summary{padding:14px 16px;cursor:pointer;min-height:24px;list-style-position:inside}
+.panel-sesion summary small{display:block;margin-top:2px}
+.panel-sesion>:not(summary),.panel-dia>:not(summary){margin-left:16px;margin-right:16px}
+.panel-sesion>:last-child,.panel-dia>:last-child{margin-bottom:14px}
+.panel-tabla{width:calc(100% - 32px);border-collapse:collapse;font-size:14px;table-layout:fixed}
+.panel-tabla th{text-align:left;font-weight:600;font-size:12px;color:var(--ink-muted);padding:4px 6px 4px 0}
+.panel-tabla td{vertical-align:top;padding:6px 6px 6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.panel-tabla th:first-child,.panel-tabla td:first-child{width:36%}
+
+.panel-barras{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.panel-barras li{display:grid;grid-template-columns:minmax(0,7.5em) 1fr auto;align-items:center;gap:8px;font-size:14px}
+.panel-barra{height:8px;border-radius:999px;background:var(--fill);overflow:hidden}
+.panel-barra i{display:block;height:100%;background:var(--accent);border-radius:inherit}
+.panel-barras small{color:var(--ink-muted);font-variant-numeric:tabular-nums}
+
+/* Perfil, Entrenador */
+.entrenador-bloque{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.entrenador-bloque h4{font-size:16px;margin:0 0 4px}
+.entrenador-form{display:flex;gap:8px;margin:8px 0}
+.entrenador-form input{flex:1;min-width:0;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font:inherit;letter-spacing:.08em;text-transform:uppercase}
+.entrenador-form input::placeholder{letter-spacing:normal;text-transform:none}
+.entrenador-que-ve{margin:8px 0}
+.entrenador-que-ve summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600}
+.entrenador-que-ve ul{margin:4px 0 8px;padding-left:20px}
+.entrenador-codigo{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:10px 12px;margin:6px 0;border-radius:12px;background:var(--fill)}
+.entrenador-codigo-texto{font:700 22px/1.2 var(--f-dato);letter-spacing:.12em;font-variant-numeric:tabular-nums}
+.entrenador-codigo .pequeno{grid-column:1}
+.entrenador-codigo .boton{grid-column:2;grid-row:1 / span 2}
+.entrenador-instrucciones li{align-items:flex-start;flex-direction:column;gap:2px}

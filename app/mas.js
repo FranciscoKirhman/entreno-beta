@@ -10,6 +10,7 @@ import { claveHevy, ultimaHevy, guardarClaveHevy, sincronizarHevy } from './hevy
 import { soporte, configAvisos, cambiarAvisos, activarAvisos, notificar, enlaceCalendario } from './avisos.js';
 import { CONFIG } from './config.js';
 import { conexionIAHtml, enlazarConexionIA } from './conexion-ia.js';
+import { entrenadorHtml, enlazarEntrenador } from './entrenador-alumno.js';
 import { iaCopiarHtml, enlazarIACopiar } from './ia-copiar.js';
 import { validarPlan } from '../nucleo/validador.js';
 import { leerPlanTexto, calendarizar } from '../nucleo/importar-plan.js';
@@ -94,6 +95,8 @@ export function vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel = null }) {
 
     <section class="tarjeta" id="conectar-ia">${conexionIAHtml()}</section>
 
+    <section class="tarjeta" data-mas-panel="entrenador" id="entrenador">${entrenadorHtml()}</section>
+
     <section class="tarjeta" data-mas-panel="importar">
       <h3>Importar un plan que ya tengo</h3>
       <p class="pequeno">Pega el plan que te dio tu entrenador o que tienes anotado. Una línea por ejercicio, con series × repeticiones. Los días se marcan con "Lunes", "Día 1", etc.</p>
@@ -142,6 +145,7 @@ export function vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel = null }) {
   $('pantalla-encendida').onchange = ev => { E.pantallaEncendida = ev.target.checked; guardar(); actualizarPantalla(); };
   enlazarIACopiar(ir);
   enlazarConexionIA(async () => { await sincronizarAlEntrar({ forzar: true }); vistaMas(ir, { armarPlan, sincronizarAlEntrar }); }, ir);
+  enlazarEntrenador(ir);
   $('importar').onclick = () => {
     const imp = leerPlanTexto($('plan-texto').value, indice);
     const out = $('resultado-importar');

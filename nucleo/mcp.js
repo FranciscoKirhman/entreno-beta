@@ -20,6 +20,7 @@ import { bloqueSiguienteDisponible, lunesDesde } from './bloque-siguiente.js';
 import { cargaSugerida, registrosParaCarga, TEXTO_DESCARGA, lugaresDe } from './motor-plan.js';
 import { caparCargas, textoCargasAjustadas } from './red-peso.js';
 import { lugarDeSesion } from './lugar-sesion.js';
+import { instruccionesParaIA } from './panel-entrenador.js';
 
 export const VERSIONES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVIDOR = { name: 'entreno', title: 'Entreno', version: '0.2.0' };
@@ -41,6 +42,14 @@ function bloqueDe(plan, hoy) {
 
 // JSON compacto: la sangría no le sirve al modelo y cada salto de línea cuesta tokens en cada vuelta.
 const texto = obj => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj) }] });
+/** Lo que su entrenador le dejó a la IA y vale hoy (nucleo/panel-entrenador.js). Si no se puede leer, el resumen sigue sin eso. */
+async function instruccionesDelEntrenador(datos, indice) {
+  if (!datos.instruccionesEntrenador) return {};
+  try {
+    const vigentes = await datos.instruccionesEntrenador();
+    return vigentes?.length ? { instrucciones_entrenador: instruccionesParaIA(vigentes, indice) } : {};
+  } catch { return {}; }
+}
 const sinVacios = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && !v.length)));
 
 // Lo que lee la IA (docs/37-inteligencia-por-uso.md): el calentamiento va por nombre (sus textos de técnica e imágenes
@@ -163,6 +172,8 @@ export const HERRAMIENTAS = [
           sin_registro: await sinRegistro(plan, datos, hoy, sesiones) } : null,
         // Cómo vienes: sensaciones, esfuerzo, check-ins y tendencias (solo donde el servidor lo ofrece).
         ...(datos.contexto && indice ? { como_vienes: contextoIA({ historial: (sesiones || []).filter(s => fechaSesion(s) >= hace8), ...(await datos.contexto()), indice, hoy, respuestas: r, plan }) } : {}),
+        // Lo que su entrenador le pidió a la IA (docs/57-entrenador.md).
+        ...(await instruccionesDelEntrenador(datos, indice)),
       });
     },
   },
@@ -459,12 +470,12 @@ export async function procesarMensaje(msg, ctx) {
         protocolVersion: VERSIONES.includes(pedida) ? pedida : VERSIONES[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVIDOR,
-        instructions: 'Entreno guarda el plan de gimnasio y el historial de la persona. Lee primero ver_resumen. Para cambiar el plan usa proponer_cambios con aplicar=false y explica el resultado. En la conexión directa, aplicar=true envía una propuesta a Entreno: la persona tiene que confirmarla dentro de la app. La app rechaza lo que no cumple sus reglas de seguridad.',
+        instructions: 'Entreno guarda el plan de gimnasio y el historial de la persona. Lee primero ver_resumen. Para cambiar el plan usa proponer_cambios con aplicar=false y explica el resultado. En la conexión directa, aplicar=true envía una propuesta a Entreno: la persona tiene que confirmarla dentro de la app. La app rechaza lo que no cumple sus reglas de seguridad. Si la persona es entrenador, ver_alumnos y ver_alumno muestran cómo entrenan sus alumnos (puede ser uno de ellos) y dejar_instruccion le deja indicaciones a la IA de cada alumno.',
       });
     }
     case 'ping': return responder({});
     case 'tools/list':
-      return responder({ tools: disponibles.map(({ run, ...h }) => ({ ...h, ...(ctx.soloProponer && !h.annotations?.readOnlyHint ? { description: h.description + ' En esta conexión solo envía una propuesta pendiente. La persona la confirma en Entreno.' } : {}), annotations: { destructiveHint: !h.annotations?.readOnlyHint, openWorldHint: false, ...h.annotations } })) });
+      return responder({ tools: disponibles.map(({ run, sinPropuesta, ...h }) => ({ ...h, ...(ctx.soloProponer && !h.annotations?.readOnlyHint && !sinPropuesta ? { description: h.description + ' En esta conexión solo envía una propuesta pendiente. La persona la confirma en Entreno.' } : {}), annotations: { destructiveHint: !h.annotations?.readOnlyHint, openWorldHint: false, ...h.annotations } })) });
     case 'tools/call': {
       const h = disponibles.find(x => x.name === msg.params?.name);
       if (!h) return fallar(-32602, `Herramienta desconocida: ${msg.params?.name}`);

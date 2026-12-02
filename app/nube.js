@@ -445,3 +445,17 @@ export async function cargarConsentimientos() {
   const filas = ok(await supa.from('consentimientos').select('tipo, otorgado, creado').order('creado'));
   return Object.fromEntries(filas.map(f => [f.tipo, f.otorgado]));
 }
+
+// ── Entrenador y alumnos (docs/57-entrenador.md) ───────────────────────────
+// El vínculo y los códigos van por funciones de la base (comprueban quién pide); el panel, por la función entrenador.
+export const misVinculosEntrenador = async () => ok(await supa.rpc('mis_vinculos_entrenador'));
+export const crearCodigoEntrenador = async (rol, acepta = null) => ok(await supa.rpc('crear_codigo_entrenador', { rol, acepta }));
+export const canjearCodigoEntrenador = async (codigo, acepta = null) => ok(await supa.rpc('canjear_codigo_entrenador', { codigo, acepta }));
+export const terminarEntrenador = async otro => ok(await supa.rpc('terminar_entrenador', { otro }));
+export const apodarAlumno = async (alumno, apodo) => ok(await supa.rpc('apodar_alumno', { alumno, apodo }));
+/** Lo que mi entrenador le dejó a mi coach con IA (las veo todas, también las que ya no valen hoy). */
+export const instruccionesDeMiEntrenador = async () => ok(await supa.from('instrucciones_entrenador')
+  .select('id, texto, ejercicio_id, alcance, fecha, hasta, creado, activa').eq('alumno_id', uid()).eq('activa', true).order('creado', { ascending: false }));
+export const panelEntrenador = (alumno = null) => funcion(alumno ? `entrenador?alumno=${encodeURIComponent(alumno)}` : 'entrenador', { metodo: 'GET' });
+export const dejarInstruccion = i => funcion('entrenador', { cuerpo: { accion: 'instruccion', ...i } });
+export const quitarInstruccion = id => funcion('entrenador', { cuerpo: { accion: 'quitar_instruccion', id } });

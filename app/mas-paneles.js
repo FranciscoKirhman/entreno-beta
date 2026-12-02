@@ -20,7 +20,7 @@ const TITULOS = {
   cuenta: 'Cuenta', recordatorios: 'Recordatorios', pantalla: 'Pantalla y unidades',
   conexiones: 'Conexiones', respaldo: 'Mis datos', ia: 'Tu IA', importar: 'Importar un plan',
   plan: 'Tu plan', instalar: 'Instalar en el teléfono', prueba: 'Versión de prueba', datos: 'Datos de este teléfono',
-  ajustes: 'Ajustes'
+  ajustes: 'Ajustes', entrenador: 'Entrenador'
 };
 // Como Hevy, los ajustes van detrás del engranaje: estos paneles vuelven a Ajustes y no al perfil.
 const EN_AJUSTES = new Set(['recordatorios', 'pantalla', 'cuenta', 'conexiones', 'respaldo', 'ia', 'importar', 'instalar', 'prueba', 'datos']);
@@ -115,7 +115,9 @@ export function organizarMas({ estado: anterior = null, ir = null, repintar = nu
   resumen.className = 'mas-resumen';
   resumen.innerHTML = '<button type="button" class="mas-perfil" id="mas-perfil">' + imagenAvatar() +
     '<span class="mas-texto"><strong>' + esc(R()?.apodo || 'Tu perfil') + '</strong>' + cifrasPerfil() + '<small>Foto, equipo y preferencias</small></span>' + icono('flecha', 'icono mas-flecha') + '</button>' +
-    (ir ? '<div class="mas-progreso">' + graficoSemanasHtml() + '<button type="button" class="mas-fila mas-ver-progreso" id="mas-ver-progreso">' + icono('grafico') + '<span class="mas-texto">Ver mi progreso</span>' + icono('flecha', 'icono mas-flecha') + '</button></div>' : '');
+    (ir ? '<div class="mas-progreso">' + graficoSemanasHtml() + '<button type="button" class="mas-fila mas-ver-progreso" id="mas-ver-progreso">' + icono('grafico') + '<span class="mas-texto">Ver mi progreso</span>' + icono('flecha', 'icono mas-flecha') + '</button></div>' : '') +
+    // Entrenador a la vista, no detrás del engranaje: es con quién entrenas (docs/57-entrenador.md).
+    (grupos.has('entrenador') ? '<div class="mas-lista mas-entrenador">' + fila('entrenador', 'Entrenador', 'personas', 'Tu entrenador y tus alumnos') + '</div>' : '');
   resumen.querySelector('#mas-perfil').onclick = () => perfil?.click();
   const cabecera = document.createElement('header');
   cabecera.className = 'mas-cabecera';
