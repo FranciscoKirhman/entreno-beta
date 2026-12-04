@@ -19,6 +19,7 @@ import { corregirHistorial } from '../nucleo/corregir-historial.js';
 import { compactarChat } from '../nucleo/compactar-chat.js';
 import { retiradosAlCambiar } from '../nucleo/series-retiradas.js';
 import { baseParaGuardar } from '../nucleo/base-plan.js';
+import { anotarReemplazo } from '../nucleo/reemplazos-fijos.js';
 
 // La portada de la versión de prueba ya pidió estos archivos (herramientas/beta.mjs, precargas): se usa esa respuesta.
 const pedir = u => { const p = globalThis.entrenoPrecarga?.[u]; if (p) delete globalThis.entrenoPrecarga[u]; return p || fetch(u); };
@@ -358,6 +359,24 @@ export const alCambiarPlan = new Set();
  * revisa (Francisco, 5 de noviembre de 2026: el rechazo del servidor no aparecía en la campana).
  */
 export const alGuardarPlanCuenta = new Set();
+/**
+ * Un cambio de ejercicio "desde hoy en adelante" queda en las respuestas (nucleo/reemplazos-fijos.js) y en la cuenta:
+ * así un plan o un bloque nuevo no devuelve el ejercicio que se sacó. fijo: {de, a}, o null (no hace nada).
+ */
+export function recordarReemplazo(fijo, nube) {
+  if (!fijo?.de || !fijo?.a || !E.respuestas) return;
+  const nuevas = anotarReemplazo(E.respuestas, fijo.de, fijo.a);
+  if (nuevas === E.respuestas) return;
+  E.respuestas = nuevas; guardar();
+  if (nube?.conectado?.()) nube.guardarCuestionario(structuredClone(nuevas)).catch(() => {});
+}
+/** Guarda el cardio fijado "desde hoy, siempre" (o lo quita con null) para que los planes nuevos lo mantengan. */
+export function recordarCardioFijo(fijo, nube) {
+  if (!E.respuestas || fijo === undefined) return;
+  const { cardio_fijo: _, ...resto } = E.respuestas;
+  E.respuestas = fijo ? { ...resto, cardio_fijo: fijo } : resto; guardar();
+  if (nube?.conectado?.()) nube.guardarCuestionario(structuredClone(E.respuestas)).catch(() => {});
+}
 export async function cambiarPlan(plan, mensaje, nube) {
   const estado = E, usuario = nube?.usuarioId?.();
   if (E.chatPorTraer) {

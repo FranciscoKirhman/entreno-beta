@@ -10,8 +10,9 @@ import { recordsPorRepeticiones } from '../nucleo/records.js';
 import { lineaHevy } from './grafico.js';
 import { trazarGrafico, selectorDe } from './movimiento.js';
 import { relojTexto, modoCardio, textoCardio } from '../nucleo/unidades.js';
+import { textoRitmoCardio } from '../nucleo/progreso-cardio.js';
 
-const NOMBRE = { peso: 'Carga más alta', e1rm: 'Máximo estimado', serie: 'Mejor serie', volumen: 'Volumen de la sesión', reps: 'Repeticiones', duracion: 'Tiempo', distancia: 'Distancia' };
+const NOMBRE = { peso: 'Carga más alta', e1rm: 'Máximo estimado', serie: 'Mejor serie', volumen: 'Volumen de la sesión', reps: 'Repeticiones', duracion: 'Tiempo', distancia: 'Distancia', ritmo_cardio: 'Ritmo' };
 const elegido = new Map(); // por ejercicio: {medida, periodo}, mientras la app está abierta
 let historialCompleto = false;
 
@@ -48,6 +49,7 @@ function textoPunto(f, medida, id) {
   const cardio = modoCardio({ ejercicio_id: id });
   if (cardio === 'pisos' && medida === 'reps') return `${f.reps} pisos`;
   if (cardio && medida === 'distancia') return `${coma(Math.round(f.distancia / 10) / 100)} km`;
+  if (medida === 'ritmo_cardio') return textoRitmoCardio(cardio, f.ritmo_cardio);
   switch (medida) {
     case 'peso': { const s = f.series.find(x => Number(x.carga_kg) === f.peso); return `${peso(f.peso)}${s?.reps ? ` × ${s.reps}` : ''}`; }
     case 'e1rm': return peso(f.e1rm); // "Máximo estimado" ya va bajo el valor
@@ -63,6 +65,7 @@ function textoPunto(f, medida, id) {
 function etiquetaCorta(v, medida, id) {
   if (medida === 'reps') return `${Math.round(v)} ${modoCardio({ ejercicio_id: id }) === 'pisos' ? 'pisos' : 'reps'}`;
   if (medida === 'duracion') return relojTexto(Math.round(v));
+  if (medida === 'ritmo_cardio') return modoCardio({ ejercicio_id: id }) === 'pisos' ? `${coma(v)} pisos/min` : `${coma(v)} km/h`;
   if (medida === 'distancia') return modoCardio({ ejercicio_id: id }) ? `${coma(Math.round(v / 10) / 100)} km` : `${Math.round(v)} m`;
   if (['volumen', 'serie'].includes(medida)) return `${Math.round(v).toLocaleString('es-CL')} ${unidadPeso()}`;
   return `${num(v)} ${unidadPeso()}`;
@@ -98,7 +101,7 @@ function graficoHtml(id, filas, medida, periodo, asistidoActual = false, nombreM
   const u = unidadPeso(), pisos = modoCardio({ ejercicio_id: id }) === 'pisos';
   const abs = (d, txt) => `${d > 0 ? '+' : d < 0 ? '−' : ''}${txt(Math.abs(d))}`;
   const cambio = d => abs(d, v => (['peso', 'e1rm'].includes(medida) ? `${num(v)} ${u}` : medida === 'volumen' ? `${Math.round(v).toLocaleString('es-CL')} ${u}` : medida === 'serie' ? `${Math.round(v).toLocaleString('es-CL')} ${u} de volumen`
-    : medida === 'reps' ? `${num(v)} ${pisos ? 'pisos' : 'reps'}` : medida === 'duracion' ? relojTexto(Math.round(v)) : `${Math.round(v)} m`));
+    : medida === 'reps' ? `${num(v)} ${pisos ? 'pisos' : 'reps'}` : medida === 'ritmo_cardio' ? `${coma(Math.round(v * 10) / 10)} ${pisos ? 'pisos/min' : 'km/h'}` : medida === 'duracion' ? relojTexto(Math.round(v)) : `${Math.round(v)} m`));
   const unaSola = filas.filter(f => f[medida] != null).length === 1;
   return lineaHevy({ puntos, desde, hasta, nombre: nombreMedida, periodo: PERIODOS.find(x => x[0] === periodo)?.[1] || '', bajo: botones,
     titulo: `${medida === 'serie' ? 'Mejor serie (peso × repeticiones)' : NOMBRE[medida]}, ${puntos.length} ${puntos.length === 1 ? 'sesión' : 'sesiones'}`,

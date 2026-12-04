@@ -5,6 +5,8 @@
 // más repeticiones con la misma ayuda o menos.
 import { e1rm } from './motor-plan.js';
 import { esDeTrabajoGuardada } from './registro.js';
+import { recordsCardio } from './progreso-cardio.js';
+import { modoCardio } from './unidades.js';
 
 const n = v => (v == null || v === '' ? null : Number(v));
 const conPeso = s => n(s.carga_kg) > 0 && n(s.reps) > 0;
@@ -13,10 +15,13 @@ const redondo = x => Math.round(x * 10) / 10;
 /**
  * Récords que logra una serie contra las anteriores del mismo ejercicio.
  * @param previas series anteriores del ejercicio [{carga_kg, reps, duracion_seg, rir, rpe}] (de trabajo)
- * @returns [{tipo: 'peso' | 'e1rm' | 'volumen' | 'reps_con_peso' | 'reps' | 'duracion' | 'menos_ayuda' | 'reps_con_ayuda', valor, antes}]
+ * @returns [{tipo: 'peso' | 'e1rm' | 'volumen' | 'reps_con_peso' | 'reps' | 'duracion' | 'menos_ayuda' | 'reps_con_ayuda' | 'cardio_ritmo' | 'cardio_cantidad', valor, antes}]
  */
 export function recordsDeSerie(previas, s, { asistido = false } = {}) {
   if (!previas.length) return [];
+  // El cardio con pisos o distancia tiene sus propios récords (nucleo/progreso-cardio.js): los pisos no son
+  // "repeticiones" y una marca imposible importada no debe bloquear el récord de tiempo.
+  if (modoCardio(s)) return recordsCardio(previas, s);
   const out = [];
   const kg = n(s.carga_kg), reps = n(s.reps), seg = n(s.duracion_seg);
   const maximo = (xs, f) => xs.reduce((m, x) => Math.max(m, f(x) || 0), 0);
@@ -98,7 +103,7 @@ export function recordsPorSesion(sesiones, { asistidos = new Set() } = {}) {
   const previas = new Map(), out = new Map();
   for (const ses of orden) {
     const trabajo = (ses.series || []).filter(s => s.ejercicio_id && esDeTrabajoGuardada(s))
-      .map(s => ({ ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, rir: s.rir ?? null }));
+      .map(s => ({ ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, distancia_m: s.distancia_m ?? null, rir: s.rir ?? null }));
     const ids = new Set(trabajo.map(s => s.ejercicio_id));
     const historial = [...ids].flatMap(id => previas.get(id) || []);
     const recs = recordsDeSesion(historial, trabajo, { asistidos });

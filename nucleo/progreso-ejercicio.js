@@ -4,6 +4,7 @@
 // máquina: no hay máximo estimado ni volumen, y la mejor sesión es la de menos ayuda.
 import { e1rm } from './motor-plan.js';
 import { sumarDias } from './agenda.js';
+import { medidaCardio } from './progreso-cardio.js';
 
 const n = v => (v == null || v === '' ? null : Number(v));
 const dias = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
@@ -11,7 +12,7 @@ const medio = x => Math.round(x * 2) / 2;
 
 /**
  * Una fila por sesión en que se hizo el ejercicio, de la más antigua a la más nueva.
- * @returns [{fecha, peso, e1rm, volumen, serie, reps, duracion, distancia, series}] peso: la carga más alta (en asistidos, la menor ayuda)
+ * @returns [{fecha, peso, e1rm, volumen, serie, reps, duracion, distancia, ritmo_cardio, series}] peso: la carga más alta (en asistidos, la menor ayuda)
  */
 export function porSesion(series, id, { asistido = false } = {}) {
   const fechas = new Map();
@@ -30,6 +31,8 @@ export function porSesion(series, id, { asistido = false } = {}) {
       reps: max(s => s.reps),
       duracion: max(s => s.duracion_seg),
       distancia: max(s => s.distancia_m),
+      // Cardio: el mejor ritmo de la sesión (pisos por minuto o km/h), sin marcas imposibles.
+      ritmo_cardio: (r => (r.length ? Math.round(Math.max(...r) * 10) / 10 : null))(xs.map(s => medidaCardio({ ...s, ejercicio_id: id })?.ritmo).filter(x => x != null)),
     };
   });
 }
@@ -37,7 +40,7 @@ export function porSesion(series, id, { asistido = false } = {}) {
 /** Qué medidas tienen datos, en el orden en que se muestran. */
 export function medidasCon(filas, { asistido = false } = {}) {
   const hay = k => filas.filter(f => f[k] != null).length >= 1;
-  return (asistido ? ['peso', 'reps'] : ['peso', 'e1rm', 'serie', 'volumen', 'reps', 'duracion', 'distancia']).filter(hay);
+  return (asistido ? ['peso', 'reps'] : ['peso', 'e1rm', 'serie', 'volumen', 'ritmo_cardio', 'reps', 'duracion', 'distancia']).filter(hay);
 }
 
 export const PERIODOS = [['1m', '1 mes', 30], ['3m', '3 meses', 91], ['6m', '6 meses', 182], ['1a', '1 año', 365], ['todo', 'Todo', null]];

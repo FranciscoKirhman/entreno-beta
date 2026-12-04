@@ -2,6 +2,7 @@
 // salió mal, comparado con el plan del día y con la vez anterior. Devuelve datos; la pantalla los dice en palabras.
 import { esDeTrabajoGuardada } from './registro.js';
 import { recordsDeSesion } from './records.js';
+import { comparacionCardio } from './progreso-cardio.js';
 
 const n = v => (v == null || v === '' ? null : Number(v));
 // La ayuda de la máquina (ejercicios asistidos) no es peso levantado: no suma al volumen.
@@ -14,7 +15,7 @@ const volumenDe = (series, asistidos = new Set()) => series.filter(s => !asistid
  *                  [{fecha, ejercicio_id, carga_kg, reps, duracion_seg, rir, rpe}]
  * @param asistidos ids de ejercicios asistidos (su peso es ayuda: no cuenta para récords de peso)
  * @returns {{minutos, volumen, seriesTrabajo, ejercicios, records, bien, mal, porEjercicio}}
- *   bien: [{tipo: 'record' | 'rango_completo' | 'mejor_que_antes', ejercicio_id, ...}]
+ *   bien: [{tipo: 'record' | 'rango_completo' | 'mejor_que_antes' | 'cardio_mejor', ejercicio_id, ...}]
  *   mal:  [{tipo: 'no_hecho' | 'menos_series' | 'bajo_rango' | 'fallo_no_pedido' | 'menos_que_antes', ejercicio_id, ...}]
  */
 export function resumenSesion({ sesion, dia = null, historial = [], asistidos = new Set() }) {
@@ -46,6 +47,10 @@ export function resumenSesion({ sesion, dia = null, historial = [], asistidos = 
       if (p.rir >= 1 && g.series.some(s => s.tipo === 'fallo' || n(s.rir) === 0)) mal.push({ tipo: 'fallo_no_pedido', ejercicio_id: g.ejercicio_id, rir: p.rir });
     }
     if (p && g.series.length < p.series) mal.push({ tipo: 'menos_series', ejercicio_id: g.ejercicio_id, hechas: g.series.length, plan: p.series });
+    // Cardio: lo de hoy contra la vez anterior (más pisos por minuto, más km/h); sin récord también se celebra.
+    const cardio = g.ejercicio_id && g.series.length === 1 && g.anterior.length === 1 ? comparacionCardio({ ...g.anterior[0], ejercicio_id: g.ejercicio_id }, { ...g.series[0], ejercicio_id: g.ejercicio_id }) : null;
+    if (cardio) g.cardio = cardio;
+    if (cardio?.estado === 'mejor' && !records.some(r => r.ejercicio_id === g.ejercicio_id)) bien.push({ tipo: 'cardio_mejor', ejercicio_id: g.ejercicio_id, ...cardio });
     const antes = volumenDe(g.anterior, asistidos);
     if (conPeso && antes > 0 && !records.some(r => r.ejercicio_id === g.ejercicio_id)) {
       if (g.volumen > antes * 1.02) bien.push({ tipo: 'mejor_que_antes', ejercicio_id: g.ejercicio_id, volumen: g.volumen, antes });

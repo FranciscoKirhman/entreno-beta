@@ -9,6 +9,7 @@ import { grupos } from './superseries.js';
 import { nivelAlcanza, tieneEquipo, articulacionesBloqueadas, cargaZonaBloqueada, esAsistido } from './catalogo.js';
 import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
 import { mismoMovimiento } from './movimientos.js';
+import { destinoReemplazo } from './reemplazos-fijos.js';
 
 // ── Plantillas de día ───────────────────────────────────────────────────────
 // Cada hueco es [patrón, prioridad]. Prioridad 1 va primero y es lo último que se salta si falta tiempo.
@@ -359,6 +360,12 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   const bloqueadas = articulacionesBloqueadas(r.lesiones || [], hoy);
   const prohibidos = new Set(r.prohibidos || []);
   const favoritos = new Set(r.favoritos || []);
+  // Los cambios "desde hoy en adelante" que eligió la persona (nucleo/reemplazos-fijos.js): donde iría el que sacó, va
+  // el que eligió, si se puede hacer ahí. Si no se puede (otro gimnasio, una lesión), vuelve el de antes.
+  const fijoDe = id => {
+    const ej = indice.porId.get(destinoReemplazo(r.reemplazos, id));
+    return ej && tieneEquipo(ej, equipo) && nivelAlcanza(d.nivel, ej.nivel_minimo) && !prohibidos.has(ej.id) && !cargaZonaBloqueada(ej, bloqueadas) ? ej : null;
+  };
   const usoHistorial = new Map();
   for (const s of historial) usoHistorial.set(s.ejercicio_id, (usoHistorial.get(s.ejercicio_id) || 0) + 1);
 
@@ -425,7 +432,14 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       if (anteriores?.has(e.id) && !favoritos.has(e.id) && (r.rotacion === 'variar' || (r.rotacion === 'algunos' && prioridad > 1))) p += 25;
       return p;
     };
-    return cand.sort((a, b) => puntaje(a) - puntaje(b) || a.id.localeCompare(b.id))[0];
+    // El cambio fijo va en el lugar del que salió; si ya está hoy (o su mismo movimiento), se pasa al siguiente candidato:
+    // nunca vuelve el que se sacó mientras su reemplazo se pueda hacer.
+    for (const e of cand.sort((a, b) => puntaje(a) - puntaje(b) || a.id.localeCompare(b.id))) {
+      const fijo = fijoDe(e.id);
+      if (!fijo) return e;
+      if (!usadosDia.has(fijo.id) && ![...usadosDia].some(id => mismoMovimiento(id, fijo.id))) return fijo;
+    }
+    return null;
   };
 
   // Para el peso cuentan las últimas 8 semanas, hoy incluido, o la última vez marcada como antigua (registrosParaCarga):
@@ -527,6 +541,14 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       x.ejercicios.forEach((e, i) => { e.orden = i; });
       adaptados.push(x.foco);
     }
+  }
+  // Lo que entró por otro camino (favoritos, días adaptados) también respeta los cambios fijos.
+  for (const x of plantillaDias) {
+    x.ejercicios = x.ejercicios.map(e => {
+      const fijo = fijoDe(e.ejercicio_id);
+      if (!fijo || x.ejercicios.some(y => y.ejercicio_id === fijo.id)) return e;
+      return { ...armar(fijo, e.prioridad, e.orden), ...(e.superserie ? { superserie: e.superserie } : {}) };
+    });
   }
   // El primer básico de cada día (prioridad 1 y compuesto): los recortes de volumen y de tiempo lo tocan al último, para
   // que no quede con menos series que los accesorios (y la justificación diga lo que el plan hace).
@@ -793,7 +815,11 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     preparar(dia);
     const objetivoCardio = minutosCardio(dia.cardio) || 0;
     // Recortar accesorios para respetar el tiempo; después ajustar el cardio al espacio disponible.
-    const reserva = objetivoCardio > 0 && (r.favoritos || []).some(id => indice.porId.get(id)?.tipo === 'cardio') ? 7 : 0;
+    // Quien hace cardio (lo marcó en el cuestionario, tiene un cardio favorito o lo fijó "desde hoy, siempre") lo
+    // conserva: se le guardan al menos 10 minutos y se recortan accesorios antes. Antes solo se guardaba con un favorito,
+    // y como el tiempo real se estima con el ritmo de la persona, un plan de 90 minutos quedaba sin cardio las semanas 1
+    // a 3 (beta, 4 de diciembre de 2026). Si el cardio viene solo del objetivo, cede ante las pesas como antes.
+    const reserva = objetivoCardio > 0 && quiereCardio(r, indice) ? Math.min(objetivoCardio, CARDIO_MINIMO) + 2 : 0;
     while (minutosDia({ ...dia, cardio: null }) + reserva > d.duracion_min && dia.ejercicios.length) {
       const protegido = e => (r.favoritos || []).includes(e.ejercicio_id) || (indice.porId.get(e.ejercicio_id)?.musculos_primarios || []).some(m => (r.musculos_prioridad || []).includes(m));
       const candidatos = dia.ejercicios.filter(e => !favoritos.has(e.ejercicio_id) || e.series > 1);
@@ -886,8 +912,21 @@ function racional(x, descarga) {
   return `${x.foco}. Lo principal es ${prim.join(' y ') || 'el primer ejercicio'}. Si falta tiempo, se salta desde el final.${x.firme ? '' : ' Este día es opcional: si no alcanzas, no se pierde nada importante.'}`;
 }
 
+const CARDIO_MINIMO = 10;
+/** La persona hace cardio y lo quiere en el plan: no es solo una sugerencia por su objetivo. */
+export const quiereCardio = (r, indice) => Boolean(r.cardio_fijo?.nombre) || (r.cardio_actual || []).some(c => c && c !== 'ninguno')
+  || (r.favoritos || []).some(id => indice.porId.get(id)?.tipo === 'cardio');
+
 function cardioPara(r, indice, equipo) {
   const para = r.cardio_para;
+  // El cardio fijado "desde hoy, siempre" manda: la misma actividad y los mismos minutos, suave en los días de pierna.
+  const fijo = r.cardio_fijo;
+  const ejFijo = fijo?.id ? indice.porId.get(fijo.id) : null;
+  if (fijo?.nombre && Number.isInteger(fijo.minutos) && fijo.minutos > 0 && (!ejFijo || tieneEquipo(ejFijo, equipo))) {
+    return x => (/^pierna|^gluteo/.test(x.plantilla)
+      ? `${fijo.nombre} ${fijo.minutos} minutos a ritmo suave, solo para soltar.`
+      : `${fijo.nombre} ${fijo.minutos} minutos a ritmo ${fijo.ritmo === 'moderado' ? 'moderado' : 'suave'}. Después de las pesas.`);
+  }
   const hace = (r.cardio_actual || []).filter(c => c !== 'ninguno');
   // Los cardios marcados como favoritos (y que se pueden hacer ahí) mandan; si son varios, se turnan entre los días.
   const favoritos = (r.favoritos || []).map(id => indice.porId.get(id)).filter(e => e?.tipo === 'cardio' && tieneEquipo(e, equipo));

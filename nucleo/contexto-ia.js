@@ -68,5 +68,7 @@ export function contextoIA({ historial = [], sensaciones = {}, checkins = [], no
     ...(notasSesion.length ? { notas_de_sesion: notasSesion } : {}),
     ...(comentariosSesion.length ? { comentarios_de_sesion: comentariosSesion } : {}), esfuerzo_ultimas_2_semanas: esfuerzo, ultimos_checkins: ultimosCheckins, tendencias,
     ejercicios_favoritos: (respuestas.favoritos || []).map(nombre), ejercicios_evitados: (respuestas.prohibidos || []).map(nombre),
+    ...(Object.keys(respuestas.reemplazos || {}).length ? { ejercicios_cambiados_para_siempre: Object.entries(respuestas.reemplazos).slice(-15).map(([de, a]) => `${nombre(de)} por ${nombre(a)}`) } : {}),
+    ...(respuestas.cardio_fijo?.nombre ? { cardio_fijo_siempre: `${respuestas.cardio_fijo.nombre} ${respuestas.cardio_fijo.minutos} minutos a ritmo ${respuestas.cardio_fijo.ritmo}, suave en los días de pierna` } : {}),
   };
 }

@@ -7,7 +7,7 @@
 // Se ve como Mensajes (docs/36-coach-estilo-apple.md, app/coach.css): cabecera con la cara del coach, saludo con lo de
 // hoy, campo redondo con ＋ (herramientas, app/herramientas-coach.js) y lo escrito sin señal queda en espera.
 import { propuestaChatHtml, confirmarCambioChat } from './propuesta-chat.js';
-import { E, R, guardar, esc, $, ctxNucleo, cambiarPlan, hoy, avisar, IMAGENES, indice } from './comun.js';
+import { E, R, guardar, esc, $, ctxNucleo, cambiarPlan, hoy, avisar, IMAGENES, indice, recordarReemplazo } from './comun.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
 import * as nube from './nube.js';
 import { sesionesPorRevisar, diaCorto } from '../nucleo/sin-registro.js';
@@ -234,6 +234,12 @@ export function vistaCoach(ir, mensajeInicial) {
       : opcionesMensaje(msg)?.[Number(b.dataset.opcion)];
     if (!op || decisiones.has(msg) || !vigente()) return;
     if (op.accion.tipo === 'ir') return ir(op.accion.vista); // los botones para ir a ver el cambio quedan
+    if (op.accion.tipo === 'repetir_propuesta') {
+      const original = E.chat.find(m => m.propuesta?.id === op.accion.id);
+      const cambios = (original?.propuesta?.resumen || []).filter(x => !/^Actualizar el plan con \d+ sesiones$/.test(x));
+      E.chat = E.chat.filter(m => m !== msg);
+      return enviar(`Prepara de nuevo la propuesta que no pude aceptar, con mis datos de ahora${cambios.length ? `: ${cambios.join('; ')}` : ''}.`, ir);
+    }
     if (op.accion.tipo === 'reintentar') {
       // La misma consulta (mismo id): si el servidor ya la tenía lista, la devuelve sin volver a cobrar.
       const persona = E.chat.find(m => m.rol === 'persona' && m.consulta === op.accion.consulta);
@@ -687,7 +693,7 @@ export async function elegirOpcionNota(i, k, ir, deNota) {
   const msg = E.chat[i], op = msg && opcionesMensaje(msg)?.[k];
   if (!op || decisiones.has(msg)) return;
   if (op.accion.tipo === 'ir') { ir(op.accion.vista); return false; }
-  if (['reintentar', 'activar_chat'].includes(op.accion.tipo)) { ir('coach'); return false; }
+  if (['reintentar', 'activar_chat', 'repetir_propuesta'].includes(op.accion.tipo)) { ir('coach'); return false; }
   await ejecutarOpcion(msg, op, ir, { deNota });
   return true; // sigue en la sesión: hay que repintarla (el plan pudo cambiar)
 }
@@ -719,7 +725,14 @@ async function decidir(accion, etiqueta, ir, { deNota } = {}) {
         r = { texto: 'Descartaste esta propuesta.' };
       }
       if (!vigente()) return false;
-    } catch (e) { if (!vigente()) return false; r = { texto: e.message }; aceptada = false; }
+    } catch (e) {
+      if (!vigente()) return false;
+      r = { texto: e.message }; aceptada = false;
+      // La propuesta quedó vieja (venció o cambió algo de la cuenta, como el "Para la próxima" que se aplica al terminar
+      // una sesión): un toque le pide al coach la misma propuesta con los datos de ahora, sin volver a escribirla
+      // (Francisco, 29 de noviembre de 2026: aceptó el cambio de press y solo recibió "pide una propuesta nueva").
+      if (accion.tipo === 'confirmar_ia' && /cambiaron|venci|ya no est/i.test(e.message || '')) r.opciones = [{ etiqueta: 'Prepararla de nuevo', accion: { tipo: 'repetir_propuesta', id: accion.id } }];
+    }
   } else r = aplicarOpcion(accion, ctxNucleo());
   if (r.descartar) (E.sobrecargaNo ||= {})[r.descartar] = true; // "Ahora no": esta semana no se vuelve a proponer
   // El tiempo por sesión que la persona aceptó subir: va a sus respuestas y a la cuenta, como cualquier cambio del perfil.
@@ -735,6 +748,7 @@ async function decidir(accion, etiqueta, ir, { deNota } = {}) {
   // solo en el teléfono).
   if (r.marca) { (E.marcasPlan ||= {})[r.marca.fecha] = r.marca.valor; datoCambiado('calendario_asistencia'); }
   const aviso = r.plan ? await cambiarPlan(r.plan, null, nube) : null;
+  if (r.plan && E.plan === r.plan) recordarReemplazo(r.reemplazoFijo, nube);
   // Recuperada en otro día: ya no es una falta (el calendario de la pregunta la había dejado como no hecha).
   // Repartida en otras sesiones (r.marca) sigue siendo una falta.
   if (accion.tipo === 'aceptar_alternativa' && r.plan && !r.marca && E.plan === r.plan && E.marcasPlan?.[accion.fecha] === 'saltada') { delete E.marcasPlan[accion.fecha]; datoCambiado('calendario_asistencia'); }

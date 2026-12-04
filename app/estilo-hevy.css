@@ -290,6 +290,9 @@ body.en-sesion.con-descanso:has(.banco-elegidos:not([hidden])) main{padding-bott
 /* Reemplazar: arriba de los botones, cómo quedaría (el peso de tu historial y las series que se guardan). */
 .banco-elegidos.reemplazo{flex-wrap:wrap}
 .banco-reemplazo-nota{flex:1 0 100%;margin:4px 8px 2px;font-size:13.5px;line-height:1.35;color:var(--ink)}
+.banco-elegidos.reemplazo .boton{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;padding-block:6px}
+.banco-elegidos.reemplazo [data-reemplazar="adelante"]{flex:1.8}
+.banco-elegidos.reemplazo .boton small{display:block;margin-top:2px;font-size:11.5px;font-weight:500;opacity:.88;text-wrap:balance}
 body:has(.banco-elegidos.reemplazo:not([hidden])) main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 170px)}
 body.en-sesion.con-descanso:has(.banco-elegidos.reemplazo:not([hidden])) main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 244px)}
 

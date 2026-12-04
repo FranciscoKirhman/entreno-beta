@@ -1,5 +1,5 @@
 import { datoCambiado } from './datos-nube.js';
-import { C, E, indice, esc, $, ctxNucleo, guardar, avisar, cambiarPlan, IMAGENES, asegurarExtras, EXTRAS } from './comun.js';
+import { C, E, indice, esc, $, ctxNucleo, guardar, avisar, cambiarPlan, IMAGENES, asegurarExtras, EXTRAS, recordarReemplazo } from './comun.js';
 import * as nube from './nube.js';
 import { aplicarOpcion, calcularCambio } from '../nucleo/coach.js';
 import { paraReemplazar, musculosEnComun } from '../nucleo/reemplazar.js';
@@ -147,8 +147,12 @@ export function vistaBanco(ir, entrada = {}) {
     const hechas = (E.registro[reemplazo.fecha]?.[base.id] || []).filter(x => x?.hecho).length;
     const guardadas = hechas ? ` ${hechas === 1 ? 'La serie que ya hiciste se guarda' : `Las ${hechas} series que ya hiciste se guardan`}.` : '';
     const siguen = E.plan?.dias.some(d => d.fecha > reemplazo.fecha && d.ejercicios.some(e => e.ejercicio_id === base.id));
+    // "Desde hoy, siempre" va primero: es lo que se pide casi siempre al cambiar un ejercicio, y queda también para los
+    // planes nuevos (nucleo/reemplazos-fijos.js). "Solo hoy" es para la máquina ocupada (Francisco, 4 de diciembre de
+    // 2026: "le pido que lo cambie para todos los días y me vuelve a dar el mismo de antes").
+    const veces = siguen ? E.plan.dias.filter(d => d.fecha > reemplazo.fecha && d.ejercicios.some(e => e.ejercicio_id === base.id)).length : 0;
     return `<p class="banco-reemplazo-nota">${esc(r.error || r.propone)}${esc(guardadas)}</p>
-      ${r.error ? '' : `<button type="button" class="boton primario" data-reemplazar="hoy">Solo hoy</button>${siguen ? '<button type="button" class="boton" data-reemplazar="adelante">Hoy y las que vienen</button>' : ''}`}`;
+      ${r.error ? '' : `${siguen ? `<button type="button" class="boton primario" data-reemplazar="adelante">Desde hoy, siempre<small>Hoy, ${veces === 1 ? 'la próxima sesión' : `las ${veces} sesiones que vienen`} y tus planes nuevos</small></button>` : ''}<button type="button" class="boton${siguen ? '' : ' primario'}" data-reemplazar="hoy">Solo hoy</button>`}`;
   }
   $('banco-elegidos')?.addEventListener('click', async ev => {
     const cambio = ev.target.closest('[data-reemplazar]');
@@ -158,6 +162,7 @@ export function vistaBanco(ir, entrada = {}) {
       const r = aplicarOpcion({ tipo: 'confirmar', accion: { tipo: 'reemplazar_hoy', fecha: reemplazo.fecha, de: base.id, a, alcance: cambio.dataset.reemplazar } }, ctxNucleo());
       if (!r.plan) { avisar(r.texto); cambio.disabled = false; return; }
       const aviso = await cambiarPlan(r.plan, r.texto, nube);
+      if (E.plan === r.plan) recordarReemplazo(r.reemplazoFijo, nube);
       if (aviso) avisar(aviso);
       elegidos.clear(); reemplazo = null;
       ir('hoy', { sesion: true, ej: a });

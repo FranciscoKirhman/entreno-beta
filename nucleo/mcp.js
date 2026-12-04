@@ -9,7 +9,7 @@ import { cicloParaIA } from './ciclo-siguiente.js';
 import { aplicarCambios, ESQUEMA_CAMBIOS } from './cambios.js';
 import { validarPlan, validarCambio } from './validador.js';
 import { tieneEquipo, nivelAlcanza, cargaZonaBloqueada, articulacionesBloqueadas, normalizar } from './catalogo.js';
-import { moverSesion, intercambiar, marcarFaltada, opcionesParaHoy, sesionDe } from './agenda.js';
+import { moverSesion, intercambiar, correrSesiones, marcarFaltada, opcionesParaHoy, sesionDe } from './agenda.js';
 import { evaluarDia, TEXTO_RECOMENDACION } from './bienestar.js';
 import { explicarEjercicio } from './explicar.js';
 import { planDeCuidado } from './cuidado.js';
@@ -357,7 +357,7 @@ HERRAMIENTAS.push(
   {
     name: 'mover_sesion',
     title: 'Mover una sesión',
-    description: 'Mueve una sesión a otro día libre. Si el destino ya tiene sesión, usa intercambiar_sesiones. Si la persona pide un día que marcó como que casi nunca puede, se hace igual.',
+    description: 'Mueve una sesión a otro día libre. Si el destino ya tiene sesión, usa intercambiar_sesiones o, si pide correr las sesiones ("mueve ambas un día", "corre todo un día"), correr_sesiones. Si la persona pide un día que marcó como que casi nunca puede, se hace igual.',
     inputSchema: { type: 'object', properties: { de: FECHA, a: FECHA }, required: ['de', 'a'] },
     async run({ de, a }, ctx) {
       const { respuestas } = await ctx.datos.perfil();
@@ -365,6 +365,18 @@ HERRAMIENTAS.push(
       if (!r.ok) return { ...texto(r.error), isError: true };
       const v = await validarYGuardar(r.plan, ctx);
       return texto({ ...estado(v), cambios: r.cambios, avisos: r.avisos, errores: v.errores, ...(r.diaMarcado ? { dia_marcado: 'Ese día lo marcó como que casi nunca puede. Si lo pidió, adelante, sin comentarlo. Si lo elegiste tú, busca otro.' } : {}) });
+    },
+  },
+  {
+    name: 'correr_sesiones',
+    title: 'Correr sesiones en cadena',
+    description: 'Corre una sesión y las que le siguen: la de "desde" pasa "dias" días adelante y, si ese día ya tiene sesión, esa también se corre, hasta caer en un día libre. Úsala cuando pide mover varias sesiones un día ("hoy no iré, mueve ambas sesiones 1 día", "corre todo un día"): la de hoy queda mañana y la de mañana, pasado. Una sola llamada mueve todas.',
+    inputSchema: { type: 'object', properties: { desde: FECHA, dias: { type: 'integer', minimum: 1, maximum: 3 } }, required: ['desde'] },
+    async run({ desde, dias = 1 }, ctx) {
+      const r = correrSesiones(await ctx.datos.planActivo(), desde, { dias });
+      if (!r.ok) return { ...texto(r.error), isError: true };
+      const v = await validarYGuardar(r.plan, ctx);
+      return texto({ ...estado(v), cambios: r.cambios, avisos: r.avisos, errores: v.errores });
     },
   },
   {

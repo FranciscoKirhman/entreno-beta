@@ -65,6 +65,27 @@ export function moverSesion(plan, de, a, { noPuedo = [] } = {}) {
   return { ok: true, plan: ordenar(nuevo), cambios: [{ tipo: 'mover', de, a, foco: s.foco }], avisos, ...(noPuedo.includes(diaSemana(a)) ? { diaMarcado: true } : {}) };
 }
 
+/**
+ * Corre una sesión y las que le siguen (beta, 4 de diciembre de 2026: "hoy no iré, mueve ambas sesiones 1 día"): la de
+ * `desde` pasa `dias` días adelante y, si ahí ya hay una, esa también se corre, en cadena, hasta caer en un día libre.
+ * Las que no están en la cadena no se tocan. Lo hecho no se corre (`hechas`).
+ */
+export function correrSesiones(plan, desde, { dias = 1, hechas = [], maximo = 7 } = {}) {
+  if (!Number.isInteger(dias) || dias < 1 || dias > 3) return { ok: false, plan, error: 'Se puede correr entre 1 y 3 días.' };
+  const nuevo = copiar(plan);
+  if (!sesionDe(nuevo, desde)) return { ok: false, plan, error: `No hay sesión el ${nombreDia(desde)} ${Number(desde.slice(8))}.` };
+  const cadena = [];
+  for (let f = desde; sesionDe(nuevo, f); f = sumarDias(f, dias)) {
+    if (hechas.includes(f)) return { ok: false, plan, error: `La sesión del ${nombreDia(f)} ${Number(f.slice(8))} ya está hecha: no la corro.` };
+    cadena.push(sesionDe(nuevo, f));
+    if (cadena.length > maximo) return { ok: false, plan, error: 'Son demasiadas sesiones seguidas para correrlas todas.' };
+  }
+  const cambios = cadena.map(s => ({ tipo: 'mover', de: s.fecha, a: sumarDias(s.fecha, dias), foco: s.foco }));
+  for (const s of cadena) s.fecha = sumarDias(s.fecha, dias);
+  const avisos = [...new Set(cadena.flatMap(s => conflictos(nuevo, s.fecha, s.plantilla, s)))];
+  return { ok: true, plan: ordenar(nuevo), cambios, avisos };
+}
+
 /** Intercambia dos sesiones de fecha ("hoy hago torso y las piernas otro día"). */
 export function intercambiar(plan, fechaA, fechaB) {
   // Un día consigo mismo no cambia nada: antes el botón decía "Listo" sin haber hecho nada.

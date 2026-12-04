@@ -101,7 +101,8 @@ export function entender(texto, { hoy, indice, plan }) {
   if (/\b(ocupad[ao]s?|no hay|no esta|no tienen|esta malo|esta mala)\b/.test(n)) return { intencion: 'maquina_ocupada', ejercicio: ejercicioEn() };
   const min = n.match(/\b(\d{2,3})\s*(min|minutos)\b/);
   if (min && /\b(tengo|solo|alcanzo|me quedan)\b/.test(n)) return { intencion: 'poco_tiempo', minutos: Number(min[1]) };
-  if (/\b(dormi|duermo|cansad[oa]|agotad[oa]|reventad[oa]|sin energia|muerto|muerta|chat[oa])\b/.test(n)) {
+  // "Muerto" es cansancio, salvo en "peso muerto" (el ejercicio).
+  if (/\b(dormi|duermo|cansad[oa]|agotad[oa]|reventad[oa]|sin energia|(?<!peso )muert[oa]|chat[oa])\b/.test(n)) {
     const horas = Number((n.match(/\b(\d{1,2})\s*horas?\b/) || [])[1] ?? NaN);
     return { intencion: 'cansancio', sueno_horas: Number.isFinite(horas) ? horas : null, mal: /\b(mal|poco|nada)\b/.test(n) };
   }
@@ -325,7 +326,9 @@ export function calcularCambio(accion, ctx) {
         return nuevoE;
       });
       const carga = dias[0]?.ejercicios.find(e => e.ejercicio_id === ej.id)?.carga_kg;
-      return { plan: nuevo, ir: 'hoy', propone: `Cambiaría ${de} por ${ej.nombre}, con las mismas series y repeticiones${carga != null ? ` y ${String(carga).replace('.', ',')} kg según tu historial` : ''}.`, hecho: adelante ? `Listo: ${ej.nombre} en vez de ${de} desde hoy (${dias.length} ${dias.length === 1 ? 'sesión' : 'sesiones'}).` : `Listo: hoy ${ej.nombre} en vez de ${de}.` };
+      // "Desde hoy en adelante" también vale para los planes nuevos: la app lo anota en las respuestas
+      // (nucleo/reemplazos-fijos.js), así el bloque siguiente no devuelve el ejercicio que se sacó.
+      return { plan: nuevo, ir: 'hoy', ...(adelante ? { reemplazoFijo: { de: accion.de, a: ej.id } } : {}), propone: `Cambiaría ${de} por ${ej.nombre}, con las mismas series y repeticiones${carga != null ? ` y ${String(carga).replace('.', ',')} kg según tu historial` : ''}.`, hecho: adelante ? `Listo: ${ej.nombre} en vez de ${de} desde hoy (${dias.length} ${dias.length === 1 ? 'sesión' : 'sesiones'}).` : `Listo: hoy ${ej.nombre} en vez de ${de}.` };
     }
     case 'quitar_zona_hoy': {
       const toda = accion.alcance === 'semana';
@@ -376,7 +379,7 @@ export function vistaPrevia(accion, ctx) {
 export function aplicarOpcion(accion, ctx) {
   if (accion.tipo === 'confirmar') {
     const r = calcularCambio(accion.accion, ctx);
-    return r.error ? { texto: r.error } : { texto: r.hecho, plan: r.plan, ir: r.ir };
+    return r.error ? { texto: r.error } : { texto: r.hecho, plan: r.plan, ir: r.ir, ...(r.reemplazoFijo ? { reemplazoFijo: r.reemplazoFijo } : {}) };
   }
   if (CAMBIAN_PLAN.has(accion.tipo)) return vistaPrevia(accion, ctx);
   switch (accion.tipo) {

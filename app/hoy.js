@@ -3,7 +3,7 @@
 // cada ejercicio con su miniatura, su ficha (cómo se hace y por qué), el menú ⋯ y la tabla de series: tipo
 // (calentamiento, normal, al fallo, drop set), lo de la vez anterior, cronómetro de descanso y superseries.
 import { datoCambiado, cicloCambiado } from './datos-nube.js';
-import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo } from './comun.js';
+import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, recordarReemplazo, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo } from './comun.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { sesionesPorRevisar } from '../nucleo/sin-registro.js';
 import { recordsDeSerie, recordAlAlcance, textoRecordAlAlcance } from '../nucleo/records.js';
@@ -43,7 +43,7 @@ import { cierreEjercicioHtml, esCierre } from './cierre-ejercicio.js';
 import { celebrarAlDibujar, enlazarCierres } from './cierre-animacion.js';
 import { tramosDePaso, tramosDeCardio, seriesDeCalentamiento, descansoCalentamiento, rangoDescansoCalentamiento, modoCalentamiento, textoCalentamientoCorporal, CAMBIO_DE_LADO_SEG, consejoPrueba } from '../nucleo/calentamiento.js';
 import { calentamientoDeSesion, minutosCalentamiento, partePaso, aproximacionesDelPlan, conAproximaciones, nivelesAproximacion, zonasDeSesion } from '../nucleo/calentamiento-sesion.js';
-import { estiramientoDeSesion } from '../nucleo/estiramiento-sesion.js';
+import { estiramientoDeSesion, pasoEstiramiento, NIVEL_INICIAL_ESTIRAMIENTO } from '../nucleo/estiramiento-sesion.js';
 import { articulacionesBloqueadas } from '../nucleo/catalogo.js';
 import { comprobacionHoy, comprobaciones, punteria, textoComprobacion } from '../nucleo/comprobacion-rir.js';
 import { tecnicaPendiente, avisoTecnica } from '../nucleo/tecnica-primero.js';
@@ -89,6 +89,7 @@ import { ilustracionesCalentamiento } from '../nucleo/imagenes-calentamiento.js'
 import { IMAGENES, TECNICA } from './comun.js';
 import { elegirCardio } from './cardio-ui.js';
 import { CARDIOS, registroCardio, esEscalera, cardioDeTexto } from '../nucleo/cardio.js';
+import { metaCardio } from '../nucleo/progreso-cardio.js';
 import { hayImagen, srcMiniatura } from './imagenes.js';
 import { abrirAjustesSesion, ajuste } from './ajustes-sesion.js';
 import { cuerpoHtml, intensidades } from './cuerpo.js';
@@ -664,7 +665,7 @@ function calentamientoCompleto(dia, f) {
 }
 // Las series de aproximación van en la tabla de cada ejercicio (filas C): en la pantalla del calentamiento no se repiten.
 const pasosGenerales = todos => todos.filter(p => !p.agregar_id && !/aproximaci/i.test(p.name));
-const estiramientoArmado = (dia, f) => estiramientoDeSesion({ dia, porId: indice.porId, bloqueadas: articulacionesBloqueadas(R().lesiones, f) });
+const estiramientoArmado = (dia, f) => estiramientoDeSesion({ dia, porId: indice.porId, bloqueadas: articulacionesBloqueadas(R().lesiones, f), nivelDe: clave => nivelParte(clave, f).nivel });
 
 /** Los pasos de hoy: los del plan o, si la sesión no los trae y la persona aceptó la sugerencia, los que arma la app. */
 function pasosDe(dia, f, tipo) {
@@ -690,26 +691,33 @@ function marcarPaso(f, tipo, p, i, valor) {
   if (p.clave) (((E.pasosClaves ||= {})[f] ||= {})[tipo] ||= {})[p.clave] = valor;
   else (((E.pasos ||= {})[f] ||= {})[tipo] ||= [])[i] = valor;
   // Una parte de la escalera del calentamiento (nucleo/escaleras-calentamiento.js): marcarla cuenta para subir.
-  if (tipo === 'cal' && p.escalera) anotarParte(f, p.escalera, valor ? resultadoParte(f, p.escalera) || 'bien' : null);
+  if ((tipo === 'cal' || tipo === 'est') && p.escalera) anotarParte(f, p.escalera, valor ? resultadoParte(f, p.escalera) || 'bien' : null);
 }
 
 // ── Escaleras del calentamiento: el nivel de cada parte sale de lo que se marcó cada día (E.ajustesSesion.calEscaleras,
 // que viaja con la cuenta). Hoy se calienta con el nivel de antes de hoy, así el paso no cambia a mitad de sesión.
-const registrosParte = clave => E.ajustesSesion?.calEscaleras?.[clave] || [];
+// Los estiramientos (claves 'est:…', nucleo/estiramiento-sesion.js) suben igual, con sus registros en estEscaleras.
+const esEstiramiento = clave => String(clave).startsWith('est:');
+const almacenParte = clave => (esEstiramiento(clave) ? 'estEscaleras' : 'calEscaleras');
+const registrosParte = clave => E.ajustesSesion?.[almacenParte(clave)]?.[clave] || [];
 const resultadoParte = (f, clave) => registrosParte(clave).find(x => x.f === f)?.r || null;
 const nivelInicialPersona = () => NIVEL_INICIAL[D().nivel] ?? 2;
 function nivelParte(clave, f, { conHoy = false } = {}) {
-  return nivelDeEscalera(registrosParte(clave).filter(x => conHoy || x.f < f), { inicial: nivelInicialPersona(), hoy: f });
+  return nivelDeEscalera(registrosParte(clave).filter(x => conHoy || x.f < f), { inicial: esEstiramiento(clave) ? NIVEL_INICIAL_ESTIRAMIENTO : nivelInicialPersona(), hoy: f });
 }
 const nivelesCalentamiento = f => Object.fromEntries(Object.keys(ESCALERAS).map(c => [c, nivelParte(c, f).nivel]));
 /** Anota cómo le fue hoy en una parte (null: quitar lo de hoy) y avisa si con eso sube o baja de nivel. */
 function anotarParte(f, clave, resultado) {
   const antes = nivelParte(clave, f, { conHoy: true }).nivel;
   const regs = resultado ? anotarEscalera(registrosParte(clave), f, resultado) : registrosParte(clave).filter(x => x.f !== f);
-  ((E.ajustesSesion ||= {}).calEscaleras ||= {})[clave] = regs;
+  ((E.ajustesSesion ||= {})[almacenParte(clave)] ||= {})[clave] = regs;
   datoCambiado('ajustes_sesion');
   const ahora = nivelParte(clave, f, { conHoy: true }).nivel;
   if (ahora === antes) return;
+  if (esEstiramiento(clave)) {
+    const paso = pasoEstiramiento(clave, ahora), nombre = (paso?.name || '').split(',')[0].toLowerCase(), dosis = (paso?.name || '').split(', ').slice(1).join(', ');
+    return avisar(ahora > antes ? `Tu estiramiento de ${nombre} sube de nivel: desde la próxima sesión, ${dosis}.` : `Tu estiramiento de ${nombre} baja un nivel para que salga cómodo: desde la próxima sesión, ${dosis}.`);
+  }
   const lugar = lugarDe(sesionDe(E.plan, f)), siguiente = pasoDeEscalera(clave, { nivel: ahora, equipo: lugar?.equipamiento || [], sinSaltos: D().nivel === 'principiante' });
   const nombre = ESCALERAS[clave].nombre;
   avisar(ahora > antes
@@ -911,6 +919,8 @@ function filaCardioPlan(texto, marca, totalPlan, escalera) {
   const distPrev = previa ? (escalera ? previa.reps ?? null : previa.distancia_m != null ? previa.distancia_m / 1000 : null) : null;
   const antes = previa ? [distPrev != null ? (escalera ? `${distPrev}` : `${coma(distPrev)} km`) : '', relojTexto(previa.duracion_seg)].filter(Boolean).join(' en ') : '';
   const dist = escalera ? marca.pisos : marca.distancia_km, hecho = Boolean(marca.hecho);
+  // La meta de hoy (nucleo/progreso-cardio.js): con el tiempo del plan, un poco más que el ritmo de las 2 últimas veces.
+  const meta = c?.id ? metaCardio(E.sesiones.filter(s => s.fecha < f).flatMap(s => (s.series || []).map(x => ({ ...x, fecha: s.fecha }))), c.id, totalPlan) : null;
   return `<div class="tabla-series cardio cardio-plan">
       <div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span><span aria-hidden="true">${escalera ? 'Pisos' : 'Km'}</span><span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>
       <div class="serie cardio tipo-normal${hecho ? ' hecha' : ''}">
@@ -921,6 +931,7 @@ function filaCardioPlan(texto, marca, totalPlan, escalera) {
         <button type="button" class="check" id="cardio-hecho" aria-pressed="${hecho}" aria-label="Cardio hecho">${hecho ? icono('visto', 'visto-serie') : ''}</button>
       </div>
     </div>
+    ${meta && !hecho ? `<p class="pequeno meta-cardio"><strong>${meta.sube ? 'Para subir tu ritmo' : 'Para mantener tu ritmo'}:</strong> ${esc(meta.texto)}. ${meta.sube ? 'Es un 3% más que tus 2 últimas veces.' : 'Es más tiempo que tus 2 últimas veces: con el mismo ritmo ya es mejor.'}</p>` : ''}
     <p class="pequeno suave">${previa ? 'En gris, lo de la vez anterior: marcar sin escribir guarda eso.' : 'Anota el tiempo real; marcar sin escribir guarda el tiempo del plan.'}</p>`;
 }
 
@@ -1150,13 +1161,23 @@ function textoAvisoViva(o) {
   const h = (o?.hechos || []).filter(x => x.tipo !== 'tiempo' && x.t && Date.now() - x.t < RECIENTE_MS && quedan(x.ejercicio_id)).sort((a, b) => b.t - a.t)[0];
   return h ? `Ajuste en vivo: ${h.hecho}.` : '';
 }
+// La nota cambió el ejercicio solo hoy: si el de antes sigue en las próximas sesiones, un toque lo deja cambiado también
+// ahí y en los planes nuevos (Francisco, 4 de diciembre de 2026: lo cambiaba cada semana y volvía el de antes).
+function siempreHtml(h) {
+  if (h.tipo !== 'reemplazar' || !h.de || !h.id) return '';
+  const f = fechaSesionActiva(E, hoy());
+  if (h.siempre) return '<p class="pequeno suave">También quedó en tus próximas sesiones.</p>';
+  const n = (E.plan?.dias || []).filter(d => d.fecha > f && d.ejercicios.some(e => e.ejercicio_id === h.de)).length;
+  if (!n) return '';
+  return `<div class="fila-propuesta"><button type="button" class="boton chico" data-viva-siempre="${esc(h.id)}">También ${n === 1 ? 'en la próxima sesión' : `en las ${n} sesiones que vienen`}</button></div>`;
+}
 // ejercicioId null: lo de toda la sesión (agregar un ejercicio, abajo); 'tiempo': el ajuste de tiempo, arriba.
 const vivaHtml = (o, ejercicioId) => {
   const deSesion = t => t === 'agregar_ejercicio' || t === 'tiempo';
   const es = t => (ejercicioId === 'tiempo' ? t === 'tiempo' : ejercicioId == null ? t === 'agregar_ejercicio' : false);
   const pend = o?.pendiente && (ejercicioId == null || ejercicioId === 'tiempo' ? es(o.pendiente.tipo) : o.pendiente.ejercicio_id === ejercicioId && !deSesion(o.pendiente.tipo)) ? o.pendiente : null;
   const hechos = (o?.hechos || []).filter(h => (ejercicioId == null || ejercicioId === 'tiempo' ? es(h.tipo) : h.ejercicio_id === ejercicioId && !deSesion(h.tipo)));
-  return `${hechos.map(h => `<div class="ajuste-vivo hecho${h.t && Date.now() - h.t < RECIENTE_MS ? ' reciente' : ''}"><p><b>Ajuste en vivo:</b> ${esc(h.hecho)}, porque ${esc(h.motivo)}.</p><p class="pequeno antes-ahora">Antes: ${esc(h.antes)} · Ahora: ${esc(h.ahora)}</p>${h.tipo === 'tiempo' ? '<div class="fila-propuesta"><button type="button" class="boton chico" data-tiempo-plan>Volver a la sesión del plan</button></div>' : ''}</div>`).join('')}
+  return `${hechos.map(h => `<div class="ajuste-vivo hecho${h.t && Date.now() - h.t < RECIENTE_MS ? ' reciente' : ''}"><p><b>Ajuste en vivo:</b> ${esc(h.hecho)}, porque ${esc(h.motivo)}.</p><p class="pequeno antes-ahora">Antes: ${esc(h.antes)} · Ahora: ${esc(h.ahora)}</p>${h.tipo === 'tiempo' ? '<div class="fila-propuesta"><button type="button" class="boton chico" data-tiempo-plan>Volver a la sesión del plan</button></div>' : ''}${siempreHtml(h)}</div>`).join('')}
   ${pend ? `<div class="ajuste-vivo pendiente" data-viva-pendiente><p><b>Voy a ${esc(pend.accion)}</b>, porque ${esc(pend.motivo)}.</p>
     <p class="pequeno antes-ahora">Antes: ${esc(pend.antes)} · Quedaría: ${esc(pend.ahora)}</p>
     <div class="fila-propuesta"><button type="button" class="boton chico primario" data-viva-si><span>Aceptar (<span data-viva-cuenta>${restanAceptar(pend)}</span>)</span></button><button type="button" class="boton chico" data-viva-no>Rechazar</button></div></div>` : ''}`;
@@ -2442,7 +2463,9 @@ function enlazar(ir, dia) {
       if (E.filas?.[f]?.[e.ejercicio_id] != null) E.filas[f][e.ejercicio_id] = t.filas;
     }
     const destino = p.tipo === 'reemplazar' ? p.a : p.ejercicio_id;
-    ((E.vivaHecho ||= {})[f] ||= {})[p.id] = { tipo: p.tipo, ejercicio_id: destino, hecho: p.hecho, motivo: p.motivo, antes: r.antes, ahora: r.ahora,
+    ((E.vivaHecho ||= {})[f] ||= {})[p.id] = { id: p.id, tipo: p.tipo, ejercicio_id: destino, hecho: p.hecho, motivo: p.motivo, antes: r.antes, ahora: r.ahora,
+      // El cambio que pidió la nota ("Voy a hacer..."): se recuerda el de antes para ofrecer dejarlo en las próximas.
+      ...(p.tipo === 'reemplazar' && p.mover ? { de: p.ejercicio_id } : {}),
       carga_kg: p.tipo === 'ajustar' || p.tipo === 'agregar_serie' ? p.carga_kg ?? null : null,
       // El peso que pedía el plan antes del cambio: "Para la próxima" compara con ese (app/progresion-sesion.js).
       carga_antes: p.tipo === 'ajustar' || p.tipo === 'agregar_serie' ? cargaAntes : null, t: Date.now() };
@@ -2482,6 +2505,18 @@ function enlazar(ir, dia) {
     if (p) { ((E.vivaNo ||= {})[f] ||= {})[p.id] = true; delete E.vivaPend[f]; guardar(); }
     repintar();
   });
+  // El cambio por nota, también en las próximas sesiones y en los planes nuevos (tocar es la confirmación, regla 10).
+  raiz.querySelectorAll('[data-viva-siempre]').forEach(b => b.addEventListener('click', async () => {
+    const h = E.vivaHecho?.[f]?.[b.dataset.vivaSiempre];
+    if (!h?.de) return;
+    b.disabled = true;
+    const r = aplicarOpcion({ tipo: 'confirmar', accion: { tipo: 'reemplazar_hoy', fecha: f, de: h.de, a: h.ejercicio_id, alcance: 'adelante' } }, ctxNucleo());
+    if (!r.plan) { avisar(r.texto); b.disabled = false; return; }
+    const aviso = await cambiarPlan(r.plan, r.texto, nube);
+    if (E.plan === r.plan) { recordarReemplazo(r.reemplazoFijo, nube); h.siempre = true; guardar(); }
+    avisar(aviso || r.texto);
+    repintar();
+  }));
   // La nota del recorte: deshacerlo con un toque, sin pasar por la rueda.
   raiz.querySelector('[data-tiempo-plan]')?.addEventListener('click', () => volverAlPlan({ f, alCambiar: repintar }));
   // Al terminar de escribir una nota de ejercicio, se lee: "pesado", "fácil", "me duele", "ocupada" cambian lo que queda.

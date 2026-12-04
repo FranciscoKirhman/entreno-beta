@@ -1,7 +1,7 @@
 // Cambios al plan desde Hoy y desde la ficha de un ejercicio, sin pasar por el chat: la misma lógica del entrenador
 // (nucleo/coach.js), en hojas que suben desde abajo. Siempre se muestra cómo quedaría y se pregunta antes de cambiar.
 // También "Ajustar hoy", que comparten Hoy y la hoja ＋ del Coach.
-import { E, C, hoy, ctxNucleo, cambiarPlan, avisar } from './comun.js';
+import { E, C, hoy, ctxNucleo, cambiarPlan, avisar, recordarReemplazo } from './comun.js';
 import { sesionDe, sesionesParaHoy, nombreSimple } from '../nucleo/agenda.js';
 import { abrirTiempo } from './tiempo-ui.js';
 import { nombreAsistente } from './cuestionario.js';
@@ -24,6 +24,7 @@ const iconoDe = a => (a.tipo === 'confirmar' ? ['visto', 'confirmar'] : a.tipo =
 export async function seguir(r, { titulo, alCambiar, volver = null }) {
   if (r.plan) {
     const aviso = await cambiarPlan(r.plan, r.texto, nube);
+    if (E.plan === r.plan) recordarReemplazo(r.reemplazoFijo, nube);
     if (aviso) avisar(aviso);
     alCambiar?.(r);
     return;

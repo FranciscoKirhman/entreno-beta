@@ -33,7 +33,9 @@ export function validarRespaldo(r, ids = null) {
     exigir(objeto(p), 'un plan inválido');
     if (!p.bloqueado) {
       exigir(Array.isArray(p.dias) && p.dias.length <= 366 && numero(p.semanas, 1, 52), 'un calendario inválido');
-      for (const d of p.dias) { exigir(objeto(d) && fecha(d.fecha) && numero(d.semana, 1, p.semanas) && Array.isArray(d.ejercicios), 'una sesión de plan inválida'); d.ejercicios.forEach(ejercicio); }
+      // La semana 0 son los días que quedan del bloque anterior al armar el siguiente (nucleo/bloque-siguiente.js): antes
+      // el respaldo de quien ya había armado un bloque siguiente no se podía restaurar.
+      for (const d of p.dias) { exigir(objeto(d) && fecha(d.fecha) && Number.isInteger(d.semana) && numero(d.semana, 0, p.semanas) && Array.isArray(d.ejercicios), 'una sesión de plan inválida'); d.ejercicios.forEach(ejercicio); }
     }
   }
   for (const [f, ejercicios] of Object.entries(r.estado.registro || {})) {

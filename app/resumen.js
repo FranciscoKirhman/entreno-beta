@@ -2,6 +2,7 @@
 // los récords, lo que dice el coach con IA (qué salió bien y qué cuidar, leyendo la sesión contra el plan y la vez
 // anterior), cada ejercicio y compartir. El comentario es la respuesta del chat a la sesión (app/coach-ui.js).
 import { textoCardio } from '../nucleo/unidades.js';
+import { textoRecordCardio } from '../nucleo/progreso-cardio.js';
 import { E, esc, $, indice, hoy, fechaCorta, peso, volumenTexto, seriesTexto, avisar, IMAGENES, guardar } from './comun.js';
 import { resumenSesion } from '../nucleo/resumen-sesion.js';
 import { sesionDe } from '../nucleo/agenda.js';
@@ -28,7 +29,7 @@ import { reloj, tendenciaDescansos } from '../nucleo/descansos.js';
 const vistos = new Set(); // resúmenes ya abiertos en esta visita: las cifras se cuentan solo la primera vez
 const nombreEj = (id, respaldo) => indice.porId.get(id)?.nombre || respaldo || 'Ejercicio';
 // Insignia de cada récord (hoja RS01 del banco de imágenes). Mientras no esté cortada, se muestra la etiqueta "Récord".
-const INSIGNIA = { peso: 'peso', e1rm: 'e1rm', volumen: 'volumen', reps_con_peso: 'repeticiones', reps: 'repeticiones', duracion: 'tiempo', menos_ayuda: 'peso', reps_con_ayuda: 'repeticiones' };
+const INSIGNIA = { peso: 'peso', e1rm: 'e1rm', volumen: 'volumen', reps_con_peso: 'repeticiones', reps: 'repeticiones', duracion: 'tiempo', menos_ayuda: 'peso', reps_con_ayuda: 'repeticiones', cardio_ritmo: 'tiempo', cardio_cantidad: 'repeticiones' };
 /** La medalla de cada tipo de récord (también la usa la medalla que aparece al marcar la serie). */
 export const srcInsignia = tipo => `img/resumen/${INSIGNIA[tipo] || 'completa'}.webp`;
 const insignia = tipo => { const src = srcInsignia(tipo); return IMAGENES.has(src) ? `<img class="insignia" src="${src}" alt="" width="40" height="40" decoding="async">` : '<span class="chip-record">Récord</span>'; };
@@ -46,6 +47,7 @@ export function textoRecord(r, { corto = false } = {}) {
     case 'duracion': return `${tiempo(r.valor)}, tu mejor tiempo`;
     case 'menos_ayuda': return corto ? `menos ayuda que nunca (${peso(r.valor)})` : `menos ayuda que nunca: ${peso(r.valor)} (antes ${peso(r.antes)})`;
     case 'reps_con_ayuda': return `${r.valor} repeticiones con ${peso(r.kg)} de ayuda, más que nunca`;
+    case 'cardio_ritmo': case 'cardio_cantidad': return textoRecordCardio(r, { corto });
     default: return 'récord';
   }
 }
@@ -133,12 +135,13 @@ function cadaEjercicioHtml(r) {
     if (!g.ejercicio_id) return '';
     if (r.records.some(x => x.ejercicio_id === g.ejercicio_id)) return '<span class="marca-ej record">Récord</span>';
     if (de(r.bien, 'mejor_que_antes')) return '<span class="marca-ej sube">▲ Más que la vez anterior</span>';
+    if (de(r.bien, 'cardio_mejor')) return `<span class="marca-ej sube">▲ Mejor ritmo que la vez anterior</span>`;
     if (de(r.mal, 'menos_que_antes')) return '<span class="marca-ej baja">▼ Menos que la vez anterior</span>';
     if (de(r.bien, 'rango_completo')) return '<span class="marca-ej sube">Rango completo</span>';
     return '';
   };
   const fila = g => {
-    const cuerpo = `${miniatura(g.ejercicio_id)}<span class="ej-resumen-texto"><strong>${esc(nombreEj(g.ejercicio_id, g.nombre))}</strong><span>${esc(textoSeries(g.series))}</span>${g.anterior.length ? `<small class="suave">La vez anterior: ${esc(textoSeries(g.anterior))}</small>` : ''}${marca(g)}</span>`;
+    const cuerpo = `${miniatura(g.ejercicio_id)}<span class="ej-resumen-texto"><strong>${esc(nombreEj(g.ejercicio_id, g.nombre))}</strong><span>${esc(g.cardio?.hoy || textoSeries(g.series))}</span>${g.anterior.length ? `<small class="suave">La vez anterior: ${esc(g.cardio?.antes || textoSeries(g.anterior))}</small>` : ''}${marca(g)}</span>`;
     return `<li>${indice.porId.has(g.ejercicio_id) ? `<button type="button" class="ej-resumen" data-ver-ejercicio="${esc(g.ejercicio_id)}">${cuerpo}</button>` : `<div class="ej-resumen">${cuerpo}</div>`}</li>`;
   };
   return `<ul class="ejs-resumen">${r.porEjercicio.map(fila).join('')}</ul>`;

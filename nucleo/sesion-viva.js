@@ -49,7 +49,9 @@ export function leerNota(texto) {
   const NEGADO = /\b(no|ya no|nada|sin|ningun|ninguna|tampoco)\b(\s+\w+){0,2}\s+$/;
   const afirma = re => [...t.matchAll(new RegExp(re.source, 'g'))].some(m => !NEGADO.test(`${t.slice(0, m.index)} `));
   if (afirma(/(facil|liviano|me sobr|podia mas|podria mas|suave|quedo corto)/)) return 'facil';
-  if (afirma(/(pesad|me costo|muy duro|dificil|reventad|muerto|agotad)/) || /(no pude|no llegue|no alcance)/.test(t)) return 'pesado';
+  // "Muerto" es cansancio, salvo en el nombre del ejercicio: "voy a hacer peso muerto rumano en Smith" bajaba el peso
+  // (simulación con los datos de la beta, 4 de diciembre de 2026).
+  if (afirma(/(pesad|me costo|muy duro|dificil|reventad|(?<!peso )muert[oa]|agotad)/) || /(no pude|no llegue|no alcance)/.test(t)) return 'pesado';
   return null;
 }
 

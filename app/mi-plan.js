@@ -25,6 +25,7 @@ import { sumarDias } from '../nucleo/agenda.js';
 import { semanaAbierta, estaAbierta } from '../nucleo/semanas-mi-plan.js';
 import { normalizar } from '../nucleo/catalogo.js';
 import { planATexto } from '../nucleo/importar-plan.js';
+import { listaReemplazos, quitarReemplazo } from '../nucleo/reemplazos-fijos.js';
 import { borradorCiclo, respuestasDelCiclo, guardarEnBorrador, guardarCambioEjercicio, cambioPrioridades, anotarCambio, semanasDesde } from '../nucleo/ciclo-siguiente.js';
 import { suplementosHtml, indicacionesHtml, notasEntrenadorHtml, enlazarCuidados } from './cuidados.js';
 import { abrirCambiosPlan, hayCambiosPlan } from './cambios-plan.js';
@@ -238,7 +239,7 @@ function botonesHtml(conPlan) {
 /** Favoritos y evitados, con buscador para sumar. Cuentan al armar un plan o un bloque nuevo. */
 function ejerciciosHtml() {
   const r = R();
-  const fav = r.favoritos || [], evit = r.prohibidos || [];
+  const fav = r.favoritos || [], evit = r.prohibidos || [], cambiados = listaReemplazos(r, indice);
   const buscador = (id, valor, lista, accion) => `<label class="pequeno sr-only" for="${id}">Buscar ejercicio</label><input type="search" id="${id}" class="mp-buscar" placeholder="Buscar un ejercicio" value="${esc(valor || '')}" autocomplete="off">
       <ul class="lista-simple mp-resultados" id="${id}-res">${resultadosHtml(valor, lista, accion)}</ul>`;
   return `<section class="tarjeta mp-ejercicios">
@@ -250,6 +251,11 @@ function ejerciciosHtml() {
     <p class="pequeno suave">No aparecen en tus planes nuevos.</p>
     <ul class="lista-simple">${evit.map(id => `<li><span>${esc(nombreEj(id))}</span><button type="button" class="enlace" data-permitir="${esc(id)}">Volver a permitir</button></li>`).join('') || '<li class="pequeno suave">Ninguno.</li>'}</ul>
     <details class="extra"${buscarEvitar ? ' open' : ''}><summary>Evitar otro ejercicio</summary>${buscador('mp-buscar-evitar', buscarEvitar, evit, 'agregar-evitar')}</details>
+    ${cambiados.length ? `<h3>Cambiados</h3>
+    <p class="pequeno suave">Los que cambiaste desde hoy en adelante. En tus planes nuevos va el segundo en vez del primero.</p>
+    <ul class="lista-simple">${cambiados.map(c => `<li><span>${esc(nombreEj(c.de))} <span aria-hidden="true">→</span><span class="sr-only">por</span> ${esc(nombreEj(c.a))}</span><button type="button" class="enlace" data-quitar-cambio="${esc(c.de)}">Quitar</button></li>`).join('')}</ul>` : ''}
+    ${r.cardio_fijo?.nombre ? `<h3>Cardio fijo</h3>
+    <ul class="lista-simple"><li><span>${esc(r.cardio_fijo.nombre)}, ${esc(String(r.cardio_fijo.minutos))} minutos a ritmo ${esc(r.cardio_fijo.ritmo === 'moderado' ? 'moderado' : 'suave')} (suave en los días de pierna)</span><button type="button" class="enlace" data-quitar-cardio-fijo>Quitar</button></li></ul>` : ''}
     <p class="pequeno suave">Cuentan desde el siguiente ciclo o al rehacer el plan.</p>
   </section>`;
 }
@@ -284,6 +290,14 @@ function enlazarEjercicios(repintar) {
   };
   enlazarAgregar();
   document.querySelectorAll('[data-quitar-fav]').forEach(b => b.onclick = () => cambiar('favoritos', xs => xs.filter(x => x !== b.dataset.quitarFav), `${nombreEj(b.dataset.quitarFav)} ya no es favorito.`, b.dataset.quitarFav));
+  document.querySelectorAll('[data-quitar-cambio]').forEach(b => b.onclick = () => {
+    const de = b.dataset.quitarCambio;
+    guardarRespuestas(quitarReemplazo(R(), de)); avisar(`${nombreEj(de)} puede volver a tus planes nuevos.`); repintar();
+  });
+  document.querySelectorAll('[data-quitar-cardio-fijo]').forEach(b => b.onclick = () => {
+    const { cardio_fijo: _, ...resto } = R();
+    guardarRespuestas(resto); avisar('Tus planes nuevos pondrán cardio según lo que haces y tu objetivo.'); repintar();
+  });
   document.querySelectorAll('[data-permitir]').forEach(b => b.onclick = () => cambiar('prohibidos', xs => xs.filter(x => x !== b.dataset.permitir), `${nombreEj(b.dataset.permitir)} puede volver a tus planes.`, b.dataset.permitir));
   // El buscador repinta solo sus resultados, para no perder el teclado.
   $('mp-buscar-fav')?.addEventListener('input', ev => { buscarFav = ev.target.value; $('mp-buscar-fav-res').innerHTML = resultadosHtml(buscarFav, R().favoritos || [], 'agregar-fav'); enlazarAgregar(); });

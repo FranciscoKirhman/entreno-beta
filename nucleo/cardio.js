@@ -49,7 +49,16 @@ export function motivoNoCardio(cardio, ctx) {
   return null;
 }
 
-export function editarCardio({ id, minutos, ritmo = 'suave' }, ctx) {
+/** Días de pierna: el cardio que se repite va suave, para soltar, porque las piernas ya trabajaron. */
+const esDiaPierna = d => /^pierna|^gluteo/.test(d.plantilla || '') || /pierna|glúteo/i.test(d.foco || '');
+const textoFijo = (c, minutos, ritmo, dia) => `${c.nombre} ${minutos} minutos a ritmo ${esDiaPierna(dia) ? 'suave' : ritmo}.`;
+
+/**
+ * Agrega, cambia o quita el cardio. alcance 'hoy' (por defecto) toca solo hoy; 'adelante' también deja ese cardio en
+ * todos los días de entrenamiento que vienen del plan y devuelve cardioFijo, para que los planes nuevos lo mantengan
+ * (respuestas.cardio_fijo). Con id null y 'adelante' se quita de hoy y de los días que vienen.
+ */
+export function editarCardio({ id, minutos, ritmo = 'suave', alcance = 'hoy' }, ctx) {
   if (!ctx.plan?.dias?.length || ctx.plan.bloqueado) return { error: 'Primero arma tu plan.' };
   const cardio = CARDIOS.find(c => c.id === id);
   if (id !== null) {
@@ -58,23 +67,28 @@ export function editarCardio({ id, minutos, ritmo = 'suave' }, ctx) {
     if (!Number.isInteger(minutos) || minutos < 1 || minutos > 60) return { error: 'Elige entre 1 y 60 minutos.' };
     if (!['suave', 'moderado'].includes(ritmo)) return { error: 'Elige un ritmo suave o moderado.' };
   }
+  const adelante = alcance === 'adelante';
   const plan = structuredClone(ctx.plan);
   let dia = plan.dias.find(d => d.fecha === ctx.hoy);
-  if (!dia && id === null) return { error: 'Hoy no hay cardio para quitar.' };
-  if (!dia) {
+  const proximos = adelante ? plan.dias.filter(d => d.fecha > ctx.hoy && d.tipo !== 'descanso' && (d.ejercicios || []).length) : [];
+  if (!dia && id === null && !proximos.some(d => d.cardio)) return { error: 'Hoy no hay cardio para quitar.' };
+  if (!dia && id !== null) {
     dia = { fecha: ctx.hoy, semana: Math.max(1, Math.floor((Date.parse(ctx.hoy) - Date.parse(plan.inicio)) / 604800000) + 1),
       foco: 'Cardio', lugar: ctx.respuestas.lugares?.find(l => l.principal)?.nombre || ctx.respuestas.lugares?.[0]?.nombre,
       ejercicios: [], calentamiento: [], estiramiento: [], racional: 'Cardio elegido por ti para hoy.' };
     plan.dias.push(dia); plan.dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
   }
-  dia.cardio = id === null ? null : `${cardio.nombre} ${minutos} minutos a ritmo ${ritmo}.`;
+  if (dia) dia.cardio = id === null ? null : `${cardio.nombre} ${minutos} minutos a ritmo ${ritmo}.`;
+  for (const d of proximos) d.cardio = id === null ? null : textoFijo(cardio, minutos, ritmo, d);
   // Solo bloquea lo que el cambio de cardio empeora: un problema que el plan ya tenía en otro día (por ejemplo, un
   // ejercicio repetido) no puede impedir agregar o quitar el cardio de hoy. Antes se revisaba el plan entero y el aviso
   // de un ejercicio repetido bloqueaba el cardio (beta, 2 de diciembre de 2026).
-  // El tiempo disponible sí se sigue revisando, como antes: el cardio no puede pasarse de los minutos de la persona.
+  // El tiempo es una estimación y el cardio lo pide la persona: pasarse de sus minutos es un aviso (la hoja muestra
+  // cuánto queda la sesión), no un veto, igual que en validarCambio (Francisco, 13 de octubre y 4 de diciembre de 2026).
   const clave = e => [e.codigo, e.fecha || '', e.ejercicio || '', e.musculo || ''].join('|');
-  const yaEstaban = new Set(validarPlan(ctx.plan, ctx).errores.map(clave));
-  const nuevos = validarPlan(plan, ctx).errores.filter(e => !yaEstaban.has(clave(e)));
+  const yaEstaban = new Set(validarPlan(ctx.plan, { ...ctx, edicionPersona: true }).errores.map(clave));
+  const nuevos = validarPlan(plan, { ...ctx, edicionPersona: true }).errores.filter(e => !yaEstaban.has(clave(e)));
   if (nuevos.length) return { error: nuevos.map(e => e.mensaje).join(' ') };
-  return { plan, texto: dia.cardio, minutosSesion: duracionSesion(dia) };
+  return { plan, texto: dia?.cardio ?? null, minutosSesion: dia ? duracionSesion(dia) : null, tiempo: ctx.derivados?.duracion_min ?? null, dias: proximos.length,
+    ...(adelante ? { cardioFijo: id === null ? null : { id, nombre: cardio.nombre, minutos, ritmo } } : {}) };
 }
