@@ -7,7 +7,7 @@
 import { E, hoy, esc, cambiarPlan, avisar, guardar, indice } from './comun.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { duracionSesion, minutosCardio } from '../nucleo/motor-plan.js';
-import { ajustarTiempo, hechasDelDia, filasTrasAjuste, minutosRestantes, duracionReal, RUEDA } from '../nucleo/tiempo-sesion.js';
+import { ajustarTiempo, hechasDelDia, filasTrasAjuste, minutosRestantes, duracionReal, conMinutosCardio, RUEDA } from '../nucleo/tiempo-sesion.js';
 import { factorRitmo, textoRitmo, accesoriosHoy, topeSeriesHoy } from './ritmo.js';
 import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
@@ -22,6 +22,11 @@ const R_ANILLO = 92, C = 120;
 export const firmaDe = d => JSON.stringify({ ejercicios: d.ejercicios, cardio: d.cardio ?? null });
 const redondear = n => Math.min(RUEDA.max, Math.max(RUEDA.min, Math.round(n / RUEDA.paso) * RUEDA.paso));
 const nombre = id => indice.porId.get(id)?.nombre || id;
+
+/** Si la sesión de hoy se puede ajustar: tiene pesas, o hoy se dejó en solo cardio (su base guardada sí las tiene). */
+export const ajustableHoy = dia => Boolean(dia?.ejercicios?.length) || Boolean(E.tiempoHoy?.[dia?.fecha]?.firma === firmaDe(dia) && E.tiempoHoy[dia.fecha].base?.ejercicios?.length);
+/** Hoy en solo cardio, elegido en Ajustar tiempo. */
+export const soloCardioHoy = dia => !dia?.ejercicios?.length && Boolean(dia?.cardio) && ajustableHoy(dia);
 
 /** La sesión del plan sin ajustar: la guardada al primer ajuste de hoy, mientras nadie haya cambiado el día de otra forma. */
 function baseDe(f, dia) {
@@ -40,7 +45,7 @@ function arco(desde, hasta) {
   return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R_ANILLO} ${R_ANILLO} 0 ${hasta - desde > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 }
 
-function ruedaHtml(v, planMin, pregunta, cambio = '') {
+function ruedaHtml(v, planMin, pregunta, cambio = '', extra = '') {
   const [mx, my] = punto(gradosDe(redondear(planMin)));
   return `<div class="tiempo-rueda" data-sin-arrastre>
     <button type="button" class="boton-icono tiempo-menos" data-paso="-1" aria-label="Cinco minutos menos">−</button>
@@ -56,7 +61,30 @@ function ruedaHtml(v, planMin, pregunta, cambio = '') {
     <button type="button" class="boton-icono tiempo-mas" data-paso="1" aria-label="Cinco minutos más">+</button>
   </div>
   ${cambio}
+  ${extra}
   <p class="tiempo-resumen pequeno" aria-live="polite"></p>`;
+}
+
+// Cuánto cardio va dentro de la sesión: una barra de pesas y cardio que se arrastra con el dedo, minuto a minuto, y una
+// casilla para escribir los minutos exactos. Las pesas se acomodan al resto del tiempo; "Sin cardio" y "Solo cardio"
+// son de un toque (Francisco, 4 de diciembre de 2026: "si quiero poner exactamente 16 minutos... cero cardio... cero
+// pesas... moviendo el dedo con una especie de slider").
+const nombreCardio = texto => (texto || '').split(/\d| en intervalos|:/)[0].trim() || 'Cardio';
+function cardioHtml(nombreC) {
+  return `<div class="tiempo-cardio">
+    <div class="tiempo-reparto-cab">
+      <span class="tiempo-reparto-pesas-txt"><i class="punto pesas" aria-hidden="true"></i>Pesas <b class="num" data-reparto-pesas></b></span>
+      <label class="tiempo-cardio-campo"><i class="punto cardio" aria-hidden="true"></i><span>${esc(nombreC)}</span>
+        <input type="number" inputmode="numeric" min="0" step="1" class="num" data-cardio-input aria-label="Minutos de ${esc(nombreC.toLowerCase())}"><span>min</span></label>
+    </div>
+    <div class="tiempo-reparto" role="slider" tabindex="0" aria-label="Minutos de cardio dentro de la sesión" aria-valuemin="0" data-reparto>
+      <span class="tiempo-reparto-pesas"></span><span class="tiempo-reparto-cardio"></span><span class="tiempo-reparto-asa" aria-hidden="true"></span>
+    </div>
+    <div class="tiempo-reparto-atajos">
+      <button type="button" class="enlace" data-cardio-atajo="0">Sin cardio</button>
+      <button type="button" class="enlace" data-cardio-atajo="todo">Solo cardio</button>
+    </div>
+  </div>`;
 }
 
 /** Qué cambia respecto de la sesión del plan, en pocas palabras. A mitad de la sesión cuenta solo lo que falta. */
@@ -65,6 +93,8 @@ function resumen(r, base, hechas, enCurso, delPlan = false, lleva = null) {
   const series = faltan(r.ejercicios), antes = faltan(base.ejercicios);
   const ejercicios = r.ejercicios.filter(e => !enCurso || e.series > (hechas[e.ejercicio_id]?.trabajo || 0)).length;
   const cardio = minutosCardio(r.cardio);
+  // Solo cardio: no hace falta la lista de lo que sale, son todas las pesas.
+  if (!r.ejercicios.length && cardio && !enCurso) return `Hoy solo cardio: ${nombreCardio(r.cardio).toLowerCase()} ${cardio} minutos, sin pesas. Unos ${r.minutos} minutos.`;
   const partes = [`${ejercicios} ejercicio${ejercicios === 1 ? '' : 's'}`, `${series} serie${series === 1 ? '' : 's'}${series !== antes ? ` (el plan trae ${antes})` : ''}`];
   if (r.cardio !== base.cardio) partes.push(cardio ? `cardio de ${cardio} min` : 'sin cardio');
   const fuera = r.quitados.length ? ` Hoy no van: ${r.quitados.map(nombre).join(', ')}.` : '';
@@ -123,7 +153,7 @@ export function volverAlPlan({ f = hoy(), alCambiar } = {}) {
  */
 export function abrirTiempo({ volver = null, alCambiar } = {}) {
   const f = hoy(), dia = E.plan && sesionDe(E.plan, f);
-  if (!dia?.ejercicios?.length) { avisar('Hoy no tienes una sesión con ejercicios para ajustar.'); return; }
+  if (!dia || !ajustableHoy(dia)) { avisar('Hoy no tienes una sesión con ejercicios para ajustar.'); return; }
   const { base, minutos: elegido } = baseDe(f, dia);
   const hechas = hechasDelDia(E.registro?.[f]);
   const marca = E.cardioHecho?.[f];
@@ -149,8 +179,21 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
   const pregunta = preguntaDe();
   const enTotal = () => (total() ? ' en total' : '');
   // La rueda va de 5 en 5: en la marca del plan, la sesión queda tal como viene (86 minutos no se recortan a 85).
-  const esPlan = n => n === redondear(mostrar(planMin));
-  const calcular = n => (esPlan(n) ? { ejercicios: structuredClone(base.ejercicios), cardio: base.cardio, minutos: planMin, quitados: [], agregados: [] } : ajustarTiempo(base, { minutos: aRestantes(n), ...opciones }));
+  // Minutos de cardio elegidos en la hoja: null mientras no se toquen (el cardio se ajusta solo, como siempre). Si hoy
+  // ya se eligió otro cardio, se parte de ese.
+  const cardioPlan = minutosCardio(base.cardio);
+  const conCardio = Boolean(base.cardio) && cardioPlan !== null && !cardioHecho;
+  let cm = conCardio && ajustada && (dia.cardio ?? null) !== base.cardio ? minutosCardio(dia.cardio) ?? 0 : null;
+  // Solo cardio: hoy se guardó sin pesas (o se elige en la barra). Lo más que puede durar el cardio es el tiempo elegido
+  // menos el calentamiento y la transición (a mitad de la sesión, lo que queda).
+  let sin = conCardio && ajustada && !dia.ejercicios.length;
+  const conUno = conMinutosCardio(base.cardio, 1);
+  const fijoSinPesas = enCurso ? minutosRestantes({ ejercicios: [], cardio: conUno }, hechas, false, ritmo) - 1
+    : (duracionReal({ ejercicios: [], cardio: conUno, calentamiento: base.calentamiento }, ritmo) ?? 11) - 1;
+  const maxCardio = n => Math.max(5, aRestantes(n) - fijoSinPesas);
+  const esPlan = n => n === redondear(mostrar(planMin)) && !sin && (cm == null || cm === cardioPlan);
+  const calcular = n => (esPlan(n) ? { ejercicios: structuredClone(base.ejercicios), cardio: base.cardio, minutos: planMin, quitados: [], agregados: [] }
+    : ajustarTiempo(base, { minutos: aRestantes(n), ...opciones, cardioMin: sin ? maxCardio(n) : cm == null ? null : Math.min(cm, maxCardio(n)), sinPesas: sin }));
   // Si la sesión no crece hasta lo pedido (el tope de lo razonable), el botón dice los minutos que de verdad tendrá.
   const textoBoton = n => { if (esPlan(n)) return `Dejar la sesión del plan (unos ${mostrar(planMin)} min${enTotal()})`; const r = calcular(n); return r.tope && mostrar(r.minutos) < n - 5 ? `Ajustar: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo razonable para hoy` : `Ajustar a ${n} minutos${enTotal()}`; };
   const textoCambio = () => (modo === 'total' ? `Llevas ${lleva} min · Ver tiempo restante` : 'Ver tiempo total');
@@ -162,7 +205,7 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
     notaOculta: true,
     nota: enCurso ? `Lo que ya hiciste se queda. Lo que falta del plan toma unos ${planMin} minutos${textoRitmo() ? `, ${textoRitmo()}` : ''}.`
       : `La sesión del plan toma unos ${planMin} minutos${textoRitmo() ? `, ${textoRitmo()}` : ''}. Con menos tiempo sale lo menos importante; con más, entran series y accesorios.`,
-    contenido: ruedaHtml(v, mostrar(planMin), pregunta, cambio),
+    contenido: ruedaHtml(v, mostrar(planMin), pregunta, cambio, conCardio ? cardioHtml(nombreCardio(base.cardio)) : ''),
     opciones: [
       { valor: 'aplicar', icono: icono('visto'), clase: 'confirmar', nombre: textoBoton(v) },
       { valor: 'indefinido', icono: icono('reloj'), nombre: 'Tengo tiempo indefinido' },
@@ -181,8 +224,57 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
     centro.querySelector('strong').textContent = v;
     centro.setAttribute('aria-valuenow', v); centro.setAttribute('aria-valuetext', `${v} minutos`);
     boton.lastChild.textContent = textoBoton(v);
-    texto.textContent = resumen(calcular(v), base, hechas, enCurso, esPlan(v), total() ? lleva : null);
+    const r = calcular(v);
+    texto.textContent = resumen(r, base, hechas, enCurso, esPlan(v), total() ? lleva : null);
+    if (conCardio) pintarCardio(r);
   };
+  // La barra: a la izquierda las pesas, a la derecha el cardio; el asa queda donde se cruzan. Muestra los minutos que de
+  // verdad quedan (los del ajuste automático mientras no se toque).
+  const reparto = hoja.querySelector('[data-reparto]'), campo = hoja.querySelector('[data-cardio-input]');
+  let escribiendo = false; // mientras se escribe, la casilla no se reescribe (el cursor no salta)
+  const pintarCardio = r => {
+    const max = maxCardio(v), c = sin ? max : Math.min(max, minutosCardio(r.cardio) ?? 0);
+    const pesas = sin ? 0 : Math.max(0, r.minutos - c - (c ? 2 : 0));
+    hoja.querySelector('[data-reparto-pesas]').textContent = r.ejercicios.length ? `${pesas} min` : 'sin pesas';
+    hoja.querySelector('.tiempo-reparto-pesas').style.flexGrow = String(max - c);
+    hoja.querySelector('.tiempo-reparto-cardio').style.flexGrow = String(c);
+    hoja.querySelector('.tiempo-reparto-asa').style.left = `${((max - c) / max) * 100}%`;
+    reparto.setAttribute('aria-valuemax', max); reparto.setAttribute('aria-valuenow', c);
+    reparto.setAttribute('aria-valuetext', c ? `${c} minutos de cardio${sin ? ', sin pesas' : ''}` : 'Sin cardio');
+    campo.max = max;
+    if (!escribiendo) campo.value = c;
+  };
+  // Elegir los minutos: 0 es sin cardio; el máximo, solo cardio (sin pesas).
+  const fijarCardio = n => {
+    const max = maxCardio(v);
+    cm = Math.min(max, Math.max(0, Math.round(n)));
+    sin = cm >= max;
+    pintar();
+  };
+  if (reparto) {
+    const desdeDedo = ev => {
+      const r = reparto.getBoundingClientRect(), max = maxCardio(v);
+      const x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+      // Cerca de los bordes, el extremo: así cero cardio o cero pesas salen sin apuntar al minuto.
+      fijarCardio(x > 0.97 ? 0 : x < 0.03 ? max : (1 - x) * max);
+    };
+    let arrastrando = false;
+    reparto.addEventListener('pointerdown', ev => { arrastrando = true; try { reparto.setPointerCapture(ev.pointerId); } catch { /* sigue sin captura */ } desdeDedo(ev); ev.preventDefault(); });
+    reparto.addEventListener('pointermove', ev => { if (arrastrando) desdeDedo(ev); });
+    const soltarBarra = () => { arrastrando = false; };
+    reparto.addEventListener('pointerup', soltarBarra); reparto.addEventListener('pointercancel', soltarBarra);
+    const actual = () => (sin ? maxCardio(v) : Number(reparto.getAttribute('aria-valuenow')) || 0);
+    reparto.addEventListener('keydown', ev => {
+      const d = { ArrowRight: -1, ArrowUp: 1, ArrowLeft: 1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[ev.key];
+      if (d) { fijarCardio(actual() + d); ev.preventDefault(); }
+      else if (ev.key === 'Home') { fijarCardio(0); ev.preventDefault(); }
+      else if (ev.key === 'End') { fijarCardio(maxCardio(v)); ev.preventDefault(); }
+    });
+    campo.addEventListener('input', () => { const n = parseInt(campo.value, 10); if (Number.isFinite(n)) { escribiendo = true; fijarCardio(n); escribiendo = false; } });
+    campo.addEventListener('blur', () => { campo.value = reparto.getAttribute('aria-valuenow'); });
+    campo.addEventListener('keydown', ev => { if (ev.key === 'Enter') campo.blur(); });
+    hoja.querySelectorAll('[data-cardio-atajo]').forEach(b => b.addEventListener('click', () => fijarCardio(b.dataset.cardioAtajo === 'todo' ? maxCardio(v) : 0)));
+  }
   const fijar = n => { const nuevo = Math.max(minimo(), redondear(n)); if (nuevo !== v) { v = nuevo; pintar(); } };
   // Total o restante: la rueda pasa al otro y se recuerda para la próxima vez.
   hoja.querySelector('[data-tiempo-modo]')?.addEventListener('click', ev => {
@@ -229,7 +321,9 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
   pintar();
 
   async function aplicar(minutos) {
-    const r = minutos === 'plan' ? calcular(redondear(mostrar(planMin))) : ajustarTiempo(base, { minutos: minutos == null ? null : aRestantes(minutos), ...opciones });
+    if (minutos === 'plan') { cm = null; sin = false; } // la sesión del plan trae su cardio y sus pesas
+    const r = minutos === 'plan' ? calcular(redondear(mostrar(planMin))) : ajustarTiempo(base, { minutos: minutos == null ? null : aRestantes(minutos), ...opciones,
+      cardioMin: sin ? maxCardio(minutos ?? v) : cm, sinPesas: sin });
     const mensaje = minutos === 'plan' ? 'Sesión de hoy de vuelta como venía en el plan.' : minutos == null ? `Sesión de hoy sin límite: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo más que rinde hoy.`
       : r.tope && mostrar(r.minutos) < minutos - 5 ? `Sesión de hoy ajustada: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo razonable para hoy.` : `Sesión de hoy ajustada a ${minutos} minutos${enTotal()}.`;
     // Se guarda el total: lo que queda más lo que ya pasó.

@@ -1,4 +1,6 @@
-import { E, $, R, ctxNucleo, cambiarPlan, avisar, recordarCardioFijo } from './comun.js';
+import { E, $, R, ctxNucleo, cambiarPlan, avisar, recordarCardioFijo, hoy } from './comun.js';
+import { sesionDe } from '../nucleo/agenda.js';
+import { minutosDe } from './ritmo.js';
 import { CARDIOS, motivoNoCardio, editarCardio } from '../nucleo/cardio.js';
 import { abrirHoja } from './hoja.js';
 import { hayImagen } from './imagenes.js';
@@ -43,7 +45,9 @@ function confirmar(accion, alCambiar) {
   // vienen y en los planes nuevos; "Solo hoy" no toca nada más.
   const siempre = accion.id !== null && !accion.alcance ? editarCardio({ ...accion, alcance: 'adelante' }, ctxNucleo()) : null;
   const quitarFijo = accion.id === null && accion.alcance === 'adelante';
-  const largo = r.minutosSesion ? ` La sesión de hoy quedaría en unos ${r.minutosSesion} minutos${r.tiempo && r.minutosSesion > r.tiempo ? `, más que tus ${r.tiempo}: si no alcanzas, acórtalo` : ''}.` : '';
+  // A tu ritmo, como el botón Ajustar tiempo: con los minutos del modelo, la nota decía 92 y el botón 97 sin el cardio.
+  const minutos = minutosDe(sesionDe(r.plan, hoy())) ?? r.minutosSesion;
+  const largo = minutos ? ` La sesión de hoy quedaría en unos ${minutos} minutos${r.tiempo && minutos > r.tiempo ? `, más que tus ${r.tiempo}: si no alcanzas, bájalo en Ajustar tiempo` : ''}.` : '';
   const nota = quitarFijo ? `Se quitaría el cardio de hoy y de ${r.dias} días que vienen, y tus planes nuevos lo pondrán solo si te sirve para tu objetivo.`
     : `${r.texto || 'Se quitaría el cardio de hoy.'}${largo}${siempre && !siempre.error ? ' En los próximos días de pierna va a ritmo suave.' : ''}`;
   const opciones = siempre && !siempre.error

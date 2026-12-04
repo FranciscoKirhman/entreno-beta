@@ -57,7 +57,7 @@ import { icono } from './iconos.js';
 import { miniatura } from './imagenes.js';
 import { NOMBRE_MUSCULO, lista, mayuscula, imagenesMusculos } from './musculos.js';
 import { seguir, abrirAjustarHoy } from './cambios-ui.js';
-import { abrirTiempo, etiquetaTiempo, firmaDe, volverAlPlan } from './tiempo-ui.js';
+import { abrirTiempo, etiquetaTiempo, firmaDe, volverAlPlan, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
 import { nombreAsistente, asistenteActual, imagenAsistente } from './cuestionario.js';
 import { capasAsistente } from '../nucleo/asistente-capas.js';
@@ -1198,10 +1198,10 @@ function sesionHoy(dia) {
       <button type="button" class="boton-icono" id="ver-detalles-sesion" aria-label="Detalles de la sesión">${icono('info')}</button>
     </div>
   </section>
-  ${dia.ejercicios.length && !guardada ? `<div class="fila-tiempo"><button type="button" class="boton chico boton-tiempo" id="ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>${esc(etiquetaTiempo(dia))}</span><b>Ajustar tiempo</b></button></div>` : ''}
+  ${ajustableHoy(dia) && !guardada ? `<div class="fila-tiempo"><button type="button" class="boton chico boton-tiempo" id="ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>${esc(etiquetaTiempo(dia))}</span><b>Ajustar tiempo</b></button></div>` : ''}
   ${vivaHtml(vivaActual, 'tiempo')}
   ${filaPasosHtml(dia, f, 'cal')}
-  ${dia.ejercicios.length ? '' : `<div class="sesion-vacia-estado">${icono('pesa')}<h2>Comienza</h2><p class="suave">Agrega un ejercicio para empezar tu sesión</p></div>`}
+  ${dia.ejercicios.length || soloCardioHoy(dia) ? '' : `<div class="sesion-vacia-estado">${icono('pesa')}<h2>Comienza</h2><p class="suave">Agrega un ejercicio para empezar tu sesión</p></div>`}
   <ol class="ejercicios-hoy">${dia.ejercicios.map((e, k) => ejercicioHoy(e, k, f, e.ejercicio_id ? anteriorEj(e.ejercicio_id, f, dia.foco, dia) : null, notas[idDe(e, k)] || {}, dia)).join('')}</ol>
   ${vivaHtml(vivaActual, null)}
   ${cardioHtml(dia.cardio)}
@@ -1556,7 +1556,7 @@ function enlazar(ir, dia) {
       titulo: dia.foco, volver: b,
       opciones: [
         { valor: 'ajustar', icono: icono('ajustes'), nombre: 'Ajustar hoy' },
-        ...(dia.ejercicios.length ? [{ valor: 'tiempo', icono: icono('reloj'), nombre: 'Ajustar el tiempo' }] : []),
+        ...(ajustableHoy(dia) ? [{ valor: 'tiempo', icono: icono('reloj'), nombre: 'Ajustar el tiempo' }] : []),
         { valor: 'detalles', icono: icono('info'), nombre: 'Detalles de la sesión' },
         ...(puedeElegirLugar(lugaresDe(R())) ? [{ valor: 'lugar', icono: icono('casa'), nombre: `Lugar: ${lugarDe(dia)?.nombre || ''}` }] : []),
         ...(dia.ejercicios.length > 1 ? [{ valor: 'ordenar', icono: icono('cambiar'), nombre: 'Ordenar ejercicios' }] : []),
@@ -1916,7 +1916,7 @@ function enlazar(ir, dia) {
   // El reloj de arriba es donde se busca el tiempo (Francisco, 9 de noviembre de 2026: "les cuesta encontrarlo"): primero
   // Ajustar tiempo, que queda a mano a mitad de sesión aunque se haya bajado, y después un temporizador suelto.
   raiz.querySelector('[data-temporizador]')?.addEventListener('click', ev => {
-    const volver = ev.currentTarget, ajustable = dia.ejercicios.length && !guardadaHoy(f);
+    const volver = ev.currentTarget, ajustable = ajustableHoy(dia) && !guardadaHoy(f);
     abrirHoja({
       titulo: 'Tiempo', volver,
       opciones: [

@@ -131,6 +131,8 @@ export function minutosRestantes({ ejercicios, cardio }, hechas = {}, cardioHech
  * @param hechas      hechasDelDia(registro): con algo hecho, los minutos son los que quedan
  * @param cardioHecho el cardio ya se marcó: no se toca
  * @param quitarCardio false: el cardio se acorta, pero no se quita (el ajuste automático al empezar)
+ * @param cardioMin   minutos de cardio elegidos (0 lo quita); null: el cardio se ajusta solo
+ * @param sinPesas    hoy solo cardio: fuera las pesas, salvo las series que ya se hicieron
  * @param ritmo       factor de tus últimas sesiones (ritmoPersonal); 1 es el modelo del plan
  * @param accesorios  ejercicios que pueden sumarse si sobra tiempo, del más al menos necesario, ya prescritos
  * @param porId       catálogo por id: con él rigen los topes (series por músculo y por sesión) y el core no sale
@@ -138,12 +140,16 @@ export function minutosRestantes({ ejercicios, cardio }, hechas = {}, cardioHech
  * @returns {{ejercicios, cardio, minutos, quitados: string[], agregados: string[], enCurso: boolean, tope: boolean}}
  *   tope: la sesión no crece más aunque haya tiempo (ya tiene lo razonable para hoy)
  */
-export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado, quitarCardio = true } = {}) {
+export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado, quitarCardio = true, cardioMin = null, sinPesas = false } = {}) {
   const enCurso = Object.values(hechas).some(h => h.empezado);
   let lista = structuredClone(base.ejercicios || []).sort((a, b) => a.orden - b.orden);
   let cardio = base.cardio ?? null;
   const cardioBase = minutosCardio(cardio);
-  const tocaCardio = !cardioHecho && cardioBase !== null && cardioBase > 0;
+  // Los minutos de cardio que la persona eligió en la hoja quedan fijos: las pesas se acomodan al resto del tiempo
+  // (Francisco, 4 de diciembre de 2026: "cuánto cardio quieren dentro de su sesión... más pesa o más cardio").
+  const fijo = cardioMin != null && !cardioHecho && cardioBase !== null;
+  if (fijo) cardio = conMinutosCardio(base.cardio, cardioMin);
+  const tocaCardio = !fijo && !cardioHecho && cardioBase !== null && cardioBase > 0;
   const hecho = e => hechas[e.ejercicio_id] || { trabajo: 0, empezado: false };
   const minimo = e => Math.max(hecho(e).trabajo, 1);
   const estimar = () => (enCurso ? minutosRestantes({ ejercicios: lista, cardio }, hechas, cardioHecho, ritmo)
@@ -164,7 +170,10 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
   const cardioA = n => { cardio = conMinutosCardio(base.cardio, n); };
   let tope = false;
 
-  if (minutos != null && estimar() > minutos) {
+  if (sinPesas) {
+    // Solo cardio: lo hecho se queda con sus series hechas; lo demás sale.
+    for (const e of [...lista]) { const h = hecho(e); if (h.trabajo > 0) e.series = h.trabajo; else quitar(e); }
+  } else if (minutos != null && estimar() > minutos) {
     // 1. El cardio baja hasta 10 minutos: es lo más fácil de achicar sin perder el estímulo de las pesas.
     if (tocaCardio) for (let n = cardioBase - 5; n >= CARDIO_MIN && sobra(); n -= 5) cardioA(n);
     // Una pareja nueva solo se ofrece si basta para que quepa, antes de quitar ejercicios o series.

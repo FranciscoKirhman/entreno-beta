@@ -10,7 +10,7 @@ import { estadoHoy, empezarHoy } from './hoy.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { elegirCardio } from './cardio-ui.js';
 import { proponer, elegirSesionDeHoy, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
-import { abrirTiempo, minutosDeBoton } from './tiempo-ui.js';
+import { abrirTiempo, minutosDeBoton, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { sufijo } from '../nucleo/unidades.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { minutosDe } from './ritmo.js';
@@ -76,8 +76,9 @@ function hoyHtml(s) {
   const d = s.dia;
   if (!d) return descansoHtml(s.proxima, { compacta: true });
   if (s.hechaEnHevy) return `${s.registradoHtml}<button type="button" class="boton" data-ir-sesion>Ver la sesión del plan</button>`;
-  const a = s.avance, hay = d.ejercicios.length > 0;
-  const estado = s.enCurso ? `En curso · ${a.hechas} de ${a.total} series` : s.guardada ? 'Guardada hoy' : `${d.ejercicios.length} ejercicio${d.ejercicios.length === 1 ? '' : 's'}`;
+  // Hoy en solo cardio (Ajustar tiempo, sin pesas): se ve el cardio y se puede volver a ajustar.
+  const a = s.avance, hay = d.ejercicios.length > 0, soloCardio = soloCardioHoy(d);
+  const estado = s.enCurso ? `En curso · ${a.hechas} de ${a.total} series` : s.guardada ? 'Guardada hoy' : soloCardio ? 'Hoy solo cardio' : `${d.ejercicios.length} ejercicio${d.ejercicios.length === 1 ? '' : 's'}`;
   const cambio = ultimoCambioDeHoy();
   return `<section class="tarjeta hoy-entrenar">
     <div class="hoy-entrenar-cab">
@@ -88,11 +89,11 @@ function hoyHtml(s) {
     ${s.enCurso ? '<button type="button" class="boton primario grande" data-ir-sesion>Seguir la sesión</button>'
       : s.guardada ? '<button type="button" class="boton grande" data-ir-sesion>Ver la sesión</button>'
       : '<button type="button" class="boton primario grande" data-empezar-hoy>Empezar</button>'}
-    ${hay && !s.guardada ? `<div class="hoy-entrenar-acciones">
+    ${ajustableHoy(d) && !s.guardada ? `<div class="hoy-entrenar-acciones">
       <button type="button" class="boton hoy-tiempo" id="hoy-ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>Ajustar tiempo</span><b class="num">${esc(minutosDeBoton(d))}</b></button>
       ${!s.enCurso && hayOtraSesionParaHoy() ? `<button type="button" class="boton hoy-cambiar" id="hoy-otra-sesion" aria-haspopup="dialog">${icono('cambiar')}<span>Cambiar sesión</span></button>` : ''}
     </div>` : ''}
-    ${hay ? `<ol class="hoy-entrenar-lista">${d.ejercicios.map(e => `<li><button type="button" data-ir-sesion="${esc(e.ejercicio_id || '')}" aria-label="${esc(`Ver ${nombreEj(e)} en la sesión de hoy`)}">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<span><strong>${esc(nombreEj(e))}</strong><small class="num">${esc(dosisDe(e))}</small></span></button></li>`).join('')}
+    ${hay || soloCardio ? `<ol class="hoy-entrenar-lista">${d.ejercicios.map(e => `<li><button type="button" data-ir-sesion="${esc(e.ejercicio_id || '')}" aria-label="${esc(`Ver ${nombreEj(e)} en la sesión de hoy`)}">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<span><strong>${esc(nombreEj(e))}</strong><small class="num">${esc(dosisDe(e))}</small></span></button></li>`).join('')}
       ${d.cardio ? `<li class="hoy-entrenar-cardio pequeno suave">${esc(d.cardio)}</li>` : ''}</ol>` : ''}
   </section>`;
 }

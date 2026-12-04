@@ -1050,6 +1050,27 @@ main:has(#vista-coach){padding-bottom:calc(var(--coach-redaccion-alto,100px) + v
 .tiempo-rueda .rueda{grid-column:2;grid-row:1}
 .tiempo-resumen{text-align:center;margin:0 4px 12px;color:var(--ink);min-height:2.9em;line-height:1.4}
 .tiempo-modo{display:block;min-height:44px;margin:0 auto 4px}
+/* Cardio dentro de la sesión (Ajustar tiempo): barra de pesas y cardio que se arrastra, y los minutos exactos. */
+.tiempo-cardio{margin:0 4px 10px;padding:10px 12px 4px;border-radius:14px;background:var(--surface-2)}
+.tiempo-reparto-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px;color:var(--ink-muted)}
+.tiempo-reparto-cab b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.tiempo-cardio-campo{display:flex;align-items:center;gap:6px;min-width:0}
+.tiempo-cardio-campo>span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tiempo-cardio-campo input{width:3.4em;min-height:44px;padding:0 6px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink);font:600 17px/1 var(--f-texto);text-align:center;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.tiempo-cardio-campo input::-webkit-inner-spin-button,.tiempo-cardio-campo input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.tiempo-cardio-campo input:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.punto{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;flex:none}
+.punto.pesas{background:var(--accent)}.punto.cardio{background:var(--good)}
+/* 44px de alto para el dedo; la barra visible es de 14px, con el asa donde se cruzan pesas y cardio. */
+.tiempo-reparto{position:relative;display:flex;align-items:center;gap:0;height:44px;margin:2px 11px 0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.tiempo-reparto:active{cursor:grabbing}
+.tiempo-reparto-pesas,.tiempo-reparto-cardio{height:14px;min-width:0;flex-basis:0}
+.tiempo-reparto-pesas{background:var(--accent);border-radius:7px 0 0 7px}
+.tiempo-reparto-cardio{background:var(--good);border-radius:0 7px 7px 0}
+.tiempo-reparto-asa{position:absolute;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.3),inset 0 0 0 1px var(--border);pointer-events:none}
+.tiempo-reparto:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
+.tiempo-reparto-atajos{display:flex;justify-content:space-between}
+.tiempo-reparto-atajos .enlace{min-height:44px;padding:0 2px;touch-action:manipulation}
 
 /* Ajuste en vivo (app/hoy.js, nucleo/sesion-viva.js): el cambio que viene, con su cuenta, y los ya hechos con su antes y ahora. */
 .ajuste-vivo{margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--accent-soft);color:var(--ink)}

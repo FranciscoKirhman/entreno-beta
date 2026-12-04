@@ -814,13 +814,14 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   for (const dia of diasPlan) {
     preparar(dia);
     const objetivoCardio = minutosCardio(dia.cardio) || 0;
-    // Recortar accesorios para respetar el tiempo; después ajustar el cardio al espacio disponible.
-    // Quien hace cardio (lo marcó en el cuestionario, tiene un cardio favorito o lo fijó "desde hoy, siempre") lo
-    // conserva: se le guardan al menos 10 minutos y se recortan accesorios antes. Antes solo se guardaba con un favorito,
-    // y como el tiempo real se estima con el ritmo de la persona, un plan de 90 minutos quedaba sin cardio las semanas 1
-    // a 3 (beta, 4 de diciembre de 2026). Si el cardio viene solo del objetivo, cede ante las pesas como antes.
-    const reserva = objetivoCardio > 0 && quiereCardio(r, indice) ? Math.min(objetivoCardio, CARDIO_MINIMO) + 2 : 0;
-    while (minutosDia({ ...dia, cardio: null }) + reserva > d.duracion_min && dia.ejercicios.length) {
+    // Recortar accesorios para respetar el tiempo; después ajustar el cardio al espacio disponible. Las pesas llenan el
+    // tiempo y el cardio no les quita series: quien hace cardio (lo marcó en el cuestionario, tiene un cardio favorito o
+    // lo fijó "desde hoy, siempre") lo hace encima, y la sesión dura un poco más (más abajo). Guardarle 10 minutos
+    // dentro del tiempo costaba unas 20 series por semana, y Francisco prefiere una sesión más larga (4 de diciembre de
+    // 2026: "no tengo problema en que mi sesión dure 120 minutos"); quien quiera otra mezcla la cambia en Ajustar tiempo.
+    // Con menos de una hora, el tiempo suele ser justo: el cardio va encima solo si lo fijó "desde hoy, siempre".
+    const encima = objetivoCardio > 0 && (Boolean(r.cardio_fijo?.nombre) || (d.duracion_min >= 60 && quiereCardio(r, indice)));
+    while (minutosDia({ ...dia, cardio: null }) > d.duracion_min && dia.ejercicios.length) {
       const protegido = e => (r.favoritos || []).includes(e.ejercicio_id) || (indice.porId.get(e.ejercicio_id)?.musculos_primarios || []).some(m => (r.musculos_prioridad || []).includes(m));
       const candidatos = dia.ejercicios.filter(e => !favoritos.has(e.ejercicio_id) || e.series > 1);
       const resguardo = e => (protegido(e) || (principalDe.get(dia.plantilla) === e.ejercicio_id && e.series > 3 && d.nivel === 'avanzado') ? 1 : 0);
@@ -837,7 +838,20 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       preparar(dia);
     }
     const disponible = Math.max(0, d.duracion_min - minutosDia({ ...dia, cardio: null }) - 2);
-    if (objetivoCardio > disponible) {
+    // Encima de las pesas: los minutos que fijó "desde hoy, siempre" o, si no fijó nada, 10. Sin pasar el margen que el
+    // validador acepta sobre el tiempo (con los minutos del modelo, como él los cuenta).
+    const margen = Math.min(15, Math.max(5, Math.round(d.duracion_min * 0.2)));
+    const cabeValidador = d.duracion_min + margen - duracionSesion({ ...dia, cardio: null }) - 2;
+    const sobre = encima ? Math.min(r.cardio_fijo?.minutos ? objetivoCardio : Math.min(objetivoCardio, CARDIO_MINIMO), cabeValidador) : 0;
+    if (encima && objetivoCardio > disponible && sobre >= 5) {
+      const n = Math.max(disponible, sobre);
+      // Los intervalos ("6 × 1 minuto fuerte...") no se acortan cambiando un número: pasan a ritmo cómodo.
+      const simple = /^[^\d:]+ (\d+)(?: a \d+)? minutos? /.test(dia.cardio);
+      if (n < objetivoCardio) dia.cardio = simple ? dia.cardio.replace(/(\d+)(?: a \d+)? minutos?/, `${n} minutos`) : `${dia.cardio.split(/\d| en intervalos|:/)[0].trim()} ${n} minutos a ritmo cómodo.`;
+      // Cuánto se pasa del tiempo por el cardio, para el resumen del plan (no se guarda).
+      const pasa = minutosDia(dia) - d.duracion_min;
+      if (pasa > 0) dia.cardio_encima = pasa;
+    } else if (objetivoCardio > disponible) {
       dia.cardio = disponible >= 5 ? `${dia.cardio.split(/\d| en intervalos|:/)[0].trim()} ${disponible} minutos a ritmo cómodo. Reducido para respetar tu tiempo.` : null;
       dia.nota_cardio = 'La dosis de cardio original no cabe en este tiempo. Puedes dedicarle una sesión aparte.';
     }
