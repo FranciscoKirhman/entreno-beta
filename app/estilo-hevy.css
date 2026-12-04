@@ -911,3 +911,9 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 .visto-dibujado.recien path{stroke-dasharray:24;stroke-dashoffset:24;animation:visto-trazo .5s .15s ease-out forwards}
 @keyframes visto-trazo{to{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){.visto-dibujado.recien path{animation:none;stroke-dashoffset:0}}
+/* Rango en dos líneas en las columnas angostas de lado 1 y lado 2 (app/hoy.js: enCeldaRango). */
+#vista-hoy .serie .celda-rango{position:relative;display:block;min-width:0}
+#vista-hoy .serie .celda-rango input{width:100%}
+#vista-hoy .serie .celda-rango input.rango-doble::placeholder{color:transparent}
+#vista-hoy .serie .celda-rango .rango-dos{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;font-size:13px;line-height:1.1;font-weight:500;color:var(--ink-muted);pointer-events:none;font-variant-numeric:tabular-nums}
+#vista-hoy .serie .celda-rango input.rango-doble:placeholder-shown + .rango-dos{display:flex}

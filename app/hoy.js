@@ -131,6 +131,12 @@ export function vistaHoy(ir, extra) {
   celebrarSiSeCompleto(f);
 }
 
+// Por lados, la columna de repeticiones es angosta y "10 a 15" no cabe en una línea (Francisco, 3 de diciembre de 2026:
+// "no dice ni 15"). Ahí el rango va en dos líneas ("10 a" y "15") sobre el campo vacío; al escribir desaparece.
+const enCeldaRango = (si, input, e) => (si
+  ? `<span class="celda-rango">${input}<span class="rango-dos" aria-hidden="true"><span>${esc(e.reps_min)} a</span><span>${esc(e.reps_max)}</span></span></span>`
+  : input);
+
 /** Si hay un ajuste de tiempo por decidir, la pantalla va a él y no al ejercicio: cambia la sesión entera y tiene que
  *  verse (propuestaTiempo). @returns true si fue. */
 function irAlAjustePendiente(f) {
@@ -1359,8 +1365,8 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
       <button type="button" class="tipo-serie" data-tipo-serie="${id}" data-i="${i}" aria-label="Serie ${etiq[i]}, ${TIPOS_SERIE[t].nombre.toLowerCase()}${r.record?.length && r.hecho ? ', récord' : ''}. Cambiar el tipo">${etiq[i]}${r.record?.length && r.hecho ? icono('trofeo', 'icono trofeo-serie') : ''}</button>
       ${copiar ? `<button type="button" class="antes num"${copiar} aria-label="${esc(`La vez anterior: ${antes} ${esfPrev}. Copiar a la serie ${etiq[i]}`)}">${antesHtml}</button>` : `<span class="antes num">${antesHtml}</span>`}
       ${seg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="kg" value="${esc(coma(enUnidad(r.kg)))}" placeholder="${esc(coma(enUnidad(kgGris)))}" aria-label="${nombreKg}, serie ${etiq[i]}">`}
-      <input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps"${seg ? ' data-tiempo' : ''}${conRango ? ' class="con-rango"' : ''} value="${esc(seg ? relojTexto(r.reps) : r.reps ?? '')}" placeholder="${esc(repsVista)}" aria-label="${seg ? 'Tiempo, en minutos y segundos' : dist ? 'Metros' : 'Repeticiones'}${lados ? ', lado 1' : ''}, serie ${etiq[i]}">
-      ${lados ? `<input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps2"${seg ? ' data-tiempo' : ''} value="${esc(seg ? relojTexto(r.reps2) : r.reps2 ?? '')}" placeholder="${esc(r.reps != null ? (seg ? relojTexto(r.reps) : r.reps) : repsVista)}" aria-label="${seg ? 'Tiempo' : 'Repeticiones'}, lado 2, serie ${etiq[i]}. Si lo dejas vacío, es igual al lado 1">` : ''}
+      ${enCeldaRango(lados && conRango, `<input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps"${seg ? ' data-tiempo' : ''}${conRango ? ` class="con-rango${lados ? ' rango-doble' : ''}"` : ''} value="${esc(seg ? relojTexto(r.reps) : r.reps ?? '')}" placeholder="${esc(repsVista)}" aria-label="${seg ? 'Tiempo, en minutos y segundos' : dist ? 'Metros' : 'Repeticiones'}${lados ? ', lado 1' : ''}, serie ${etiq[i]}">`, e)}
+      ${lados ? enCeldaRango(conRango, `<input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps2"${seg ? ' data-tiempo' : ''}${conRango && r.reps == null ? ' class="con-rango rango-doble"' : ''} value="${esc(seg ? relojTexto(r.reps2) : r.reps2 ?? '')}" placeholder="${esc(r.reps != null ? (seg ? relojTexto(r.reps) : r.reps) : repsVista)}" aria-label="${seg ? 'Tiempo' : 'Repeticiones'}, lado 2, serie ${etiq[i]}. Si lo dejas vacío, es igual al lado 1">`, e) : ''}
       ${seg ? (r.hecho || !ajuste('cronoFila') ? '<span aria-hidden="true"></span>' : `<button type="button" class="crono-serie" data-crono="${id}" data-i="${i}" aria-label="Contar los segundos de la serie ${etiq[i]}">${icono('reloj', 'icono')}</button>`) : dist || !conEsfuerzo ? '' : trabajo || sug?.prueba ? cajaEsfuerzo(id, i, r, e, etiq[i]) : '<span aria-hidden="true"></span>'}
       <button type="button" class="check" data-hecho="${id}" data-i="${i}" aria-pressed="${Boolean(r.hecho)}" aria-label="Serie ${etiq[i]} hecha">${r.hecho ? icono('visto', 'visto-serie') : ''}</button>
       ${sug?.prueba && !r.hecho ? '<p class="consejo prueba-aviso">Serie de prueba: tu peso de trabajo por 2. Anota cómo se sintió y ajusto el peso de hoy.</p>' : ''}
@@ -1647,7 +1653,8 @@ function enlazar(ir, dia) {
       if (r.hecho && r.comprobacion && nc?.prediccion && Number(r.reps) > 0) nc.comprobacion = { predichas: nc.prediccion, reales: Number(r.reps), kg: r.kg ?? null };
       lista[t.dataset.i] = r;
       // El lado 2 vacío muestra lo del lado 1: se supone igual mientras no se escriba otro.
-      if (t.dataset.c === 'reps') { const l2 = t.parentElement?.querySelector('[data-c="reps2"]'); if (l2 && !l2.value) l2.placeholder = t.value || l2.placeholder; }
+      // Con rango, el lado 2 deja de mostrar "10 a 15" en dos líneas y pasa a mostrar el número del lado 1.
+      if (t.dataset.c === 'reps') { const l2 = t.closest('.serie')?.querySelector('[data-c="reps2"]'); if (l2 && !l2.value) { l2.placeholder = t.value || l2.placeholder; if (l2.closest('.celda-rango')) { l2.classList.toggle('rango-doble', !t.value); l2.classList.toggle('con-rango', !t.value); } } }
       guardarPronto(); // cada tecla: se guarda al terminar de escribir (comun.js)
     } else if (t.dataset.nota && t.tagName === 'TEXTAREA') {
       if (t.dataset.visible !== undefined) {
