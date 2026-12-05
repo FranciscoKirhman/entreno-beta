@@ -1434,6 +1434,16 @@ const PASOS = [
   [/tor[aá]cica/i, () => PASOS_FRENTE.toracica()], [/90\s*\/\s*90 de cadera/i, () => PASOS_FRENTE.cadera9090()], [/rotaci[oó]n externa/i, () => PASOS_FRENTE.rotacionExterna()],
   [/cuello y trapecio/i, () => PASOS_FRENTE.cuelloTrapecio()], [/mu[ñn]eca/i, () => CALENTAMIENTOS.muneca()],
 ];
+// Pasos de calentamiento que son un ejercicio del catálogo con otra dosis: usan su animación y sus músculos (Francisco, 5
+// de diciembre de 2026: "sentadilla goblet mal explicado, sin animaciones"). Van después de PASOS: un estiramiento con el
+// mismo nombre gana.
+const PASOS_EJERCICIO = [
+  [/sentadilla goblet/i, 'sentadilla_goblet'], [/sentadilla (con tu peso|profunda)/i, 'sentadilla_corporal'],
+  [/zancada larga/i, 'zancadas_corporal'], [/buenos d[ií]as/i, 'buenos_dias'], [/elevaciones? de tal[oó]n/i, 'pantorrilla_de_pie'],
+  [/flexiones inclinadas/i, 'flexiones_inclinadas'], [/^flexiones/i, 'flexiones'], [/remo invertido/i, 'remo_invertido'],
+  [/remo con banda/i, 'remo_banda'], [/saltos de tijera|saltos suaves/i, 'saltos_tijera'],
+];
+const ejercicioDePaso = nombre => PASOS_EJERCICIO.find(([re]) => re.test(nombre))?.[1] || null;
 const cachePasos = new Map();
 /** La animación de un paso de calentamiento o estiramiento, por su nombre; null si no tiene. Los ensayos y las aproximaciones usan la del ejercicio. */
 export function animacionDePaso(paso) {
@@ -1444,7 +1454,7 @@ export function animacionDePaso(paso) {
   if (ej && MAPA[ej]) return animacionDe(ej);
   if (!nombre) return null;
   const [, crear] = PASOS.find(([re]) => re.test(nombre)) || [];
-  if (!crear) return null;
+  if (!crear) { const id = ejercicioDePaso(nombre); return id && MAPA[id] ? animacionDe(id) : null; }
   const clave = PASOS.findIndex(([re]) => re.test(nombre));
   if (!cachePasos.has(clave)) cachePasos.set(clave, crear());
   return cachePasos.get(clave);
@@ -1493,6 +1503,8 @@ export function musculosDePaso(paso, ejercicio = () => null) {
   const ej = id && MAPA[id] && !PASOS_PRIMERO.some(([re]) => re.test(nombre)) ? ejercicio(id) : null;
   if (ej) return { primarios: ej.musculos_primarios || [], secundarios: ej.musculos_secundarios || [], cadera: zonaCadera(ej) };
   const fila = MUSCULOS_PASOS.find(([re]) => re.test(nombre));
+  const comoEj = !fila && ejercicioDePaso(nombre) ? ejercicio(ejercicioDePaso(nombre)) : null;
+  if (comoEj) return { primarios: comoEj.musculos_primarios || [], secundarios: comoEj.musculos_secundarios || [], cadera: zonaCadera(comoEj) };
   return { primarios: fila?.[1] || [], secundarios: fila?.[2] || [], ...(/aductor|mariposa/i.test(nombre) ? { cadera: 'aductor' } : {}) };
 }
 

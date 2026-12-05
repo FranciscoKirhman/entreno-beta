@@ -64,9 +64,9 @@ export const ESCALERAS = {
     nombre: 'ensayo de la sentadilla', fase: ENS, zonas: ['rodilla', 'cadera'], cuidado: ['rodilla', 'tobillo', 'lumbar'], por_que: 'Ensaya la sentadilla del día con todo su recorrido antes de cargarla.',
     niveles: [
       { name: 'Sentadilla con tu peso por tramos, 15 repeticiones', how: 'Cinco hasta un cuarto del recorrido, cinco hasta la mitad y cinco completas, con los talones apoyados.', imagen: 'img/ejercicios/mini/sentadilla_corporal.webp', seg: 50 },
-      { name: 'Sentadilla goblet liviana con pausa, 8 repeticiones', how: 'Con una mancuerna liviana junto al pecho, baja y quédate 2 segundos abajo antes de subir.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 50, equipo: ['mancuernas'] },
-      { name: 'Sentadilla goblet bajando en 3 segundos, 6 repeticiones', how: 'La misma mancuerna liviana: baja contando 3 segundos, pausa de 1 abajo y sube con decisión.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 50, equipo: ['mancuernas'] },
-      { name: 'Sentadilla goblet y salto bajo, 3 × 3', how: 'Tres sentadillas goblet livianas y, sin peso, tres saltos verticales cortos aterrizando suave, como si cayeras en silencio. Tres veces.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 60, equipo: ['mancuernas'], salto: true },
+      { name: 'Sentadilla goblet liviana con pausa, 8 repeticiones', how: 'Una mancuerna liviana en vertical, tomada por la cabeza de arriba con las dos manos y pegada al pecho. Baja sentándote entre los talones, quédate 2 segundos abajo con los codos por dentro de las rodillas y sube.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 50, equipo: ['mancuernas'] },
+      { name: 'Sentadilla goblet bajando en 3 segundos, 6 repeticiones', how: 'La misma mancuerna liviana pegada al pecho: baja contando 3 segundos, quédate 1 segundo abajo y sube con decisión, empujando el suelo con todo el pie.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 50, equipo: ['mancuernas'] },
+      { name: 'Sentadilla goblet y salto bajo, 3 × 3', how: 'Haz 3 sentadillas goblet livianas, deja la mancuerna en el suelo y da 3 saltos cortos hacia arriba, cayendo suave con las rodillas dobladas. Eso es una vuelta: haz 3 vueltas.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 60, equipo: ['mancuernas'], salto: true },
     ],
   },
   bisagra: {
