@@ -86,6 +86,26 @@ export function correrSesiones(plan, desde, { dias = 1, hechas = [], maximo = 7 
   return { ok: true, plan: ordenar(nuevo), cambios, avisos };
 }
 
+/**
+ * Recupera hoy una sesión que quedó sin hacer en los últimos días (Francisco, 5 de diciembre de 2026: "el viernes tenía
+ * glúteo y no lo hice; quiero hacerlo hoy y el empuje mañana"): la de hoy y las que le siguen se corren un día, en
+ * cadena hasta un día libre, y la pendiente pasa a hoy. Lo hecho no se mueve.
+ */
+export function recuperarSesion(plan, de, hoy, { hechas = [] } = {}) {
+  if (de >= hoy) return { ok: false, plan, error: 'Solo se recupera una sesión de días anteriores.' };
+  if (hechas.includes(de)) return { ok: false, plan, error: 'Esa sesión ya está hecha.' };
+  if (!sesionDe(plan, de)?.ejercicios?.length) return { ok: false, plan, error: `No hay sesión el ${nombreDia(de)} ${Number(de.slice(8))}.` };
+  let base = plan, corridas = [];
+  if (sesionDe(plan, hoy)) {
+    const c = correrSesiones(plan, hoy, { dias: 1, hechas });
+    if (!c.ok) return c;
+    base = c.plan; corridas = c.cambios;
+  }
+  const m = moverSesion(base, de, hoy);
+  if (!m.ok) return m;
+  return { ok: true, plan: m.plan, cambios: [...m.cambios, ...corridas], corridas, avisos: m.avisos || [] };
+}
+
 /** Intercambia dos sesiones de fecha ("hoy hago torso y las piernas otro día"). */
 export function intercambiar(plan, fechaA, fechaB) {
   // Un día consigo mismo no cambia nada: antes el botón decía "Listo" sin haber hecho nada.
@@ -203,10 +223,18 @@ export function opcionesParaHoy(plan, hoy, { evitar = null } = {}) {
  * Quiere entrenar hoy, o hacer hoy otra sesión: las de los próximos 7 días, una por nombre, sin la de hoy ni lo ya hecho.
  * Si hoy hay sesión se intercambian los días; si no, la elegida se trae a hoy. Cada una trae la acción que lo hace.
  */
-export function sesionesParaHoy(plan, hoy, { hechas = [] } = {}) {
+export function sesionesParaHoy(plan, hoy, { hechas = [], pendientes = false } = {}) {
   const actual = sesionDe(plan, hoy);
   if (!plan?.dias?.length || (actual && hechas.includes(hoy))) return [];
   const fin = sumarDias(hoy, 7), vistas = new Set(actual?.ejercicios?.length ? [actual.foco] : []), out = [];
+  // Primero lo que quedó pendiente en los 3 días anteriores (la más reciente primero): se trae a hoy y lo de hoy se corre.
+  if (pendientes) for (const d of [...plan.dias].reverse()) {
+    if (d.fecha >= hoy || d.fecha < sumarDias(hoy, -3) || !d.ejercicios?.length || d.libre || hechas.includes(d.fecha) || vistas.has(d.foco)) continue;
+    const r = recuperarSesion(plan, d.fecha, hoy, { hechas });
+    if (!r.ok) continue;
+    vistas.add(d.foco);
+    out.push({ tipo: 'recuperar', fecha: d.fecha, foco: d.foco, ejercicios: d.ejercicios, avisos: r.avisos || [], corridas: r.corridas, accion: { tipo: 'recuperar', de: d.fecha, a: hoy } });
+  }
   for (const d of plan.dias) {
     if (d.fecha <= hoy || d.fecha > fin || !d.ejercicios?.length || d.libre || hechas.includes(d.fecha) || vistas.has(d.foco)) continue;
     const r = actual ? intercambiar(plan, hoy, d.fecha) : moverSesion(plan, d.fecha, hoy);

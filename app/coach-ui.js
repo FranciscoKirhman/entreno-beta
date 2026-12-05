@@ -756,7 +756,7 @@ async function decidir(accion, etiqueta, ir, { deNota } = {}) {
   if (r.plan && E.plan !== r.plan) aceptada = false;
   const cambio = Boolean(r.plan && !aviso) || r.marca?.valor === 'saltada';
   // Mover o intercambiar con un toque, sin otra pregunta: se puede deshacer ahí mismo.
-  const conDeshacer = r.plan && !aviso && ['intercambiar', 'mover'].includes(accion.accion?.tipo) && E.cambiosPlan?.[0]?.cuando;
+  const conDeshacer = r.plan && !aviso && ['intercambiar', 'mover', 'recuperar'].includes(accion.accion?.tipo) && E.cambiosPlan?.[0]?.cuando;
   if (conDeshacer) for (const m of E.chat) delete m.deshacer;
   E.chat.push({ rol: 'coach', app: true, texto: aviso || r.texto, opciones: r.opciones || (cambio ? irA(r.ir) : null), semana: r.semana || null, calendario: r.calendario || null, ...(conDeshacer ? { deshacer: conDeshacer } : {}), ...marca });
   guardar();

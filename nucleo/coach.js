@@ -6,7 +6,7 @@ import { alarmaCoach } from './alarma-coach.js';
 // cuando la persona confirma (y elige si es solo hoy o desde hoy en adelante, cuando corresponde).
 import { sufijo } from './unidades.js';
 import { normalizar } from './catalogo.js';
-import { marcarFaltada, moverSesion, intercambiar, opcionesParaHoy, sesionesParaHoy, sesionDe, sumarDias, diaSemana, nombreDia, nombreSimple, familia } from './agenda.js';
+import { marcarFaltada, moverSesion, intercambiar, recuperarSesion, opcionesParaHoy, sesionesParaHoy, sesionDe, sumarDias, diaSemana, nombreDia, nombreSimple, familia } from './agenda.js';
 import { alternativas, recortarSesion } from './checkin.js';
 import { evaluarDia, ajustarSesion, TEXTO_RECOMENDACION } from './bienestar.js';
 import { explicarEjercicio } from './explicar.js';
@@ -249,7 +249,7 @@ function opcionesAlternativa(ctx, fecha, id) {
 }
 
 // ── Cambios al plan: primero la vista previa, después la confirmación ──────────────
-const CAMBIAN_PLAN = new Set(['intercambiar', 'mover', 'falte', 'descanso_activo', 'ajustar_hoy', 'recortar_hoy', 'reemplazar_hoy', 'quitar_zona_hoy', 'descarga_temprana', ...CAMBIOS_SEMANA_A_MEDIAS]);
+const CAMBIAN_PLAN = new Set(['intercambiar', 'mover', 'recuperar', 'falte', 'descanso_activo', 'ajustar_hoy', 'recortar_hoy', 'reemplazar_hoy', 'quitar_zona_hoy', 'descarga_temprana', ...CAMBIOS_SEMANA_A_MEDIAS]);
 const fechaCorta = f => `${nombreDia(f)} ${Number(f.slice(8))}`;
 const prescCorta = e => `${e.nombre} ${e.series}×${e.reps_min}${e.reps_max !== e.reps_min ? ` a ${e.reps_max}` : ''}${sufijo(e)}`;
 const finDeSemana = f => sumarDias(f, (7 - diaSemana(f)) % 7);
@@ -291,6 +291,14 @@ export function calcularCambio(accion, ctx) {
       const foco = sesionDe(r.plan, accion.a).foco, ojo = r.avisos?.length ? ' Ojo: ' + r.avisos.join(' ') : '';
       if (accion.a === ctx.hoy) return { plan: r.plan, ir: 'hoy', confirmar: `Sí, hacer ${nombreSimple(foco)} hoy`, propone: `Hoy harías ${nombreSimple(foco)}, que estaba para el ${fechaCorta(accion.de)}.${ojo}`, hecho: `Listo: hoy haces ${nombreSimple(foco)}.` };
       return { plan: r.plan, ir: 'semana', confirmar: 'Sí, moverla', propone: `${foco} pasaría del ${fechaCorta(accion.de)} al ${fechaCorta(accion.a)}.${ojo}`, hecho: `Listo: ${foco} quedó para el ${fechaCorta(accion.a)}.` };
+    }
+    case 'recuperar': {
+      const r = recuperarSesion(plan, accion.de, accion.a, { hechas: ctx.hechas || [] });
+      if (!r.ok) return { error: r.error };
+      const foco = nombreSimple(sesionDe(r.plan, accion.a).foco), ojo = r.avisos?.length ? ' Ojo: ' + r.avisos.join(' ') : '';
+      const resto = r.corridas.length ? ` ${r.corridas.map((c, k) => { const n = nombreSimple(c.foco); return `${k ? n : n[0].toUpperCase() + n.slice(1)} pasa al ${fechaCorta(c.a)}`; }).join('; ')}.` : '';
+      return { plan: r.plan, ir: 'hoy', confirmar: `Sí, hacer ${foco} hoy`, propone: `Hoy harías ${foco}, que quedó pendiente del ${fechaCorta(accion.de)}.${resto}${ojo}`,
+        hecho: `Listo: hoy haces ${foco}.${resto}` };
     }
     case 'falte': case 'descanso_activo': {
       const r = marcarFaltada(plan, accion.fecha, { hoy: ctx.hoy, noPuedo, hechas: ctx.hechas || [] });

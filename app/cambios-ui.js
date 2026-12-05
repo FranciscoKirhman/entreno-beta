@@ -53,7 +53,7 @@ export const proponer = (accion, o) => seguir(aplicarOpcion(accion, ctxNucleo())
 
 const mayuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
 const fechaEnPalabras = f => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', timeZone: 'UTC' }).replace(',', '');
-export const hayOtraSesionParaHoy = () => Boolean(E.plan?.dias?.length && sesionesParaHoy(E.plan, hoy(), { hechas: ctxNucleo().hechas || [] }).length);
+export const hayOtraSesionParaHoy = () => Boolean(E.plan?.dias?.length && sesionesParaHoy(E.plan, hoy(), { hechas: ctxNucleo().hechas || [], pendientes: true }).length);
 // El último cambio hecho desde Entrenar, para ofrecer Deshacer ahí mismo mientras siga siendo el último del plan.
 let cambioDeHoy = null;
 export const ultimoCambioDeHoy = () => (cambioDeHoy && E.cambiosPlan?.[0]?.cuando === cambioDeHoy.cuando && cambioDeHoy.fecha === hoy() ? cambioDeHoy.texto : null);
@@ -73,14 +73,15 @@ export async function deshacerCambioDeHoy(alCambiar) {
  */
 export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } = {}) {
   const f = hoy(), ctx = ctxNucleo(), actual = sesionDe(E.plan, f);
-  const opciones = sesionesParaHoy(E.plan, f, { hechas: ctx.hechas || [] });
+  const opciones = sesionesParaHoy(E.plan, f, { hechas: ctx.hechas || [], pendientes: true });
   const conSesion = actual?.ejercicios?.length;
   abrirHoja({
     titulo: '¿Qué entrenas hoy?',
     volver,
     opciones: [
       ...opciones.map((o, i) => ({ valor: String(i), imagen: o.ejercicios?.[0]?.ejercicio_id ? srcMiniatura(o.ejercicios[0].ejercicio_id) : null, icono: icono('pesa'), nombre: mayuscula(nombreSimple(o.foco)),
-        detalle: conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasa al ${fechaEnPalabras(o.fecha)}` : `Estaba para el ${fechaEnPalabras(o.fecha)}` })),
+        detalle: o.tipo === 'recuperar' ? `Quedó pendiente del ${fechaEnPalabras(o.fecha)}${o.corridas?.length ? `. ${mayuscula(nombreSimple(o.corridas[0].foco))} pasa al ${fechaEnPalabras(o.corridas[0].a)}` : ''}`
+          : conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasa al ${fechaEnPalabras(o.fecha)}` : `Estaba para el ${fechaEnPalabras(o.fecha)}` })),
       ...(alVacia ? [{ valor: 'vacia', icono: icono('mas'), nombre: 'Sesión vacía', detalle: 'Eliges los ejercicios tú' }] : []),
     ],
     alElegir: async v => {
@@ -92,7 +93,7 @@ export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } =
       const guardado = cambiarPlan(r.plan, r.texto, nube);
       if (E.plan === r.plan) {
         E.mensaje = null;
-        cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto: conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasó al ${fechaEnPalabras(o.fecha)}.` : `La adelantaste desde el ${fechaEnPalabras(o.fecha)}.` };
+        cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto: o.tipo === 'recuperar' ? `La trajiste del ${fechaEnPalabras(o.fecha)}${o.corridas?.length ? `; ${nombreSimple(o.corridas[0].foco)} pasó al ${fechaEnPalabras(o.corridas[0].a)}` : ''}.` : conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasó al ${fechaEnPalabras(o.fecha)}.` : `La adelantaste desde el ${fechaEnPalabras(o.fecha)}.` };
         alCambiar?.();
       }
       const aviso = await guardado;
