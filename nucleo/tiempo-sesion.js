@@ -14,7 +14,7 @@ import { SERIES_SESION } from './fatiga-sesion.js';
 import { tipoDe } from './registro.js';
 import { mismoMovimiento } from './movimientos.js';
 
-export const RUEDA = { min: 15, max: 150, paso: 5 };
+export const RUEDA = { min: 15, max: 240, paso: 5 };
 const MAX_SERIES = 5, CARDIO_MIN = 10, CARDIO_EXTRA = 15, CARDIO_TOPE = 45;
 // Al alargar se alterna variedad y volumen: un accesorio para lo que menos lleva, una serie más en lo principal, otro
 // accesorio, más cardio... En el modo sin límite se suma un poco más que la sesión del plan, no todo lo que cabría.
@@ -50,7 +50,9 @@ const minutosCal = dia => (dia.calentamiento?.length ? minutosCalentamiento(dia.
 export function duracionReal(dia, ritmo = 1) {
   const cardio = minutosCardio(dia.cardio);
   if (cardio === null) return null;
-  return minutosCal(dia) + pesasReales(dia.ejercicios || [], ritmo) + cardio + (cardio ? 2 : 0);
+  // Sin pesas (solo cardio) no hay calentamiento de pesas ni cambio de una cosa a otra: el cardio parte suave solo.
+  const pesas = (dia.ejercicios || []).length > 0;
+  return (pesas ? minutosCal(dia) : 0) + pesasReales(dia.ejercicios || [], ritmo) + cardio + (cardio && pesas ? 2 : 0);
 }
 
 const mediana = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
@@ -133,6 +135,8 @@ export function minutosRestantes({ ejercicios, cardio }, hechas = {}, cardioHech
  * @param quitarCardio false: el cardio se acorta, pero no se quita (el ajuste automático al empezar)
  * @param cardioMin   minutos de cardio elegidos (0 lo quita); null: el cardio se ajusta solo
  * @param sinPesas    hoy solo cardio: fuera las pesas, salvo las series que ya se hicieron
+ * @param fijos       ids que la persona eligió hacer hoy: no salen, aunque no quepan (las series sí se pueden acortar)
+ * @param fuera       ids que la persona sacó hoy (la máquina está ocupada, no quiere): salen antes de calcular
  * @param ritmo       factor de tus últimas sesiones (ritmoPersonal); 1 es el modelo del plan
  * @param accesorios  ejercicios que pueden sumarse si sobra tiempo, del más al menos necesario, ya prescritos
  * @param porId       catálogo por id: con él rigen los topes (series por músculo y por sesión) y el core no sale
@@ -140,7 +144,7 @@ export function minutosRestantes({ ejercicios, cardio }, hechas = {}, cardioHech
  * @returns {{ejercicios, cardio, minutos, quitados: string[], agregados: string[], enCurso: boolean, tope: boolean}}
  *   tope: la sesión no crece más aunque haya tiempo (ya tiene lo razonable para hoy)
  */
-export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado, quitarCardio = true, cardioMin = null, sinPesas = false } = {}) {
+export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado, quitarCardio = true, cardioMin = null, sinPesas = false, fijos = [], fuera = [] } = {}) {
   const enCurso = Object.values(hechas).some(h => h.empezado);
   let lista = structuredClone(base.ejercicios || []).sort((a, b) => a.orden - b.orden);
   let cardio = base.cardio ?? null;
@@ -153,7 +157,7 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
   const hecho = e => hechas[e.ejercicio_id] || { trabajo: 0, empezado: false };
   const minimo = e => Math.max(hecho(e).trabajo, 1);
   const estimar = () => (enCurso ? minutosRestantes({ ejercicios: lista, cardio }, hechas, cardioHecho, ritmo)
-    : duracionReal({ ejercicios: lista, cardio, calentamiento: base.calentamiento }, ritmo) ?? 8 + pesasReales(lista, ritmo));
+    : duracionReal({ ejercicios: lista, cardio, calentamiento: base.calentamiento }, ritmo) ?? (lista.length ? 8 : 0) + pesasReales(lista, ritmo));
   const quitados = [], agregados = [], superseries = [];
   const quitar = e => {
     lista = lista.filter(x => x !== e);
@@ -162,10 +166,14 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
     if (e.superserie && lista.filter(x => x.superserie === e.superserie).length < 2) lista.forEach(x => { if (x.superserie === e.superserie) x.superserie = null; });
   };
   const sobra = () => minutos != null && estimar() > minutos;
+  // Lo que la persona eligió en la hoja manda sobre lo que sugiere la app (Francisco, 4 de diciembre de 2026: "en los
+  // gimnasios llenos uno elige los ejercicios donde puede ir directamente"). Lo ya empezado no sale.
+  const elegido = e => fijos.includes(e.ejercicio_id);
+  for (const e of [...lista]) if (fuera.includes(e.ejercicio_id) && !hecho(e).empezado) quitar(e);
   // El core va en todas las sesiones: con poco tiempo se acorta a 2 series, pero el último no sale antes que lo demás.
   const esCore = e => porId?.get(e.ejercicio_id)?.tipo === 'core';
   const ultimoCore = e => esCore(e) && lista.filter(esCore).length === 1;
-  const menosImportante = (protegerCore = true) => [...lista].filter(e => !hecho(e).empezado && !(protegerCore && ultimoCore(e)))
+  const menosImportante = (protegerCore = true) => [...lista].filter(e => !hecho(e).empezado && !elegido(e) && !(protegerCore && ultimoCore(e)))
     .sort((a, b) => b.prioridad - a.prioridad || b.orden - a.orden)[0];
   const cardioA = n => { cardio = conMinutosCardio(base.cardio, n); };
   let tope = false;
@@ -174,8 +182,6 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
     // Solo cardio: lo hecho se queda con sus series hechas; lo demás sale.
     for (const e of [...lista]) { const h = hecho(e); if (h.trabajo > 0) e.series = h.trabajo; else quitar(e); }
   } else if (minutos != null && estimar() > minutos) {
-    // 1. El cardio baja hasta 10 minutos: es lo más fácil de achicar sin perder el estímulo de las pesas.
-    if (tocaCardio) for (let n = cardioBase - 5; n >= CARDIO_MIN && sobra(); n -= 5) cardioA(n);
     // Una pareja nueva solo se ofrece si basta para que quepa, antes de quitar ejercicios o series.
     if (sobra() && porId) {
       const original = lista;
@@ -193,6 +199,9 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
     // 2. Fuera los accesorios (prioridad 3 o más) que no se han empezado, dejando al menos 3 ejercicios (y el core).
     const accesorio = () => { const e = menosImportante(); return e && e.prioridad >= 3 ? e : null; };
     while (sobra() && lista.length > 3 && accesorio()) quitar(accesorio());
+    // 2b. Recién después de los accesorios, el cardio baja hasta 10 minutos. Antes era lo primero que se acortaba, y el
+    // cardio es lo que más cuesta hacer: se cuida, no se recorta primero (Francisco, 4 de diciembre de 2026).
+    if (tocaCardio) for (let n = cardioBase - 5; n >= CARDIO_MIN && sobra(); n -= 5) cardioA(n);
     // 3. Dos series por ejercicio, desde lo menos importante: antes que sacar un básico o un secundario entero.
     for (const e of [...lista].sort((a, b) => b.prioridad - a.prioridad || b.orden - a.orden)) { if (!sobra()) break; e.series = Math.max(minimo(e), Math.min(e.series, 2)); }
     // 3b. Recién ahí, fuera lo demás de menor prioridad, con el mismo piso de 3 ejercicios.

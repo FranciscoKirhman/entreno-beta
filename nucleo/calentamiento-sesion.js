@@ -93,7 +93,7 @@ const equivalente = nombre => EQUIVALE.find(([re]) => re.test(nombre))?.[1] || n
  * (uno por zona, el más específico, primero) y aproximación solo del primer ejercicio principal. Antes duraba unos 20 minutos siempre, y en una
  * sesión de 45 dejaba lugar para tres ejercicios.
  */
-export function calentamientoDeSesion({ dia, porId, equipo = [], bloqueadas = new Set(), cuidado = new Set(), cargas = {}, opcionesCarga = {}, minutos = null, niveles = {}, nivelPersona = 'intermedio' }) {
+export function calentamientoDeSesion({ dia, porId, equipo = [], bloqueadas = new Set(), cuidado = new Set(), cargas = {}, opcionesCarga = {}, minutos = null, niveles = {}, nivelPersona = 'intermedio', veces = {} }) {
   const corta = Number(minutos) > 0 && Number(minutos) <= 60;
   // En sesiones cortas cada minuto de calentamiento general es uno menos de pesas: se queda en 2 o 3 ejercicios, y lo
   // más largo del calentamiento va en las series de aproximación de cada ejercicio, que preparan justo lo que sigue.
@@ -159,7 +159,7 @@ export function calentamientoDeSesion({ dia, porId, equipo = [], bloqueadas = ne
   const desdeEscalera = (clave, extra = {}) => {
     const esc = ESCALERAS[clave];
     if (esc.zonas.some(z => bloqueadas.has(z))) return null;
-    const n = pasoDeEscalera(clave, { nivel: nivelDe(clave), equipo, cuidado, sinSaltos: nivelPersona === 'principiante' });
+    const n = pasoDeEscalera(clave, { nivel: nivelDe(clave), equipo, cuidado, sinSaltos: nivelPersona === 'principiante', vez: veces[clave] || 0 });
     if (!n || pasos.some(p => p.clave === (clave === 'temperatura' ? 'temperatura' : `esc:${clave}`))) return null;
     const por_que = n.molestia ? `Por tu molestia de ${NOMBRE_ZONA[n.molestia] || n.molestia}, va en el nivel más suave mientras dure. ${esc.por_que}` : esc.por_que;
     const paso = { clave: clave === 'temperatura' ? 'temperatura' : `esc:${clave}`, name: n.name, how: n.how, por_que, fase: esc.fase, imagen: n.imagen, seg_estimados: n.seg,

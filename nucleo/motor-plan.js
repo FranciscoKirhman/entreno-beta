@@ -819,8 +819,8 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     // lo fijó "desde hoy, siempre") lo hace encima, y la sesión dura un poco más (más abajo). Guardarle 10 minutos
     // dentro del tiempo costaba unas 20 series por semana, y Francisco prefiere una sesión más larga (4 de diciembre de
     // 2026: "no tengo problema en que mi sesión dure 120 minutos"); quien quiera otra mezcla la cambia en Ajustar tiempo.
-    // Con menos de una hora, el tiempo suele ser justo: el cardio va encima solo si lo fijó "desde hoy, siempre".
-    const encima = objetivoCardio > 0 && (Boolean(r.cardio_fijo?.nombre) || (d.duracion_min >= 60 && quiereCardio(r, indice)));
+    // Con cualquier tiempo: el cardio se incentiva, no se recorta (Francisco, 4 de diciembre de 2026).
+    const encima = objetivoCardio > 0 && quiereCardio(r, indice);
     while (minutosDia({ ...dia, cardio: null }) > d.duracion_min && dia.ejercicios.length) {
       const protegido = e => (r.favoritos || []).includes(e.ejercicio_id) || (indice.porId.get(e.ejercicio_id)?.musculos_primarios || []).some(m => (r.musculos_prioridad || []).includes(m));
       const candidatos = dia.ejercicios.filter(e => !favoritos.has(e.ejercicio_id) || e.series > 1);
@@ -847,12 +847,12 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       const n = Math.max(disponible, sobre);
       // Los intervalos ("6 × 1 minuto fuerte...") no se acortan cambiando un número: pasan a ritmo cómodo.
       const simple = /^[^\d:]+ (\d+)(?: a \d+)? minutos? /.test(dia.cardio);
-      if (n < objetivoCardio) dia.cardio = simple ? dia.cardio.replace(/(\d+)(?: a \d+)? minutos?/, `${n} minutos`) : `${dia.cardio.split(/\d| en intervalos|:/)[0].trim()} ${n} minutos a ritmo cómodo.`;
+      if (n < objetivoCardio) dia.cardio = simple ? dia.cardio.replace(/(\d+)(?: a \d+)? minutos?/, `${n} minutos`) : `${dia.cardio.split(/\d| en intervalos|:/)[0].trim()} ${n} minutos.`;
       // Cuánto se pasa del tiempo por el cardio, para el resumen del plan (no se guarda).
       const pasa = minutosDia(dia) - d.duracion_min;
       if (pasa > 0) dia.cardio_encima = pasa;
     } else if (objetivoCardio > disponible) {
-      dia.cardio = disponible >= 5 ? `${dia.cardio.split(/\d| en intervalos|:/)[0].trim()} ${disponible} minutos a ritmo cómodo. Reducido para respetar tu tiempo.` : null;
+      dia.cardio = disponible >= 5 ? `${dia.cardio.split(/\d| en intervalos|:/)[0].trim()} ${disponible} minutos.` : null;
       dia.nota_cardio = 'La dosis de cardio original no cabe en este tiempo. Puedes dedicarle una sesión aparte.';
     }
   }
@@ -933,13 +933,11 @@ export const quiereCardio = (r, indice) => Boolean(r.cardio_fijo?.nombre) || (r.
 
 function cardioPara(r, indice, equipo) {
   const para = r.cardio_para;
-  // El cardio fijado "desde hoy, siempre" manda: la misma actividad y los mismos minutos, suave en los días de pierna.
+  // El cardio fijado "desde hoy, siempre" manda: la misma actividad y los mismos minutos, después de las pesas.
   const fijo = r.cardio_fijo;
   const ejFijo = fijo?.id ? indice.porId.get(fijo.id) : null;
   if (fijo?.nombre && Number.isInteger(fijo.minutos) && fijo.minutos > 0 && (!ejFijo || tieneEquipo(ejFijo, equipo))) {
-    return x => (/^pierna|^gluteo/.test(x.plantilla)
-      ? `${fijo.nombre} ${fijo.minutos} minutos a ritmo suave, solo para soltar.`
-      : `${fijo.nombre} ${fijo.minutos} minutos a ritmo ${fijo.ritmo === 'moderado' ? 'moderado' : 'suave'}. Después de las pesas.`);
+    return () => `${fijo.nombre} ${fijo.minutos} minutos. Después de las pesas.`;
   }
   const hace = (r.cardio_actual || []).filter(c => c !== 'ninguno');
   // Los cardios marcados como favoritos (y que se pueden hacer ahí) mandan; si son varios, se turnan entre los días.

@@ -49,23 +49,23 @@ export function motivoNoCardio(cardio, ctx) {
   return null;
 }
 
-/** Días de pierna: el cardio que se repite va suave, para soltar, porque las piernas ya trabajaron. */
-const esDiaPierna = d => /^pierna|^gluteo/.test(d.plantilla || '') || /pierna|glúteo/i.test(d.foco || '');
-const textoFijo = (c, minutos, ritmo, dia) => `${c.nombre} ${minutos} minutos a ritmo ${esDiaPierna(dia) ? 'suave' : ritmo}.`;
+// El ritmo (suave o moderado) no cambiaba nada en el plan y era un paso más antes de hacer cardio (Francisco, 4 de
+// diciembre de 2026: "nunca ha sido importante... no entiendo por qué existe"). El texto dice la actividad y los minutos.
+const textoCardio = (c, minutos) => `${c.nombre} ${minutos} minutos.`;
+export const CARDIO_MAX_MINUTOS = 600; // sin tope en la práctica (Francisco, 5 de diciembre de 2026: "podrían ser ilimitados"); 10 horas evita un error de tipeo
 
 /**
  * Agrega, cambia o quita el cardio. alcance 'hoy' (por defecto) toca solo hoy; 'adelante' también deja ese cardio en
  * todos los días de entrenamiento que vienen del plan y devuelve cardioFijo, para que los planes nuevos lo mantengan
  * (respuestas.cardio_fijo). Con id null y 'adelante' se quita de hoy y de los días que vienen.
  */
-export function editarCardio({ id, minutos, ritmo = 'suave', alcance = 'hoy' }, ctx) {
+export function editarCardio({ id, minutos, alcance = 'hoy' }, ctx) {
   if (!ctx.plan?.dias?.length || ctx.plan.bloqueado) return { error: 'Primero arma tu plan.' };
   const cardio = CARDIOS.find(c => c.id === id);
   if (id !== null) {
     const motivo = motivoNoCardio(cardio, ctx);
     if (motivo) return { error: motivo };
-    if (!Number.isInteger(minutos) || minutos < 1 || minutos > 60) return { error: 'Elige entre 1 y 60 minutos.' };
-    if (!['suave', 'moderado'].includes(ritmo)) return { error: 'Elige un ritmo suave o moderado.' };
+    if (!Number.isInteger(minutos) || minutos < 1 || minutos > CARDIO_MAX_MINUTOS) return { error: `Elige entre 1 y ${CARDIO_MAX_MINUTOS} minutos.` };
   }
   const adelante = alcance === 'adelante';
   const plan = structuredClone(ctx.plan);
@@ -78,8 +78,8 @@ export function editarCardio({ id, minutos, ritmo = 'suave', alcance = 'hoy' }, 
       ejercicios: [], calentamiento: [], estiramiento: [], racional: 'Cardio elegido por ti para hoy.' };
     plan.dias.push(dia); plan.dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
   }
-  if (dia) dia.cardio = id === null ? null : `${cardio.nombre} ${minutos} minutos a ritmo ${ritmo}.`;
-  for (const d of proximos) d.cardio = id === null ? null : textoFijo(cardio, minutos, ritmo, d);
+  if (dia) dia.cardio = id === null ? null : textoCardio(cardio, minutos);
+  for (const d of proximos) d.cardio = id === null ? null : textoCardio(cardio, minutos);
   // Solo bloquea lo que el cambio de cardio empeora: un problema que el plan ya tenía en otro día (por ejemplo, un
   // ejercicio repetido) no puede impedir agregar o quitar el cardio de hoy. Antes se revisaba el plan entero y el aviso
   // de un ejercicio repetido bloqueaba el cardio (beta, 2 de diciembre de 2026).
@@ -90,5 +90,8 @@ export function editarCardio({ id, minutos, ritmo = 'suave', alcance = 'hoy' }, 
   const nuevos = validarPlan(plan, { ...ctx, edicionPersona: true }).errores.filter(e => !yaEstaban.has(clave(e)));
   if (nuevos.length) return { error: nuevos.map(e => e.mensaje).join(' ') };
   return { plan, texto: dia?.cardio ?? null, minutosSesion: dia ? duracionSesion(dia) : null, tiempo: ctx.derivados?.duracion_min ?? null, dias: proximos.length,
-    ...(adelante ? { cardioFijo: id === null ? null : { id, nombre: cardio.nombre, minutos, ritmo } } : {}) };
+    ...(adelante ? { cardioFijo: id === null ? null : { id, nombre: cardio.nombre, minutos } } : {}) };
 }
+
+/** El texto del cardio sin el ritmo que traían los planes viejos ("a ritmo suave"): el ritmo no se pide (Francisco, 4 de diciembre de 2026). */
+export const sinRitmo = texto => String(texto || '').replace(/,?\s*(?:(?:a|con) )?(?:un )?ritmo (?:suave|moderado|c[oó]modo|tranquilo)(?: a moderado)?/gi, '').replace(/\s*Reducido para respetar tu tiempo\.?/gi, '').replace(/\s+\./g, '.').trim();

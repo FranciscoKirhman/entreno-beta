@@ -1071,6 +1071,31 @@ main:has(#vista-coach){padding-bottom:calc(var(--coach-redaccion-alto,100px) + v
 .tiempo-reparto:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
 .tiempo-reparto-atajos{display:flex;justify-content:space-between}
 .tiempo-reparto-atajos .enlace{min-height:44px;padding:0 2px;touch-action:manipulation}
+/* Elegir ejercicios (Ajustar tiempo): la persona saca o pone cada uno; la app solo sugiere. */
+.tiempo-ejercicios{margin:0 4px 12px;border-radius:14px;background:var(--surface-2)}
+.tiempo-ejercicios>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:0 12px;font-weight:600;cursor:pointer;list-style:none}
+.tiempo-ejercicios>summary::-webkit-details-marker{display:none}
+.tiempo-ejercicios>summary::after{content:'';width:8px;height:8px;margin-left:4px;border-right:2px solid var(--ink-muted);border-bottom:2px solid var(--ink-muted);transform:rotate(45deg) translateY(-2px);transition:transform .2s cubic-bezier(.16,1,.3,1)}
+.tiempo-ejercicios[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
+.tiempo-ejercicios>summary>span:last-of-type{margin-left:auto}
+.tiempo-ejercicios>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:14px}
+.tiempo-ejercicios>p{margin:0 12px 6px}
+.tiempo-ej-lista{list-style:none;margin:0;padding:0 6px 6px}
+.tiempo-ej{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line)}
+.tiempo-ej-va{flex:1;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0;touch-action:manipulation}
+.tiempo-ej-va:disabled{cursor:default}
+.tiempo-ej-va:focus-visible,.tiempo-ej-cambiar:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px}
+.tiempo-ej-check{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--border);color:var(--accent-ink);transition:background .15s,box-shadow .15s}
+.tiempo-ej-va[aria-pressed="true"] .tiempo-ej-check{background:var(--accent);box-shadow:none}
+.tiempo-ej-check .icono{width:15px;height:15px}
+.tiempo-ej .miniatura{width:40px;height:40px;flex:none}
+.tiempo-ej-texto{display:flex;flex-direction:column;min-width:0}
+.tiempo-ej-texto strong{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tiempo-ej-texto small{color:var(--ink-muted);font-size:13px}
+.tiempo-ej.fuera .tiempo-ej-texto strong{color:var(--ink-muted)}
+.tiempo-ej.fuera .miniatura{opacity:.45}
+.tiempo-ej-cambiar{flex:none;min-height:44px;padding:0 8px}
+@media (prefers-reduced-motion:reduce){.tiempo-ejercicios>summary::after,.tiempo-ej-check{transition:none}}
 
 /* Ajuste en vivo (app/hoy.js, nucleo/sesion-viva.js): el cambio que viene, con su cuenta, y los ya hechos con su antes y ahora. */
 .ajuste-vivo{margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--accent-soft);color:var(--ink)}
@@ -1130,3 +1155,37 @@ button.ej-semana{min-height:44px}
 .filas-pasado.seg.lados{grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 36px}
 .brazos-pasado{margin:4px 0 8px}
 .brazos-pasado button{min-width:0;min-height:34px;padding:0 12px;font-size:14px;color:var(--ink)}
+
+/* Premios del cardio, el calentamiento y el estiramiento (app/premios-ui.js). La meta de la semana vive en la tarjeta
+   de cardio; al lograr algo sube una tarjeta con la racha y los hitos nuevos. */
+.premios-cardio{margin:2px 0 10px}
+.premios-cardio-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px;color:var(--ink-muted)}
+.premios-cardio-cab strong{color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums}
+.racha{display:inline-flex;align-items:center;gap:3px;padding:2px 9px 2px 6px;border-radius:999px;background:var(--warning-soft);color:var(--warning);font-weight:700;font-variant-numeric:tabular-nums}
+.racha .icono{width:16px;height:16px}
+.premios-barra{height:8px;margin:6px 0 4px;border-radius:4px;background:var(--fill);overflow:hidden}
+.premios-barra i{display:block;height:100%;border-radius:4px;background:var(--good);transition:width .7s cubic-bezier(.16,1,.3,1)}
+.premios-barra.grande{height:10px;margin:10px 0 2px}
+.premios-cardio p{margin:2px 0 0}
+
+.premio{--tono:var(--good);--tono-suave:var(--good-soft);position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:9;max-width:536px;margin:0 auto;padding:14px 14px 12px;border-radius:20px;background:var(--surface);color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.25),0 0 0 1px var(--line);opacity:0;translate:0 -24px;scale:.96;transition:opacity .25s ease-out,translate .42s cubic-bezier(.16,1,.3,1),scale .42s cubic-bezier(.16,1,.3,1);cursor:pointer}
+.premio.visible{opacity:1;translate:0 0;scale:1}
+.premio-est{--tono:var(--serie-1);--tono-suave:color-mix(in srgb,var(--serie-1) 16%,var(--surface))}
+.premio-cal{--tono:var(--accent);--tono-suave:var(--accent-soft)}
+.premio-cab{display:flex;align-items:center;gap:12px}
+.premio-cab>div{flex:1;min-width:0}
+.premio-icono{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--tono-suave);color:var(--tono)}
+.premio-icono .icono{width:26px;height:26px}
+.premio-titulo{display:block;font-size:19px;font-weight:700;letter-spacing:-.01em}
+.premio-linea{margin:2px 0 0;font-size:15px;color:var(--ink-muted)}
+.premio-linea b{color:var(--ink);font-variant-numeric:tabular-nums}
+.premio-cerrar{flex:none;color:var(--ink-muted)}
+.premio .premios-barra i{background:var(--tono)}
+.premio-racha{display:flex;align-items:center;gap:6px;margin:10px 0 0;font-weight:600;color:var(--warning)}
+.premio-racha .icono{width:18px;height:18px}
+.premio-racha b{font-variant-numeric:tabular-nums}
+.premio-hitos{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.premio-hitos li{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:var(--tono-suave);font-weight:600}
+.premio-hitos .icono{flex:none;width:20px;height:20px;color:#C8912A}
+.premio-proximo{margin:8px 0 0;font-size:14px;color:var(--ink-muted)}
+@media (prefers-reduced-motion:reduce){.premio{transition:none;translate:none;scale:none}.premios-barra i{transition:none}}

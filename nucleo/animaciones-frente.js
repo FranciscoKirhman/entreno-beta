@@ -745,6 +745,30 @@ export const PASOS_FRENTE = {
       return pose(c, brazos, { equipo: [placa(v3(0, 0.45, 0.06), v3(0.22, 0, 0), v3(0, 0, 0.18), 'tapiz', { profundidad: -0.5 }), poste(0, 0.06, 0.42, { profundidad: -0.6 })] });
     },
   }),
+  /** Hombro cruzado frente al pecho: de pie, un brazo estirado cruza el pecho y la otra mano lo acerca desde el codo. */
+  hombroCruzado: () => ({
+    vista: 'frente', camara: { inclinacion: 6 }, fases: RITMOS.mantiene,
+    pose(s, m, fase, enFase = 0) {
+      const r = fase?.respira ? Math.sin(enFase * Math.PI * 2) * 0.012 : 0, u = suave(s);
+      const c = dePie(m, { abiertas: 0.06 }), [hI, hD] = c.hombros;
+      const colgando = (h, l) => sum(h, v3(l * 0.06, -(m.brazo + m.antebrazo) * 0.97, 0.04));
+      const cruzada = sum(hD, v3(-0.5 - r, -0.06, 0.2));
+      const der = brazo(m, hD, mezcla(colgando(hD, 1), cruzada, u), v3(0, -0.2, 1));
+      const izq = brazo(m, hI, mezcla(colgando(hI, -1), sum(der.codo, v3(0.03, -0.03, 0.07)), u), v3(-1, -0.8, 0.4));
+      return pose(c, [izq, der]);
+    },
+  }),
+  /** Aductores en zancada lateral: los pies bien abiertos, la cadera baja hacia un lado y la otra pierna queda estirada. */
+  aductorLateral: () => ({
+    vista: 'frente', camara: { inclinacion: 6 }, fases: RITMOS.mantiene,
+    pose(s, m, fase, enFase = 0) {
+      const r = fase?.respira ? Math.sin(enFase * Math.PI * 2) * 0.008 : 0, u = suave(s);
+      const c = dePie(m, { abiertas: 0.42, desplaza: mix(0, 0.24, u) + r, flexion: mix(0.04, 0.24, u), opciones: { arriba: v3(-0.05 * u, 1, 0.3 * u) } });
+      const muslo = i => sum(c.piernas[i].rodilla, por(dif(c.caderas[i], c.piernas[i].rodilla), 0.3), v3(0, 0, 0.06));
+      const brazos = [0, 1].map(i => brazo(m, c.hombros[i], muslo(1), v3(i ? 1 : -1, -0.4, 0.2)));
+      return pose(c, brazos, { equipo: [cuadro([v3(-0.9, 0, -0.4), v3(0.9, 0, -0.4), v3(0.9, 0, 0.6), v3(-0.9, 0, 0.6)], 'banda', { profundidad: -2, encuadra: false, opacidad: 0.35 })] });
+    },
+  }),
   /** Movilidad de cuello: sentado y erguido, la cabeza gira unos 30° a cada lado con el tronco quieto. */
   cuello: () => ({
     vista: 'frente', camara: { inclinacion: 24, z0: 0.42 }, fases: RITMOS.lados,

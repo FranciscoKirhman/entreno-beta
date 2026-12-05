@@ -9,7 +9,8 @@ import { sesionDe } from '../nucleo/agenda.js';
 import { duracionSesion, minutosCardio } from '../nucleo/motor-plan.js';
 import { ajustarTiempo, hechasDelDia, filasTrasAjuste, minutosRestantes, duracionReal, conMinutosCardio, RUEDA } from '../nucleo/tiempo-sesion.js';
 import { factorRitmo, textoRitmo, accesoriosHoy, topeSeriesHoy } from './ritmo.js';
-import { abrirHoja } from './hoja.js';
+import { abrirHoja, cerrarHoja } from './hoja.js';
+import { miniatura } from './imagenes.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { msActivos } from '../nucleo/duracion-sesion.js';
@@ -45,7 +46,7 @@ function arco(desde, hasta) {
   return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R_ANILLO} ${R_ANILLO} 0 ${hasta - desde > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 }
 
-function ruedaHtml(v, planMin, pregunta, cambio = '', extra = '') {
+function ruedaHtml(v, planMin, pregunta, cambio = '', extra = '', despues = '') {
   const [mx, my] = punto(gradosDe(redondear(planMin)));
   return `<div class="tiempo-rueda" data-sin-arrastre>
     <button type="button" class="boton-icono tiempo-menos" data-paso="-1" aria-label="Cinco minutos menos">−</button>
@@ -62,7 +63,8 @@ function ruedaHtml(v, planMin, pregunta, cambio = '', extra = '') {
   </div>
   ${cambio}
   ${extra}
-  <p class="tiempo-resumen pequeno" aria-live="polite"></p>`;
+  <p class="tiempo-resumen pequeno" aria-live="polite"></p>
+  ${despues}`;
 }
 
 // Cuánto cardio va dentro de la sesión: una barra de pesas y cardio que se arrastra con el dedo, minuto a minuto, y una
@@ -77,7 +79,7 @@ function cardioHtml(nombreC) {
       <label class="tiempo-cardio-campo"><i class="punto cardio" aria-hidden="true"></i><span>${esc(nombreC)}</span>
         <input type="number" inputmode="numeric" min="0" step="1" class="num" data-cardio-input aria-label="Minutos de ${esc(nombreC.toLowerCase())}"><span>min</span></label>
     </div>
-    <div class="tiempo-reparto" role="slider" tabindex="0" aria-label="Minutos de cardio dentro de la sesión" aria-valuemin="0" data-reparto>
+    <div class="tiempo-reparto" role="slider" tabindex="0" aria-label="Reparto del tiempo entre pesas y cardio" aria-valuemin="0" data-reparto>
       <span class="tiempo-reparto-pesas"></span><span class="tiempo-reparto-cardio"></span><span class="tiempo-reparto-asa" aria-hidden="true"></span>
     </div>
     <div class="tiempo-reparto-atajos">
@@ -85,6 +87,14 @@ function cardioHtml(nombreC) {
       <button type="button" class="enlace" data-cardio-atajo="todo">Solo cardio</button>
     </div>
   </div>`;
+}
+
+function listaHtml() {
+  return `<details class="tiempo-ejercicios">
+    <summary><span>Elegir ejercicios</span><span class="pequeno suave"><span class="num" data-tiempo-lista-cuenta></span> van hoy</span></summary>
+    <p class="pequeno suave">Saca los que hoy no puedes (máquina ocupada) o vuelve a poner los que quieras. La app reparte el tiempo entre los que quedan.</p>
+    <ul class="tiempo-ej-lista" data-tiempo-lista></ul>
+  </details>`;
 }
 
 /** Qué cambia respecto de la sesión del plan, en pocas palabras. A mitad de la sesión cuenta solo lo que falta. */
@@ -151,7 +161,7 @@ export function volverAlPlan({ f = hoy(), alCambiar } = {}) {
  * Abre la hoja con la rueda para la sesión de hoy.
  * @param o.alCambiar () => void después de guardar
  */
-export function abrirTiempo({ volver = null, alCambiar } = {}) {
+export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
   const f = hoy(), dia = E.plan && sesionDe(E.plan, f);
   if (!dia || !ajustableHoy(dia)) { avisar('Hoy no tienes una sesión con ejercicios para ajustar.'); return; }
   const { base, minutos: elegido } = baseDe(f, dia);
@@ -191,9 +201,11 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
   const fijoSinPesas = enCurso ? minutosRestantes({ ejercicios: [], cardio: conUno }, hechas, false, ritmo) - 1
     : (duracionReal({ ejercicios: [], cardio: conUno, calentamiento: base.calentamiento }, ritmo) ?? 11) - 1;
   const maxCardio = n => Math.max(5, aRestantes(n) - fijoSinPesas);
-  const esPlan = n => n === redondear(mostrar(planMin)) && !sin && (cm == null || cm === cardioPlan);
+  // Ejercicios que la persona eligió hacer (fijos) o sacó (fuera) en la lista de abajo: mandan sobre la sugerencia.
+  const fijos = new Set(), fuera = new Set();
+  const esPlan = n => n === redondear(mostrar(planMin)) && !sin && (cm == null || cm === cardioPlan) && !fijos.size && !fuera.size;
   const calcular = n => (esPlan(n) ? { ejercicios: structuredClone(base.ejercicios), cardio: base.cardio, minutos: planMin, quitados: [], agregados: [] }
-    : ajustarTiempo(base, { minutos: aRestantes(n), ...opciones, cardioMin: sin ? maxCardio(n) : cm == null ? null : Math.min(cm, maxCardio(n)), sinPesas: sin }));
+    : ajustarTiempo(base, { minutos: aRestantes(n), ...opciones, cardioMin: sin ? maxCardio(n) : cm == null ? null : Math.min(cm, maxCardio(n)), sinPesas: sin, fijos: [...fijos], fuera: [...fuera] }));
   // Si la sesión no crece hasta lo pedido (el tope de lo razonable), el botón dice los minutos que de verdad tendrá.
   const textoBoton = n => { if (esPlan(n)) return `Dejar la sesión del plan (unos ${mostrar(planMin)} min${enTotal()})`; const r = calcular(n); return r.tope && mostrar(r.minutos) < n - 5 ? `Ajustar: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo razonable para hoy` : `Ajustar a ${n} minutos${enTotal()}`; };
   const textoCambio = () => (modo === 'total' ? `Llevas ${lleva} min · Ver tiempo restante` : 'Ver tiempo total');
@@ -205,7 +217,7 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
     notaOculta: true,
     nota: enCurso ? `Lo que ya hiciste se queda. Lo que falta del plan toma unos ${planMin} minutos${textoRitmo() ? `, ${textoRitmo()}` : ''}.`
       : `La sesión del plan toma unos ${planMin} minutos${textoRitmo() ? `, ${textoRitmo()}` : ''}. Con menos tiempo sale lo menos importante; con más, entran series y accesorios.`,
-    contenido: ruedaHtml(v, mostrar(planMin), pregunta, cambio, conCardio ? cardioHtml(nombreCardio(base.cardio)) : ''),
+    contenido: ruedaHtml(v, mostrar(planMin), pregunta, cambio, conCardio ? cardioHtml(nombreCardio(base.cardio)) : '', listaHtml()),
     opciones: [
       { valor: 'aplicar', icono: icono('visto'), clase: 'confirmar', nombre: textoBoton(v) },
       { valor: 'indefinido', icono: icono('reloj'), nombre: 'Tengo tiempo indefinido' },
@@ -227,7 +239,40 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
     const r = calcular(v);
     texto.textContent = resumen(r, base, hechas, enCurso, esPlan(v), total() ? lleva : null);
     if (conCardio) pintarCardio(r);
+    pintarLista(r);
   };
+  // La lista de ejercicios: cada uno se puede sacar o volver a poner (la app marca lo que sugiere quitar), y "Cambiar"
+  // lleva a reemplazarlo cuando la máquina está ocupada (Francisco, 4 de diciembre de 2026: "quizás no puedo hacer un
+  // ejercicio porque hay gente en esa máquina, pero hago otra que está libre").
+  const lista = hoja.querySelector('[data-tiempo-lista]');
+  const pintarLista = r => {
+    if (!lista) return;
+    const va = new Map(r.ejercicios.map(e => [e.ejercicio_id, e]));
+    const filas = [...base.ejercicios.map(e => e.ejercicio_id), ...(r.agregados || [])].filter((id, i, a) => a.indexOf(id) === i);
+    const n = filas.filter(id => va.has(id)).length;
+    hoja.querySelector('[data-tiempo-lista-cuenta]').textContent = `${n} de ${filas.length}`;
+    lista.innerHTML = filas.map(id => {
+      const e = va.get(id), empezado = hechas[id]?.empezado, opcional = (r.agregados || []).includes(id);
+      const estado = e ? (empezado ? 'Empezado' : fijos.has(id) ? 'Lo elegiste' : opcional ? 'Opcional, suma tiempo' : `${e.series} serie${e.series === 1 ? '' : 's'}`)
+        : fuera.has(id) ? 'Lo sacaste' : 'Sugerido para quitar hoy';
+      return `<li class="tiempo-ej${e ? '' : ' fuera'}">
+        <button type="button" class="tiempo-ej-va" data-tiempo-ej="${esc(id)}" aria-pressed="${Boolean(e)}"${empezado ? ' disabled' : ''} aria-label="${esc(`${nombre(id)}: ${e ? 'va hoy, tocar para sacarlo' : 'no va hoy, tocar para hacerlo'}`)}">
+          <span class="tiempo-ej-check" aria-hidden="true">${e ? icono('visto') : ''}</span>${miniatura(id)}
+          <span class="tiempo-ej-texto"><strong>${esc(nombre(id))}</strong><small>${esc(estado)}</small></span>
+        </button>
+        ${cambiar && !empezado ? `<button type="button" class="enlace tiempo-ej-cambiar" data-tiempo-cambiar="${esc(id)}" aria-label="${esc(`Cambiar ${nombre(id)} por otro ejercicio`)}">Cambiar</button>` : ''}
+      </li>`;
+    }).join('');
+  };
+  lista?.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-tiempo-ej]'), c = ev.target.closest('[data-tiempo-cambiar]');
+    if (c) { cerrarHoja(); cambiar(c.dataset.tiempoCambiar); return; }
+    if (!b || b.disabled) return;
+    const id = b.dataset.tiempoEj;
+    if (b.getAttribute('aria-pressed') === 'true') { fuera.add(id); fijos.delete(id); } else { fijos.add(id); fuera.delete(id); }
+    pintar();
+    lista.querySelector(`[data-tiempo-ej="${CSS.escape(id)}"]`)?.focus();
+  });
   // La barra: a la izquierda las pesas, a la derecha el cardio; el asa queda donde se cruzan. Muestra los minutos que de
   // verdad quedan (los del ajuste automático mientras no se toque).
   const reparto = hoja.querySelector('[data-reparto]'), campo = hoja.querySelector('[data-cardio-input]');
@@ -239,8 +284,10 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
     hoja.querySelector('.tiempo-reparto-pesas').style.flexGrow = String(max - c);
     hoja.querySelector('.tiempo-reparto-cardio').style.flexGrow = String(c);
     hoja.querySelector('.tiempo-reparto-asa').style.left = `${((max - c) / max) * 100}%`;
-    reparto.setAttribute('aria-valuemax', max); reparto.setAttribute('aria-valuenow', c);
-    reparto.setAttribute('aria-valuetext', c ? `${c} minutos de cardio${sin ? ', sin pesas' : ''}` : 'Sin cardio');
+    // El valor es lo que va a la izquierda del asa (las pesas): así la flecha derecha mueve el asa a la derecha y sube el valor.
+    reparto.dataset.cardio = c;
+    reparto.setAttribute('aria-valuemax', max); reparto.setAttribute('aria-valuenow', max - c);
+    reparto.setAttribute('aria-valuetext', sin ? `Solo cardio, ${c} minutos` : c ? `${c} minutos de cardio` : 'Sin cardio');
     campo.max = max;
     if (!escribiendo) campo.value = c;
   };
@@ -263,15 +310,16 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
     reparto.addEventListener('pointermove', ev => { if (arrastrando) desdeDedo(ev); });
     const soltarBarra = () => { arrastrando = false; };
     reparto.addEventListener('pointerup', soltarBarra); reparto.addEventListener('pointercancel', soltarBarra);
-    const actual = () => (sin ? maxCardio(v) : Number(reparto.getAttribute('aria-valuenow')) || 0);
+    const actual = () => (sin ? maxCardio(v) : Number(reparto.dataset.cardio) || 0);
+    // Como el asa: a la derecha (o arriba) más pesas y menos cardio; Inicio es solo cardio y Fin, sin cardio.
     reparto.addEventListener('keydown', ev => {
-      const d = { ArrowRight: -1, ArrowUp: 1, ArrowLeft: 1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[ev.key];
+      const d = { ArrowRight: -1, ArrowUp: -1, ArrowLeft: 1, ArrowDown: 1, PageUp: -5, PageDown: 5 }[ev.key];
       if (d) { fijarCardio(actual() + d); ev.preventDefault(); }
-      else if (ev.key === 'Home') { fijarCardio(0); ev.preventDefault(); }
-      else if (ev.key === 'End') { fijarCardio(maxCardio(v)); ev.preventDefault(); }
+      else if (ev.key === 'Home') { fijarCardio(maxCardio(v)); ev.preventDefault(); }
+      else if (ev.key === 'End') { fijarCardio(0); ev.preventDefault(); }
     });
     campo.addEventListener('input', () => { const n = parseInt(campo.value, 10); if (Number.isFinite(n)) { escribiendo = true; fijarCardio(n); escribiendo = false; } });
-    campo.addEventListener('blur', () => { campo.value = reparto.getAttribute('aria-valuenow'); });
+    campo.addEventListener('blur', () => { campo.value = reparto.dataset.cardio; });
     campo.addEventListener('keydown', ev => { if (ev.key === 'Enter') campo.blur(); });
     hoja.querySelectorAll('[data-cardio-atajo]').forEach(b => b.addEventListener('click', () => fijarCardio(b.dataset.cardioAtajo === 'todo' ? maxCardio(v) : 0)));
   }
@@ -321,9 +369,9 @@ export function abrirTiempo({ volver = null, alCambiar } = {}) {
   pintar();
 
   async function aplicar(minutos) {
-    if (minutos === 'plan') { cm = null; sin = false; } // la sesión del plan trae su cardio y sus pesas
+    if (minutos === 'plan') { cm = null; sin = false; fijos.clear(); fuera.clear(); } // la sesión del plan trae su cardio y sus pesas
     const r = minutos === 'plan' ? calcular(redondear(mostrar(planMin))) : ajustarTiempo(base, { minutos: minutos == null ? null : aRestantes(minutos), ...opciones,
-      cardioMin: sin ? maxCardio(minutos ?? v) : cm, sinPesas: sin });
+      cardioMin: sin ? maxCardio(minutos ?? v) : cm, sinPesas: sin, fijos: [...fijos], fuera: [...fuera] });
     const mensaje = minutos === 'plan' ? 'Sesión de hoy de vuelta como venía en el plan.' : minutos == null ? `Sesión de hoy sin límite: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo más que rinde hoy.`
       : r.tope && mostrar(r.minutos) < minutos - 5 ? `Sesión de hoy ajustada: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo razonable para hoy.` : `Sesión de hoy ajustada a ${minutos} minutos${enTotal()}.`;
     // Se guarda el total: lo que queda más lo que ya pasó.

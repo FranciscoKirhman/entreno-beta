@@ -1,7 +1,7 @@
 import { feedHtml, enlazarFeed, modeloFeed } from './feed.js';
 // Entrenar: historias, sesión de hoy y actividad reciente. Las rutinas se abren con su botón.
 // La sesión sigue en app/hoy.js; minimizada, queda una barra sobre el menú (app/mini-sesion.js).
-import { E, esc, $, fechaCorta, indice, guardar, D, ahora, mostrarMensaje } from './comun.js';
+import { E, esc, $, fechaCorta, indice, guardar, D, ahora, mostrarMensaje, hoy } from './comun.js';
 import { checklist } from '../nucleo/suplementos.js';
 import { avisoCheckin } from './checkin.js';
 import { avisoDescargaCorto, avisoBloqueSiguiente, confirmarBloqueSiguiente } from './temporada.js';
@@ -164,7 +164,9 @@ export function vistaEntrenar(ir) {
     ev.currentTarget.focus({ preventScroll: true });
   };
   raiz.querySelectorAll('[data-ir-sesion]').forEach(b => b.onclick = () => ir('hoy', { sesion: true, ...(b.dataset.irSesion ? { ej: b.dataset.irSesion } : {}) }));
-  $('hoy-ajustar-tiempo')?.addEventListener('click', ev => abrirTiempo({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));
+  // "Cambiar" en la lista de ejercicios lleva al banco para reemplazarlo (máquina ocupada), como ⋯ Reemplazar.
+  $('hoy-ajustar-tiempo')?.addEventListener('click', ev => abrirTiempo({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir),
+    cambiar: id => ir('banco', { desde: 'hoy', despues: null, reemplazar: { id, fecha: hoy() } }) }));
   $('hoy-otra-sesion')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ alCambiar: () => { empezarHoy(); ir('hoy', { sesion: true }); } }) }));
   $('hoy-deshacer')?.addEventListener('click', () => deshacerCambioDeHoy(() => vistaEntrenar(ir)));
   // Las historias de la semana, el mes y el año (app/historias.js): al cerrar, el anillo deja de estar nuevo.

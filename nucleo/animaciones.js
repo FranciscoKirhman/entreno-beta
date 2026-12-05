@@ -1038,6 +1038,8 @@ export function respiracion9090() {
 
 // ── Estiramientos (entra, mantiene respirando y sale) ─────────────────────────────────────────────────────────
 const sostener = pose => ({ fases: RITMOS.mantiene, pose });
+/** El punto más cercano a q que la mano alcanza desde el hombro (con el brazo casi estirado). */
+const alcanzar = (m, hombro, q) => { const d = distancia(hombro, q), L = largoBrazo(m) * 0.98; return d <= L ? q : mixP(hombro, q, L / d); };
 const brazosColgando = (m, hombro) => brazoFK(m, hombro, 178, 176);
 
 export const ESTIRAMIENTOS = {
@@ -1097,6 +1099,89 @@ export const ESTIRAMIENTOS = {
   triceps: () => sostener((s, m, f, e) => {
     const cuerpo = dePie(m, { pierna: 1 }), { hombro } = cuerpo, brazos = brazoFK(m, hombro, mix(150, -8, s), mix(150, 186, s) + respira(f, e));
     return armar(m, { ...cuerpo, ...brazos, lejos: { ...cuerpo, ...brazoIK(m, hombro, mas(brazos.codo, 0.03, 0.02), { x: 1, y: 0.3 }) } }, mix(0, 10, s));
+  }),
+  // ── Variantes (4 de diciembre de 2026): cada músculo tiene más de una forma de estirarse y rotan sesión a sesión.
+  /** Pecho con las manos entrelazadas atrás: de pie, los brazos estirados atrás suben y el pecho se abre. */
+  manosAtras: () => sostener((s, m, f, e) => {
+    const cuerpo = dePie(m, { pierna: 1, tronco: mix(0, -4, s) }), { hombro } = cuerpo, a = mix(192, 222, s) + respira(f, e) * 2;
+    return armar(m, { ...cuerpo, ...brazoFK(m, hombro, a, a + 3), lejos: { ...cuerpo, ...brazoFK(m, hombro, a + 1, a + 4) } }, mix(0, -8, s));
+  }),
+  /** Antebrazo con la palma hacia arriba: el brazo estirado al frente y la otra mano baja los dedos. */
+  antebrazo: () => sostener((s, m, f, e) => {
+    const cuerpo = dePie(m, { pierna: 1 }), { hombro } = cuerpo, brazo = brazoFK(m, hombro, mix(165, 94, s), mix(165, 94, s));
+    const dedos = mas(brazo.mano, mix(0, 0.035, s), mix(0, -0.06, s) - respira(f, e) * 0.006);
+    return armar(m, { ...cuerpo, ...brazo, lejos: { ...cuerpo, ...brazoIK(m, hombro, alcanzar(m, hombro, mas(dedos, -0.02, 0)), { x: 0.2, y: -1 }) } }, 0);
+  }),
+  /** Tríceps y dorsal de rodillas frente al banco: los codos en el banco, las manos detrás de la nuca y la cadera atrás. */
+  tricepsBanco: () => sostener((s, m, f, e) => {
+    const rodilla = { x: 0, y: 0.05 }, tobillo = mas(rodilla, -m.pierna * 0.98, 0.04);
+    const posar = t => { const cadera = D(rodilla, m.muslo, mix(8, -28, t)), hombro = D(cadera, m.tronco, mix(62, 94, t)); return { cadera, hombro, codo: D(hombro, m.brazo, mix(80, 98, t)) }; };
+    const { cadera, hombro, codo } = posar(s), fin = posar(1), r = respira(f, e) * 0.006;
+    const mano = mas(D(codo, m.antebrazo, 292), 0, r);
+    return conCabeza(m, { ...pie(m, tobillo, 175), rodilla, cadera, hombro, codo, mano, lejos: { codo: mas(codo, 0.01, 0), mano: mas(mano, 0.01, 0) },
+      equipo: [banco({ x: fin.codo.x - 0.12, y: fin.codo.y - 0.05 }, { x: fin.codo.x + 0.45, y: fin.codo.y - 0.05 }), { tipo: 'colchoneta', x1: -0.6, x2: 0.3, capa: 'fondo' }] }, -6);
+  }),
+  /** Dorsal tomado de un poste: las manos en el poste a la altura de la cadera, la cadera va atrás y la espalda queda larga. */
+  dorsalPoste: () => sostener((s, m, f, e) => {
+    const posar = t => dePie(m, { pierna: mix(1, 8, t), muslo: mix(1, 26, t), tronco: mix(18, 80, t) });
+    const cuerpo = posar(s), fin = posar(1), r = respira(f, e) * 0.008;
+    const mano = mas(D(fin.hombro, largoBrazo(m) * 0.97, 84), 0, 0);
+    return armar(m, { ...cuerpo, hombro: mas(cuerpo.hombro, -r, 0), ...brazoIK(m, mas(cuerpo.hombro, -r, 0), alcanzar(m, mas(cuerpo.hombro, -r, 0), mano), { x: 0, y: 1 }),
+      equipo: [{ tipo: 'poste', x: mano.x + 0.05, y2: 1.9, capa: 'fondo' }, { tipo: 'mango', centro: mano, capa: 'frente' }] }, mix(10, 70, s));
+  }),
+  /** Cadera y muslo con el empeine en el banco (sofá): la rodilla de atrás en el suelo, la tibia contra el banco. */
+  sofa: () => sostener((s, m, f, e) => {
+    const delante = pie(m, { x: 0.22, y: m.tobillo }), rodAtras = { x: -0.4, y: 0.06 }, tobAtras = D(rodAtras, m.pierna, -6);
+    const cadera = D(rodAtras, m.muslo, mix(2, 16, s) + respira(f, e) * 1.2), hombro = D(cadera, m.tronco, mix(14, -2, s));
+    const rodilla = piernaIK(m, cadera, delante.tobillo, { x: 1, y: 0.3 }), apoyo = pie(m, tobAtras, 186);
+    return armar(m, { ...delante, rodilla, cadera, hombro, ...brazoIK(m, hombro, alcanzar(m, hombro, mas(rodilla, -0.03, 0.05)), { x: -0.5, y: -1 }),
+      lejos: { ...apoyo, rodilla: rodAtras }, equipo: [banco({ x: -1.15, y: Math.min(apoyo.talon.y, apoyo.punta.y) - 0.01 }, { x: tobAtras.x - 0.02, y: Math.min(apoyo.talon.y, apoyo.punta.y) - 0.01 }), { tipo: 'colchoneta', x1: -0.6, x2: 0.5, capa: 'fondo' }] }, 0);
+  }),
+  /** Cadera de adelante en zancada de pie: un pie adelante, el de atrás en la punta, se aprieta el glúteo y la cadera avanza. */
+  zancadaDePie: () => sostener((s, m, f, e) => {
+    const delante = pie(m, { x: 0.26, y: m.tobillo }), atras = pieDesdePunta(m, { x: -0.36, y: 0 }, -38);
+    const cadera = { x: mix(-0.08, -0.02, s) + respira(f, e) * 0.008, y: mix(0.8, 0.74, s) }, hombro = D(cadera, m.tronco, mix(2, -4, s));
+    const rodilla = piernaIK(m, cadera, delante.tobillo, { x: 1, y: 0.3 });
+    return armar(m, { ...delante, rodilla, cadera, hombro, ...brazoIK(m, hombro, enTronco(cadera, hombro, 0.04, -0.02), { x: -1, y: 0 }),
+      lejos: { ...atras, rodilla: piernaIK(m, cadera, atras.tobillo, { x: 1, y: -0.2 }), ...brazoIK(m, hombro, enTronco(cadera, hombro, 0.04, -0.03), { x: -1, y: 0 }) } }, 0);
+  }),
+  /** Femoral de pie con el talón en el banco: la pierna estirada sobre el banco y el tronco se inclina con la espalda larga. */
+  femoralBanco: () => sostener((s, m, f, e) => {
+    const cuerpo = dePie(m, { pierna: 0, muslo: 0, tronco: mix(4, 42, s) + respira(f, e) * 1.5 }), { cadera, hombro } = cuerpo;
+    const rodilla = D(cadera, m.muslo, 118), tobillo = D(rodilla, m.pierna, 118), p = pie(m, tobillo, 72);
+    const banca = Math.min(p.talon.y, p.punta.y) - 0.005;
+    return armar(m, { ...p, rodilla, cadera, hombro, ...brazoIK(m, hombro, alcanzar(m, hombro, mixP(rodilla, tobillo, mix(0, 0.35, s))), { x: 0, y: -1 }),
+      lejos: { ...soloPierna(cuerpo), ...brazoIK(m, hombro, alcanzar(m, hombro, mixP(rodilla, tobillo, mix(0, 0.3, s))), { x: 0, y: -1 }) }, equipo: [banco({ x: p.talon.x - 0.12, y: banca }, { x: p.talon.x + 0.45, y: banca })] }, mix(10, 40, s));
+  }),
+  /** Glúteo cruzado sentado en el banco: un tobillo sobre la otra rodilla y el tronco se inclina adelante. */
+  gluteoSentado: () => sostener((s, m, f, e) => {
+    const lejos = sentado(m, { tronco: mix(-3, 34, s) + respira(f, e) * 1.5 }), { cadera, hombro } = lejos;
+    const tobillo = mas(lejos.rodilla, 0.01, 0.07), rodilla = D(cadera, m.muslo * 0.78, 74);
+    return armar(m, { ...pieDeLaPierna(m, rodilla, tobillo, -60), rodilla, cadera, hombro, ...brazoIK(m, hombro, mas(rodilla, 0, 0.03), { x: 0, y: -1 }),
+      lejos: { ...soloPierna(lejos), ...brazoIK(m, hombro, alcanzar(m, hombro, mas(tobillo, 0.02, 0.02)), { x: 0, y: -1 }) }, equipo: asiento(cadera, 0, m) }, mix(0, 30, s));
+  }),
+  /** Gemelo en un escalón: las puntas en el borde y los talones bajan, con una mano apoyada. */
+  gemeloEscalon: () => sostener((s, m, f, e) => {
+    const alto = 0.18, p = pieDesdePunta(m, { x: 0.02, y: alto }, mix(0, 24, s) + respira(f, e) * 1.5);
+    const rodilla = D(p.tobillo, m.pierna, 1), cadera = D(rodilla, m.muslo, -1), hombro = D(cadera, m.tronco, 2);
+    const mano = alcanzar(m, hombro, { x: 0.5, y: hombro.y - 0.12 });
+    return armar(m, { ...p, rodilla, cadera, hombro, ...brazoIK(m, hombro, mano, { x: 0, y: -1 }), lejos: { ...p, rodilla, ...brazosColgando(m, hombro) },
+      equipo: [{ tipo: 'cajon', x1: -0.1, x2: 0.36, alto, capa: 'fondo' }, { tipo: 'poste', x: 0.56, y2: 1.8, capa: 'fondo' }] }, 0);
+  }),
+  /** Espalda baja: rodillas al pecho acostado, las manos bajo las rodillas. */
+  rodillasPecho: () => sostener((s, m, f, e) => {
+    const t = bocaArriba(m, { x: 0, y: 0.11 }, 1), ang = mix(8, -42, s) - respira(f, e) * 2;
+    const rodilla = D(t.cadera, m.muslo, ang), tobillo = D(rodilla, m.pierna, mix(155, 104, s));
+    return conCabeza(m, { ...pieDeLaPierna(m, rodilla, tobillo), ...t, rodilla, ...brazoIK(m, t.hombro, alcanzar(m, t.hombro, mixP(rodilla, tobillo, 0.22)), { x: -0.3, y: 1 }),
+      lejos: { rodilla: mas(rodilla, 0.01, 0), ...pieDeLaPierna(m, mas(rodilla, 0.01, 0), mas(tobillo, 0.01, 0)) }, equipo: [{ tipo: 'colchoneta', x1: -1, x2: 0.7, capa: 'fondo' }] });
+  }),
+  /** Postura del niño: de rodillas, la cadera se sienta en los talones y los brazos quedan estirados adelante en el suelo. */
+  nino: () => sostener((s, m, f, e) => {
+    const rodilla = { x: 0, y: 0.05 }, tobillo = mas(rodilla, -m.pierna * 0.98, 0.04);
+    const posar = t => { const cadera = D(rodilla, m.muslo, mix(-8, -62, t)); return { cadera, hombro: D(cadera, m.tronco, mix(80, 96, t)) }; };
+    const { cadera, hombro } = posar(s), fin = posar(1), mano = { x: fin.hombro.x + largoBrazo(m) * 0.93, y: 0.04 }, r = respira(f, e) * 0.006;
+    return conCabeza(m, { ...pie(m, tobillo, 175), rodilla, cadera, hombro: mas(hombro, 0, r), ...brazoIK(m, mas(hombro, 0, r), mano, { x: 0, y: 1 }),
+      lejos: brazoIK(m, mas(hombro, 0, r), mas(mano, 0.01, 0), { x: 0, y: 1 }), equipo: [{ tipo: 'colchoneta', x1: -0.7, x2: 1, capa: 'fondo' }] }, 4);
   }),
 };
 
@@ -1327,6 +1412,14 @@ export const idsConAnimacion = () => Object.keys(MAPA);
 // Estos se reconocen por el nombre aunque vengan como ensayo de un ejercicio: su movimiento es otro.
 const PASOS_PRIMERO = [[/dominadas escapulares/i, () => dominada({ escapular: true })]];
 const PASOS = [
+  // Las variantes de estiramiento van primero: algunas nombran un músculo que otro paso también nombra (aductores, dorsal).
+  [/manos entrelazadas atr[aá]s/i, () => ESTIRAMIENTOS.manosAtras()], [/palma hacia arriba/i, () => ESTIRAMIENTOS.antebrazo()],
+  [/de rodillas frente al banco/i, () => ESTIRAMIENTOS.tricepsBanco()], [/dorsal tomado de un poste/i, () => ESTIRAMIENTOS.dorsalPoste()],
+  [/hombro cruzado/i, () => PASOS_FRENTE.hombroCruzado()], [/empeine en el banco/i, () => ESTIRAMIENTOS.sofa()],
+  [/tal[oó]n en el banco/i, () => ESTIRAMIENTOS.femoralBanco()], [/gl[uú]teo cruzado/i, () => ESTIRAMIENTOS.gluteoSentado()],
+  [/zancada de pie/i, () => ESTIRAMIENTOS.zancadaDePie()], [/gemelo en un escal[oó]n/i, () => ESTIRAMIENTOS.gemeloEscalon()],
+  [/zancada lateral/i, () => PASOS_FRENTE.aductorLateral()], [/rodillas al pecho/i, () => ESTIRAMIENTOS.rodillasPecho()],
+  [/postura del ni[ñn]o/i, () => ESTIRAMIENTOS.nino()],
   [/dead bug/i, () => bichoMuerto()], [/cardio suave/i, () => CALENTAMIENTOS.marcha()],
   [/c[ií]rculos de hombro/i, () => CALENTAMIENTOS.circulosHombro()], [/deslizamiento en pared/i, () => CALENTAMIENTOS.deslizamientoPared()],
   [/om[oó]platos|serrato/i, () => CALENTAMIENTOS.serrato()], [/face pull/i, () => CALENTAMIENTOS.facePull()], [/c[ií]rculos de cadera/i, () => CALENTAMIENTOS.circulosCadera()],
@@ -1361,6 +1454,13 @@ export function animacionDePaso(paso) {
 // estiran; en los calentamientos, los que se mueven o activan. No están en el catálogo de ejercicios: es lo que dice cada
 // paso, pensado para que un kinesiólogo lo revise (docs/55-revision-animaciones.md). Mismo orden de búsqueda que PASOS.
 const MUSCULOS_PASOS = [
+  [/manos entrelazadas atr[aá]s/i, ['pecho'], ['hombro']], [/palma hacia arriba/i, ['antebrazo', 'biceps'], []],
+  [/de rodillas frente al banco/i, ['triceps', 'espalda'], []], [/dorsal tomado de un poste/i, ['espalda'], ['triceps']],
+  [/hombro cruzado/i, ['hombro'], ['trapecio']], [/empeine en el banco/i, ['cuadriceps'], []],
+  [/tal[oó]n en el banco/i, ['femoral'], ['pantorrilla']], [/gl[uú]teo cruzado/i, ['gluteo'], []],
+  [/zancada de pie/i, [], ['cuadriceps']], [/gemelo en un escal[oó]n/i, ['pantorrilla'], []],
+  [/zancada lateral/i, ['aductor_abductor'], []], [/rodillas al pecho/i, ['erectores'], ['gluteo']],
+  [/postura del ni[ñn]o/i, ['erectores', 'espalda'], []], [/dorsal colgado/i, ['espalda'], ['antebrazo']],
   [/dominadas escapulares/i, ['espalda'], ['trapecio', 'antebrazo']], [/dead bug/i, ['core'], ['erectores']], [/cardio suave/i, [], ['cuadriceps', 'gluteo', 'pantorrilla']],
   [/c[ií]rculos de hombro/i, ['hombro'], ['trapecio']], [/deslizamiento en pared/i, ['trapecio'], ['hombro']],
   [/om[oó]platos|serrato/i, [], ['hombro', 'trapecio', 'pecho']], [/face pull/i, ['hombro'], ['trapecio']],

@@ -107,6 +107,49 @@ export const ESCALERAS = {
   },
 };
 
+// Otras formas de cada nivel, con la misma dosis y el mismo objetivo: rotan sesión a sesión para que el calentamiento
+// no sea siempre igual (Francisco, 4 de diciembre de 2026: "variados y atingentes a los ejercicios realizados"). El nivel
+// es de la parte, no de la forma. Una forma con equipo solo sale si el lugar lo tiene. Por nivel: [forma, ...].
+const CAD = 'img/articulaciones/cadera.webp', HOM = 'img/articulaciones/hombro.webp', BAN = 'img/equipos/bandas.webp';
+export const OTRAS_FORMAS = {
+  cadera: [
+    [{ name: 'Balanceo de pierna adelante y atrás, 10 por lado', how: 'Apóyate en algo firme y balancea una pierna adelante y atrás, cada vez un poco más alto, con la espalda quieta.', imagen: CAD, seg: 40 }],
+    [{ name: 'Estocada con giro del tronco, 5 por lado', how: 'Paso largo adelante, las manos en el suelo por dentro del pie de adelante. Sube un brazo al techo girando el pecho, vuelve y cambia de lado.', imagen: CAD, seg: 55 }],
+    [{ name: 'Sentadilla cosaca lenta, 5 por lado', how: 'Pies bien abiertos. Baja hacia un lado con la otra pierna estirada y la punta hacia arriba, y pasa al otro lado sin subir del todo.', imagen: CAD, seg: 55 }],
+    [{ name: 'Zancada lateral con pausa abajo, 5 por lado', how: 'Paso largo al costado, baja hacia ese lado con la otra pierna estirada y quédate 3 segundos abajo. Vuelve y cambia.', imagen: CAD, seg: 55 }],
+  ],
+  tobillo: [
+    [{ name: 'Elevaciones de talón lentas, 15 repeticiones', how: 'De pie, sube a la punta de los pies en 2 segundos y baja en 2, con una mano apoyada si lo necesitas.', imagen: 'img/ejercicios/mini/pantorrilla_de_pie.webp', seg: 45 }],
+    [{ name: 'Movilidad de tobillo en estocada con rebote suave, 8 por lado', how: 'En estocada con la rodilla de atrás en el suelo, lleva la rodilla de adelante más allá de la punta del pie sin despegar el talón, con un pequeño rebote.', imagen: 'img/articulaciones/tobillo.webp', seg: 50 }],
+  ],
+  gluteo: [
+    [{ name: 'Puente de glúteo abriendo las rodillas, 12 repeticiones', how: 'Boca arriba, sube la cadera y, arriba, abre un poco las rodillas hacia afuera antes de bajar. Mantén las costillas abajo.', imagen: 'img/ejercicios/mini/puente_gluteo.webp', seg: 40 }],
+    [{ name: 'Puente de glúteo alternando los pies arriba, 8 por lado', how: 'Sube la cadera y, sin que baje ni se ladee, despega un pie unos centímetros y luego el otro.', imagen: 'img/ejercicios/mini/puente_gluteo.webp', seg: 45 }],
+  ],
+  sentadilla: [
+    [{ name: 'Sentadilla con tu peso y pausa abajo, 10 repeticiones', how: 'Baja hasta donde llegues con los talones apoyados, quédate 2 segundos y sube. Cada vez un poco más profundo.', imagen: 'img/ejercicios/mini/sentadilla_corporal.webp', seg: 50 }],
+    [{ name: 'Sentadilla goblet liviana abriendo las rodillas, 8 repeticiones', how: 'Con una mancuerna liviana junto al pecho, baja y, abajo, usa los codos para empujar suave las rodillas hacia afuera 2 segundos.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 50, equipo: ['mancuernas'] }],
+  ],
+  bisagra: [
+    [{ name: 'Bisagra de cadera con las manos en la cadera, 12 repeticiones', how: 'Manos en los huesos de la cadera. Échala atrás con la espalda recta hasta sentir la parte de atrás del muslo y vuelve apretando el glúteo.', imagen: CAD, seg: 40 }],
+    [{ name: 'Bisagra de cadera con un bastón en la espalda, 10 repeticiones', how: 'Un bastón a lo largo de la espalda que toque la cabeza, la espalda alta y el sacro. Echa la cadera atrás sin que se despegue ninguno de los tres.', imagen: CAD, seg: 45 }],
+  ],
+  hombro: [
+    [{ name: 'Círculos de hombro con los brazos en cruz, 10 adelante y 10 atrás', how: 'Brazos estirados a los lados, a la altura de los hombros. Dibuja círculos chicos que crecen de a poco, sin encoger los hombros.', imagen: HOM, seg: 40 }],
+    [{ name: 'Ángeles en el suelo, 10 repeticiones', how: 'Boca arriba con las rodillas dobladas, brazos en W apoyados en el suelo. Súbelos a Y deslizando sin despegarlos y vuelve.', imagen: HOM, seg: 40 }],
+    [{ name: 'Rotación externa con banda, 2 × 12', how: 'Codo pegado al costado y doblado a 90°, la banda en la mano. Gira el antebrazo hacia afuera sin despegar el codo y vuelve lento.', imagen: BAN, seg: 45, equipo: ['bandas'] }],
+  ],
+  empuje: [
+    [{ name: 'Escápulas en cuatro apoyos, 12 repeticiones', how: 'En cuatro apoyos con los brazos estirados: deja que el pecho baje entre las escápulas y empuja el suelo para separarlas.', imagen: HOM, seg: 40 }],
+    [{ name: 'Flexiones inclinadas en el banco, 8 repeticiones', how: 'Manos en el borde del banco, cuerpo recto. Baja el pecho al banco en 2 segundos y sube, separando los omóplatos arriba.', imagen: 'img/ejercicios/mini/flexiones_inclinadas.webp', seg: 40, equipo: ['banco'] }],
+  ],
+  tiron: [
+    [{ name: 'Remo con banda y pausa, 12 repeticiones', how: 'Banda fija a la altura del pecho. Tira llevando los codos atrás y junta los omóplatos 1 segundo. Resistencia liviana.', imagen: 'img/ejercicios/mini/remo_banda.webp', seg: 45, equipo: ['bandas'] }],
+    [],
+    [{ name: 'Colgarse de la barra con hombros activos, 3 × 10 s', how: 'Cuelga con los brazos estirados y baja los hombros lejos de las orejas, sin doblar los codos. Diez segundos, tres veces.', imagen: 'img/ejercicios/mini/dominadas_escapulares.webp', seg: 50, equipo: ['barra_dominadas'] }],
+  ],
+};
+
 /**
  * El nivel de una parte, repasando lo que se marcó cada día.
  * @param registros [{f: 'AAAA-MM-DD', r: 'bien' | 'facil' | 'costo'}], uno por día, en cualquier orden
@@ -147,14 +190,17 @@ export function anotarEscalera(registros = [], fecha, resultado = 'bien') {
  * @param o.sinSaltos principiante: los niveles con saltos no
  * @returns {object|null} el nivel elegido (con su número) o null si ninguno se puede hacer
  */
-export function pasoDeEscalera(clave, { nivel = 2, equipo = [], cuidado = new Set(), sinSaltos = false } = {}) {
+export function pasoDeEscalera(clave, { nivel = 2, equipo = [], cuidado = new Set(), sinSaltos = false, vez = 0 } = {}) {
   const esc = ESCALERAS[clave];
   if (!esc) return null;
   const molestia = esc.cuidado.find(z => cuidado.has(z)) || null;
   const saltosNo = sinSaltos || ['rodilla', 'tobillo', 'lumbar'].some(z => cuidado.has(z));
   let n = molestia ? 1 : Math.max(1, Math.min(4, nivel));
   const sirve = x => (!x.salto || !saltosNo) && (x.equipo || []).every(q => equipo.includes(q));
-  while (n >= 1 && !sirve(esc.niveles[n - 1])) n--;
+  // Las formas del nivel que se pueden hacer aquí; la de hoy rota con las veces que se hizo la parte (vez).
+  const formas = k => [esc.niveles[k - 1], ...(OTRAS_FORMAS[clave]?.[k - 1] || [])].filter(sirve);
+  while (n >= 1 && !formas(n).length) n--;
   if (n < 1) return null;
-  return { ...esc.niveles[n - 1], numero: n, molestia };
+  const f = formas(n), forma = f[((Math.round(vez) || 0) % f.length + f.length) % f.length];
+  return { ...esc.niveles[n - 1], ...forma, numero: n, molestia };
 }

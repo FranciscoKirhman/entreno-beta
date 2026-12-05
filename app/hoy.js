@@ -43,7 +43,7 @@ import { cierreEjercicioHtml, esCierre } from './cierre-ejercicio.js';
 import { celebrarAlDibujar, enlazarCierres } from './cierre-animacion.js';
 import { tramosDePaso, tramosDeCardio, seriesDeCalentamiento, descansoCalentamiento, rangoDescansoCalentamiento, modoCalentamiento, textoCalentamientoCorporal, CAMBIO_DE_LADO_SEG, consejoPrueba } from '../nucleo/calentamiento.js';
 import { calentamientoDeSesion, minutosCalentamiento, partePaso, aproximacionesDelPlan, conAproximaciones, nivelesAproximacion, zonasDeSesion } from '../nucleo/calentamiento-sesion.js';
-import { estiramientoDeSesion, pasoEstiramiento, NIVEL_INICIAL_ESTIRAMIENTO } from '../nucleo/estiramiento-sesion.js';
+import { estiramientoDeSesion, pasoEstiramiento, musculoEstiramiento, NIVEL_INICIAL_ESTIRAMIENTO } from '../nucleo/estiramiento-sesion.js';
 import { articulacionesBloqueadas } from '../nucleo/catalogo.js';
 import { comprobacionHoy, comprobaciones, punteria, textoComprobacion } from '../nucleo/comprobacion-rir.js';
 import { tecnicaPendiente, avisoTecnica } from '../nucleo/tecnica-primero.js';
@@ -58,6 +58,7 @@ import { miniatura } from './imagenes.js';
 import { NOMBRE_MUSCULO, lista, mayuscula, imagenesMusculos } from './musculos.js';
 import { seguir, abrirAjustarHoy } from './cambios-ui.js';
 import { abrirTiempo, etiquetaTiempo, firmaDe, volverAlPlan, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
+import { celebrarPremio, cuentaCardio, cuentaPasos, premiosCardioHtml, recordCardioHoy } from './premios-ui.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
 import { nombreAsistente, asistenteActual, imagenAsistente } from './cuestionario.js';
 import { capasAsistente } from '../nucleo/asistente-capas.js';
@@ -88,7 +89,7 @@ import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { ilustracionesCalentamiento } from '../nucleo/imagenes-calentamiento.js';
 import { IMAGENES, TECNICA } from './comun.js';
 import { elegirCardio } from './cardio-ui.js';
-import { CARDIOS, registroCardio, esEscalera, cardioDeTexto } from '../nucleo/cardio.js';
+import { CARDIOS, registroCardio, esEscalera, cardioDeTexto, sinRitmo } from '../nucleo/cardio.js';
 import { metaCardio } from '../nucleo/progreso-cardio.js';
 import { hayImagen, srcMiniatura } from './imagenes.js';
 import { abrirAjustesSesion, ajuste } from './ajustes-sesion.js';
@@ -661,11 +662,13 @@ function calentamientoCompleto(dia, f) {
   const bloqueadas = articulacionesBloqueadas(R().lesiones, f);
   const cuidado = new Set((R().lesiones || []).filter(l => l.activa !== false && l.region && !bloqueadas.has(l.region)).map(l => l.region));
   return calentamientoDeSesion({ dia, porId: indice.porId, equipo: lugar?.equipamiento || [], bloqueadas, cuidado, cargas, opcionesCarga, minutos: R().duracion_min,
-    niveles: nivelesCalentamiento(f), nivelPersona: D().nivel });
+    niveles: nivelesCalentamiento(f), nivelPersona: D().nivel, veces: Object.fromEntries(Object.keys(ESCALERAS).map(c => [c, registrosParte(c).filter(x => x.f < f).length])) });
 }
 // Las series de aproximación van en la tabla de cada ejercicio (filas C): en la pantalla del calentamiento no se repiten.
 const pasosGenerales = todos => todos.filter(p => !p.agregar_id && !/aproximaci/i.test(p.name));
-const estiramientoArmado = (dia, f) => estiramientoDeSesion({ dia, porId: indice.porId, bloqueadas: articulacionesBloqueadas(R().lesiones, f), nivelDe: clave => nivelParte(clave, f).nivel });
+// La forma de cada estiramiento rota con las veces que se hizo antes de hoy (hoy no cambia a mitad de sesión).
+const estiramientoArmado = (dia, f) => estiramientoDeSesion({ dia, porId: indice.porId, bloqueadas: articulacionesBloqueadas(R().lesiones, f), nivelDe: clave => nivelParte(clave, f).nivel,
+  vecesDe: clave => registrosParte(clave).filter(x => x.f < f).length, equipo: lugarDe(dia)?.equipamiento || null });
 
 /** Los pasos de hoy: los del plan o, si la sesión no los trae y la persona aceptó la sugerencia, los que arma la app. */
 function pasosDe(dia, f, tipo) {
@@ -715,7 +718,7 @@ function anotarParte(f, clave, resultado) {
   const ahora = nivelParte(clave, f, { conHoy: true }).nivel;
   if (ahora === antes) return;
   if (esEstiramiento(clave)) {
-    const paso = pasoEstiramiento(clave, ahora), nombre = (paso?.name || '').split(',')[0].toLowerCase(), dosis = (paso?.name || '').split(', ').slice(1).join(', ');
+    const paso = pasoEstiramiento(clave, ahora), nombre = musculoEstiramiento(clave) || (paso?.name || '').split(',')[0].toLowerCase(), dosis = (paso?.name || '').split(', ').slice(1).join(', ');
     return avisar(ahora > antes ? `Tu estiramiento de ${nombre} sube de nivel: desde la próxima sesión, ${dosis}.` : `Tu estiramiento de ${nombre} baja un nivel para que salga cómodo: desde la próxima sesión, ${dosis}.`);
   }
   const lugar = lugarDe(sesionDe(E.plan, f)), siguiente = pasoDeEscalera(clave, { nivel: ahora, equipo: lugar?.equipamiento || [], sinSaltos: D().nivel === 'principiante' });
@@ -927,7 +930,7 @@ function filaCardioPlan(texto, marca, totalPlan, escalera) {
         <span class="tipo-serie" aria-hidden="true">1</span>
         <span class="antes num">${esc(antes)}</span>
         <input type="text" inputmode="${escalera ? 'numeric' : 'decimal'}" autocomplete="off" id="cardio-dist" value="${esc(dist != null ? coma(dist) : '')}" placeholder="${esc(distPrev != null ? coma(distPrev) : '')}" aria-label="${escalera ? 'Pisos' : 'Kilómetros'}">
-        <input type="text" inputmode="numeric" autocomplete="off" id="cardio-tiempo" data-tiempo value="${esc(marca.minutos ? relojTexto(Math.round(marca.minutos * 60)) : '')}" placeholder="${esc(relojTexto(previa?.duracion_seg ?? (totalPlan || null)))}" aria-label="Tiempo, en minutos y segundos">
+        <input type="text" inputmode="numeric" autocomplete="off" id="cardio-tiempo" data-tiempo value="${esc(marca.minutos ? relojTexto(Math.round(marca.minutos * 60)) : '')}" placeholder="${esc(relojTexto(totalPlan || previa?.duracion_seg || null))}" aria-label="Tiempo, en minutos y segundos">
         <button type="button" class="check" id="cardio-hecho" aria-pressed="${hecho}" aria-label="Cardio hecho">${hecho ? icono('visto', 'visto-serie') : ''}</button>
       </div>
     </div>
@@ -936,7 +939,12 @@ function filaCardioPlan(texto, marca, totalPlan, escalera) {
 }
 
 function cardioHtml(texto) {
-  if (!texto) return '';
+  // Sin cardio en el plan, igual se puede sumar con un toque: el cardio es lo que más cuesta, hay que hacerlo fácil.
+  if (!texto) return `<div class="fila-pasos sugerida" data-fila-cardio>
+      <span class="fila-pasos-icono" aria-hidden="true">${icono('corazon')}</span>
+      <span class="fila-pasos-texto"><strong>Cardio</strong><small>Hoy no viene en el plan · suma minutos a tu semana</small></span>
+      <button type="button" class="boton chico" data-elegir-cardio>Agregar</button>
+    </div>`;
   const tramos = tramosDeCardio(texto);
   const total = tramos.reduce((x, t) => x + t.seg, 0);
   const escalera = esEscalera(texto);
@@ -945,7 +953,8 @@ function cardioHtml(texto) {
   const imagen = [...CARDIOS].sort((a, b) => b.nombre.length - a.nombre.length).find(c => texto.toLowerCase().startsWith(c.nombre.toLowerCase().replace(/ estática| al aire libre/g, '')))?.imagen;
   return `<section class="tarjeta cardio">
     <div class="cab-tarjeta"><h3>Cardio</h3><button type="button" class="boton chico" data-elegir-cardio>Cambiar</button>${total ? `<button type="button" class="boton chico reloj-paso" data-tramos="${esc(JSON.stringify(tramos))}" data-final="¡Cardio listo!">▶ ${reloj(total)}</button>` : ''}</div>
-    ${imagen && hayImagen(imagen) ? `<img class="cardio-imagen" src="${imagen}" alt="" width="96" height="96">` : ''}<p class="pequeno">${esc(texto)}</p>
+    ${premiosCardioHtml(cuentaCardio(marca.hecho ? marca : null))}
+    ${imagen && hayImagen(imagen) ? `<img class="cardio-imagen" src="${imagen}" alt="" width="96" height="96">` : ''}<p class="pequeno">${esc(sinRitmo(texto))}</p>
     ${filaCardioPlan(texto, marca, total, escalera)}
     ${porRpe ? `<div class="tramos-cardio" aria-hidden="true">${tramos.map(t => `<i style="flex:${t.seg}"><b>${Math.round(t.seg / 60)}′</b><span>RPE ${esc(t.rpe)}</span></i>`).join('')}</div>` : ''}
   </section>`;
@@ -1567,7 +1576,7 @@ function enlazar(ir, dia) {
       alElegir: v => {
         if (v === 'pausa') { cambiarPausa(f); return repintar(); }
         if (v === 'ordenar') return ordenarSesion({ volver: b, alCambiar: repintar });
-        if (v === 'tiempo') return abrirTiempo({ volver: b, alCambiar: repintar });
+        if (v === 'tiempo') return abrirTiempo({ volver: b, alCambiar: repintar, cambiar: reemplazarId });
         if (v === 'lugar') return elegirLugarDeHoy(dia, b, repintar);
         const boton = { ajustar: 'ajustar-hoy', detalles: 'ver-detalles-sesion', ajustes: 'ajustes-sesion', descartar: 'descartar-sesion' }[v];
         if (boton) $(boton)?.click();
@@ -1582,8 +1591,8 @@ function enlazar(ir, dia) {
     marcarPaso(f, tipo, p, i, !hecho);
     (((E.pasosOmitidos ||= {})[f] ||= {})[tipo] ||= {})[clave] = false;
     guardar(); repintarConservando(() => vistaHoy(ir), b);
-    // El último paso del calentamiento: unas chispas sobre su título, como al completar la sesión pero más chicas.
-    if (!antes && estadoPasos(pasosDe(dia, f, tipo), tipo, f).completo) chispas(document.querySelector(`[data-panel="pasos-${tipo}"] summary`), { cuantas: 8, fuerza: 0.7 });
+    // El último paso: la tarjeta del premio, con la racha y los hitos (app/premios-ui.js).
+    if (!antes && estadoPasos(pasosDe(dia, f, tipo), tipo, f).completo) celebrarPasos(tipo);
   });
   // "Muy fácil" o "Me costó" en una parte ya hecha: cambia cómo cuenta hoy para su escalera (tocar de nuevo vuelve a "bien").
   raiz.querySelectorAll('[data-escalera]').forEach(b => b.onclick = () => {
@@ -1605,6 +1614,7 @@ function enlazar(ir, dia) {
     if (aviso) avisar(aviso);
   });
   const repintar = () => vistaHoyMantener(ir);
+  const celebrarPasos = tipo => celebrarPremio({ tipo, antes: cuentaPasos(tipo, false, f), despues: cuentaPasos(tipo, true, f) });
   const marcaCardioActual = () => {
     E.cardioHecho ||= {};
     if (E.cardioHecho[f]?.texto !== dia.cardio) E.cardioHecho[f] = { texto: dia.cardio, hecho: false };
@@ -1613,6 +1623,7 @@ function enlazar(ir, dia) {
   // Cardio del plan como fila de Hevy: el visto marca o desmarca; sin nada escrito, usa los valores en gris.
   $('cardio-hecho')?.addEventListener('click', () => {
     const m = marcaCardioActual(), escalera = esEscalera(dia.cardio);
+    const antes = m.hecho ? null : cuentaCardio(null, f);
     if (!m.hecho) {
       const dist = $('cardio-dist'), tiempo = $('cardio-tiempo');
       if (!m.minutos && tiempo?.placeholder) { const r = leerReloj(tiempo.placeholder); if (r.seg) m.minutos = r.seg / 60; }
@@ -1620,6 +1631,8 @@ function enlazar(ir, dia) {
     }
     m.hecho = !m.hecho;
     guardar(); repintar();
+    // Cada cardio se celebra: los minutos de la semana, la racha y los hitos nuevos (app/premios-ui.js).
+    if (m.hecho) celebrarPremio({ tipo: 'cardio', antes, despues: cuentaCardio(m, f), extra: recordCardioHoy(dia.cardio, m, f) });
   });
   // Las mediciones se pueden anotar antes de marcar hecho y se conservan al desmarcar.
   $('cardio-dist')?.addEventListener('input', ev => { const m = marcaCardioActual(), v = numero(ev.target.value); if (esEscalera(dia.cardio)) m.pisos = v == null ? null : Math.round(v); else m.distancia_km = v; guardarPronto(); });
@@ -1923,7 +1936,7 @@ function enlazar(ir, dia) {
         ...(ajustable ? [{ valor: 'ajustar', icono: icono('ajustes'), nombre: 'Ajustar tiempo de la sesión', detalle: etiquetaTiempo(dia) }] : []),
         ...[30, 60, 90, 120, 180, 300].map(x => ({ valor: String(x), icono: icono('reloj'), nombre: `Temporizador de ${largo(x)}` })),
       ],
-      alElegir: x => (x === 'ajustar' ? abrirTiempo({ volver, alCambiar: repintar }) : iniciarDescanso(Number(x), 'Temporizador')),
+      alElegir: x => (x === 'ajustar' ? abrirTiempo({ volver, alCambiar: repintar, cambiar: reemplazarId }) : iniciarDescanso(Number(x), 'Temporizador')),
     });
   });
   // La línea "Descanso" de cada ejercicio abre su selector, como en Hevy.
@@ -1960,7 +1973,7 @@ function enlazar(ir, dia) {
     const pasos = pasosDe(dia, f, 'cal'), s = estadoPasos(pasos, 'cal', f);
     marcarPaso(f, 'cal', pasos[s.sigue], s.sigue, true);
     guardar(); repintar();
-    if (estadoPasos(pasos, 'cal', f).completo) avisar('Calentamiento listo. A las series.');
+    if (estadoPasos(pasos, 'cal', f).completo) celebrarPasos('cal');
     else document.querySelector('#acc-calentamiento [data-acc-hecho]')?.focus({ preventScroll: true });
   });
   // La pantalla paso a paso.
@@ -1999,6 +2012,7 @@ function enlazar(ir, dia) {
         if (!s.hechos[i]) {
           marcarPaso(f, tipo, pasos[i], i, true);
           s.hechos[i] = true;
+          if (s.hechos.every(Boolean)) setTimeout(() => celebrarPasos(tipo), 350); // al cerrar la pantalla
           if (tipo === 'cal' && empezarSesion(f)) actualizarPantalla(); // hacer el calentamiento ya es entrenar
           guardar();
         }
@@ -2259,6 +2273,8 @@ function enlazar(ir, dia) {
   function reemplazar(e) {
     ir('banco', { desde: 'hoy', despues: null, reemplazar: { id: e.ejercicio_id, fecha: f } });
   }
+  // Desde la lista de Ajustar tiempo (máquina ocupada).
+  function reemplazarId(id) { ir('banco', { desde: 'hoy', despues: null, reemplazar: { id, fecha: f } }); }
 
   // Descanso entre series de un ejercicio (en una superserie, el de la vuelta, que se guarda en el último ejercicio).
   function abrirDescanso(id, b) {
@@ -2410,7 +2426,7 @@ function enlazar(ir, dia) {
     alDolor: texto => ir('coach', texto), alChat: () => ir('coach'),
   });
   // La rueda del tiempo (app/tiempo-ui.js): cuántos minutos hay hoy, antes de empezar o a mitad de la sesión.
-  if ($('ajustar-tiempo')) $('ajustar-tiempo').onclick = () => abrirTiempo({ volver: $('ajustar-tiempo'), alCambiar: repintar });
+  if ($('ajustar-tiempo')) $('ajustar-tiempo').onclick = () => abrirTiempo({ volver: $('ajustar-tiempo'), alCambiar: repintar, cambiar: reemplazarId });
   // Sesión viva (nucleo/sesion-viva.js): el cambio pendiente se acepta solo a los 10 segundos, o con "Aceptar".
   const aceptarViva = async () => {
     const p = E.vivaPend?.[f];
