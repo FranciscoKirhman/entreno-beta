@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1B2024">
+<meta name="theme-color" content="#F2F2F7">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Entreno B">
 <title>Entreno</title>
@@ -14,6 +14,12 @@
 // Tema elegido en Más (claro u oscuro); sin elegir, sigue al teléfono. Va antes de pintar para que no parpadee.
 try { const t = localStorage.getItem('entreno-tema'); if (t === 'claro' || t === 'oscuro') document.documentElement.dataset.tema = t; } catch {}
 try { const a = localStorage.getItem('entreno-acento'); if (a && /^[a-z]+$/.test(a) && a !== 'naranjo') document.documentElement.dataset.acento = a; } catch {}
+// La franja de arriba (Safari y la app instalada) del color del fondo: gris claro o negro según el tema, no grafito fijo.
+try {
+  const raiz = document.documentElement, oscuro = matchMedia('(prefers-color-scheme: dark)');
+  const pintar = () => { const t = raiz.dataset.tema, os = t === 'oscuro' || (t !== 'claro' && oscuro.matches); document.querySelector('meta[name="theme-color"]')?.setAttribute('content', os ? '#000000' : '#F2F2F7'); };
+  pintar(); oscuro.addEventListener('change', pintar); new MutationObserver(pintar).observe(raiz, { attributes: true, attributeFilter: ['data-tema'] });
+} catch {}
 </script>
 <link rel="stylesheet" href="estilos.css">
 <link rel="stylesheet" href="imagenes-perfil.css">

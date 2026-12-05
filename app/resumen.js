@@ -120,7 +120,7 @@ function comentarioCoachHtml(sesion) {
     <button type="button" class="enlace seguir" data-seguir-coach>Seguir en el Coach&nbsp;›</button></div></div>`;
   const linea = (pose, texto, boton = '') => `<div class="coach-dice">${cara(pose)}<div><h3>${esc(quien)}</h3><p class="pequeno suave">${texto}</p>${boton}</div></div>`;
   if (pregunta?.porEnviar) return linea('sin_senal', 'Te comento la sesión cuando vuelva la señal.');
-  if (pregunta) return linea('pensando', '<span class="escribiendo" aria-label="Revisando tu sesión"><i></i><i></i><i></i></span>');
+  if (pregunta) return linea('pensando', '<span class="escribiendo" role="status" aria-label="Revisando tu sesión…"><i></i><i></i><i></i></span>');
   if (!nube.hay() || !nube.usuarioId()) return linea('saludo', `Con tu cuenta, ${esc(quien)} comenta cada sesión: qué salió bien y qué cuidar la próxima.`);
   return linea('pregunta', 'Esta sesión todavía no tiene comentario.', '<button type="button" class="boton" data-pedir-comentario>Pedir comentario</button>');
 }

@@ -35,7 +35,7 @@ export function lineaSimple({ puntos, desde, hasta, min, max, marcas = [], titul
   // Zonas de toque más grandes que el punto (para el dedo), con el texto del aviso.
   const toques = ps.map(p => `<circle class="g-toque" cx="${x(p.fecha).toFixed(1)}" cy="${y(p.valor).toFixed(1)}" r="13" data-dato="${esc(`${corta(p.fecha)}: ${p.texto}`)}" tabindex="0" role="button" aria-label="${esc(`${corta(p.fecha)}: ${p.texto}`)}"/>`).join('');
   const ejeX = `<text x="${IZQ}" y="${ALTO - 4}" class="g-eje">${esc(corta(desde))}</text><text x="${ANCHO - DER}" y="${ALTO - 4}" class="g-eje" text-anchor="end">hoy</text>`;
-  return `<div class="grafico"><svg viewBox="0 0 ${ANCHO} ${ALTO}" role="img" aria-label="${esc(titulo)}">${grilla}${ejeX}${lineas}${marcasPuntos}${toques}</svg><div class="g-aviso" hidden></div></div>`;
+  return `<div class="grafico"><svg viewBox="0 0 ${ANCHO} ${ALTO}" role="group" aria-label="${esc(titulo)}">${grilla}${ejeX}${lineas}${marcasPuntos}${toques}</svg><div class="g-aviso" role="status" hidden></div></div>`;
 }
 
 // ── Barras sobre y bajo una línea base (el rendimiento de cada sesión contra lo habitual) ──────────────────────────
@@ -67,7 +67,7 @@ export function barrasDivergentes({ puntos, desde, hasta, limite = 10, marcas = 
   const barras = ps.map(p => { const fin = y(p.valor), largo = Math.max(2, Math.abs(fin - cero)); return `<path class="${p.valor < 0 ? 'g-barra-baja' : 'g-barra'}" d="${barra(x(p.fecha), cero, p.valor < 0 ? cero + largo : cero - largo)}"/>`; }).join('');
   const toques = ps.map(p => `<rect class="g-toque" x="${(x(p.fecha) - 11).toFixed(1)}" y="${ARRIBA}" width="22" height="${ALTO - ARRIBA - ABAJO}" data-dato="${esc(`${corta(p.fecha)}: ${p.texto}`)}" tabindex="0" role="button" aria-label="${esc(`${corta(p.fecha)}: ${p.texto}`)}"/>`).join('');
   const ejeX = `<text x="${IZQ}" y="${ALTO - 4}" class="g-eje">${esc(corta(desde))}</text><text x="${ANCHO - DER}" y="${ALTO - 4}" class="g-eje" text-anchor="end">hoy</text>`;
-  return `<div class="grafico"><svg viewBox="0 0 ${ANCHO} ${ALTO}" role="img" aria-label="${esc(titulo)}">${grilla}${ejeX}${barras}${toques}</svg><div class="g-aviso" hidden></div></div>`;
+  return `<div class="grafico"><svg viewBox="0 0 ${ANCHO} ${ALTO}" role="group" aria-label="${esc(titulo)}">${grilla}${ejeX}${barras}${toques}</svg><div class="g-aviso" role="status" hidden></div></div>`;
 }
 
 // El aviso de cada punto: al tocarlo o al pasar el puntero; se cierra tocando fuera.
@@ -87,6 +87,12 @@ document.addEventListener('click', ev => {
   const p = ev.target.closest?.('[data-dato]');
   ocultarTodos();
   if (p) mostrar(p);
+});
+// Con teclado: el aviso sale al llegar al punto con Tab, y Enter o espacio lo vuelven a mostrar, como un toque.
+document.addEventListener('focusin', ev => { if (ev.target.matches?.('.g-toque[data-dato]')) { ocultarTodos(); mostrar(ev.target); } });
+document.addEventListener('keydown', ev => {
+  if ((ev.key !== 'Enter' && ev.key !== ' ') || !ev.target.matches?.('.g-toque[data-dato]')) return;
+  ev.preventDefault(); ocultarTodos(); mostrar(ev.target);
 });
 document.addEventListener('pointerover', ev => { const p = ev.target.closest?.('[data-dato]'); if (p && ev.pointerType === 'mouse') { ocultarTodos(); mostrar(p); } });
 document.addEventListener('focusin', ev => { const p = ev.target.closest?.('[data-dato]'); if (p) { ocultarTodos(); mostrar(p); } });

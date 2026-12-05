@@ -475,7 +475,7 @@ function mapa(p, v) {
 function ejercicios(p, v) {
   const conCampos = Array.isArray(p.campos);
   const elegidos = conCampos ? (v || []) : (v || []).map(id => ({ ejercicio_id: id }));
-  let s = `<input type="text" data-buscar="${p.id}" placeholder="Busca un ejercicio: sentadilla, banca, hip thrust…" autocomplete="off"><div class="chips" id="res-${p.id}"></div>`;
+  let s = `<input type="search" data-buscar="${p.id}" aria-label="Buscar un ejercicio" enterkeyhint="search" spellcheck="false" placeholder="Busca un ejercicio: sentadilla, banca, hip thrust…" autocomplete="off"><div class="chips" id="res-${p.id}"></div>`;
   if (elegidos.length) {
     s += `<div class="subcampos">${elegidos.map(x => `<div><label><input type="checkbox" checked data-p="${p.id}" data-quitar="${x.ejercicio_id}"> ${esc(indice.porId.get(x.ejercicio_id)?.nombre)}</label>${conCampos ? ` <input type="text" inputmode="decimal" data-p="${p.id}" data-ej="${x.ejercicio_id}" data-c="peso_kg" data-num placeholder="kg" value="${esc(coma(x.peso_kg))}" style="width:90px"> × <input type="text" inputmode="numeric" data-p="${p.id}" data-ej="${x.ejercicio_id}" data-c="repeticiones" data-num placeholder="reps" value="${esc(x.repeticiones)}" style="width:80px">` : ''}</div>`).join('')}</div>`;
   }

@@ -49,9 +49,9 @@ export function graficoSemanasHtml() {
   });
   const ult = datos.at(-1);
   return `<section class="tarjeta grafico-semanas" aria-label="Tus últimas ${SEMANAS} semanas" data-semanas='${esc(JSON.stringify(datos))}'>
-    <p class="grafico-semanas-total"><strong class="num">${esc(ult.t)}</strong> <span class="suave gs-fecha">${esc(ult.f)}</span></p>
+    <p class="grafico-semanas-total" aria-live="polite"><strong class="num">${esc(ult.t)}</strong> <span class="suave gs-fecha">${esc(ult.f)}</span></p>
     <p class="gh-cambios pequeno gs-cambio">${ult.c}</p>
-    <div class="barras-semanas" role="img" aria-label="${esc(xs.map(x => `semana del ${corta(x.desde)}: ${valorTexto(metrica, x[metrica])}`).join('; '))}${prom ? esc(`. Promedio: ${valorTexto(metrica, prom)}`) : ''}">
+    <div class="barras-semanas" role="img" tabindex="0" aria-label="${esc(xs.map(x => `semana del ${corta(x.desde)}: ${valorTexto(metrica, x[metrica])}`).join('; '))}${prom ? esc(`. Promedio: ${valorTexto(metrica, prom)}`) : ''}">
       ${xs.map((x, i) => `<div class="barra-semana${i === xs.length - 1 ? ' actual elegida' : ''}" data-i="${i}"><i style="height:${Math.round((x[metrica] / max) * 100)}%"></i><span>${i % 2 === 1 || i === xs.length - 1 ? esc(corta(x.desde)) : ''}</span></div>`).join('')}
       ${prom ? `<b class="promedio-semanas" style="--prom:${(prom / max).toFixed(3)}" aria-hidden="true"></b>` : ''}
     </div>
@@ -68,10 +68,9 @@ function elegirSemana(caja, i) {
   caja.querySelectorAll('.barra-semana').forEach(b => b.classList.toggle('elegida', Number(b.dataset.i) === i));
 }
 function semanaEn(caja, clientX) {
-  const barras = [...caja.querySelectorAll('.barra-semana')];
-  let mejor = 0;
-  barras.forEach((b, i) => { const r = b.getBoundingClientRect(), c = Math.abs(r.left + r.width / 2 - clientX); if (c < Math.abs(barras[mejor].getBoundingClientRect().left + barras[mejor].getBoundingClientRect().width / 2 - clientX)) mejor = i; });
-  return mejor;
+  // Una lectura por barra (antes se medía la mejor de nuevo en cada vuelta, a cada movimiento del dedo).
+  const centros = [...caja.querySelectorAll('.barra-semana')].map(b => { const r = b.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - clientX); });
+  return centros.reduce((mejor, c, i) => (c < centros[mejor] ? i : mejor), 0);
 }
 let semanaActiva = null;
 if (typeof document !== 'undefined') {
@@ -83,6 +82,14 @@ if (typeof document !== 'undefined') {
   document.addEventListener('pointermove', ev => { if (semanaActiva && ev.buttons) elegirSemana(semanaActiva, semanaEn(semanaActiva, ev.clientX)); });
   document.addEventListener('pointerup', () => { semanaActiva = null; });
   document.addEventListener('pointercancel', () => { semanaActiva = null; });
+  // Con teclado: flechas, Inicio y Fin eligen la semana, como tocar las barras.
+  document.addEventListener('keydown', ev => {
+    if (!ev.target.matches?.('.barras-semanas') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
+    const caja = ev.target.closest('.grafico-semanas'), barras = [...caja.querySelectorAll('.barra-semana')];
+    const i = Math.max(0, barras.findIndex(b => b.classList.contains('elegida'))), n = barras.length;
+    ev.preventDefault();
+    elegirSemana(caja, ev.key === 'Home' ? 0 : ev.key === 'End' ? n - 1 : Math.max(0, Math.min(n - 1, i + (ev.key === 'ArrowRight' ? 1 : -1))));
+  });
 }
 
 // Cada botón del panel abre su propia pantalla, como el "Dashboard" de Hevy (Progreso → Estadísticas, etc.).
