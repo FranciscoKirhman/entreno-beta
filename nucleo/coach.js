@@ -484,8 +484,10 @@ function verAlternativa(accion, ctx) {
   const semana = semanaDe(o.plan, { hoy: ctx.hoy, cambios: o.cambios, saltada: o.saltar || o.repartir ? accion.fecha : null, sumas: o.sumas || [] });
   return {
     texto: `${o.titulo}. ${o.detalle}${avisoOjo(o)} Así quedaría tu semana:`,
+    // Por separado, para la tarjeta del feed: lo que se elige arriba en grande y lo demás debajo (Francisco, 5 de diciembre de 2026: "difícil de leer").
+    titulo: o.titulo, detalle: `${o.detalle}${avisoOjo(o)}`,
     semana,
-    opciones: [{ etiqueta: 'Aceptar esta opción', accion: { ...accion, tipo: 'aceptar_alternativa', base: firma(ctx.plan) } }, { etiqueta: 'Volver a las opciones', accion: { tipo: 'no_hecha', fecha: accion.fecha } }],
+    opciones: [{ etiqueta: 'Aceptar esta opción', principal: true, accion: { ...accion, tipo: 'aceptar_alternativa', base: firma(ctx.plan) } }, { etiqueta: 'Volver a las opciones', secundaria: true, accion: { tipo: 'no_hecha', fecha: accion.fecha } }],
   };
 }
 

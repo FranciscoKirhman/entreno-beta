@@ -119,7 +119,7 @@ export function semanaDe(plan, { hoy, cambios = [], marcas = {}, saltada = null,
     cambio: d.fecha === saltada ? 'saltada' : movida.has(d.fecha) ? `antes el ${diaCorto(movida.get(d.fecha))}`
       : suma.has(d.fecha) ? textoSuma(suma.get(d.fecha)) : marcas[d.fecha] === 'saltada' ? 'saltada' : null,
   }));
-  for (const c of cambios) if (!plan.dias.some(d => d.fecha === c.de)) dias.push({ fecha: c.de, foco: 'Sin sesión', cambio: `${c.foco} pasa al ${diaCorto(c.a)}`, libre: true });
+  for (const c of cambios) if (!plan.dias.some(d => d.fecha === c.de)) dias.push({ fecha: c.de, foco: 'Sin sesión', cambio: `${c.foco} pasa ${c.a === hoy ? 'a hoy' : `al ${diaCorto(c.a)}`}`, libre: true });
   return dias.sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
 }
 

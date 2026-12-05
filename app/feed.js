@@ -3,6 +3,7 @@ import { E, R, hoy, indice, esc, guardar, fechaCorta, peso, ctxNucleo, cambiarPl
 import { armarFeed, verTarjeta, seleccionarTarjetasFeed } from '../nucleo/feed.js';
 import { efectoPregunta, responderPregunta } from '../nucleo/preguntas-coach.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
+import { diaCorto } from '../nucleo/sin-registro.js';
 import { abrirHoja } from './hoja.js';
 import { datoCambiado } from './datos-nube.js';
 import * as nube from './nube.js';
@@ -31,7 +32,15 @@ function calendario(cal, id) {
 function revisionHtml(t) {
   const r = estado().revisiones.get(t.id)?.r;
   if (!r) return `<button class="boton" data-feed-revisar="${esc(t.id)}">Revisar la sesión</button>`;
-  return `<div class="feed-revision"><p>${esc(r.texto)}</p>${r.calendario ? calendario(r.calendario, t.id) : ''}${r.semana ? `<ul>${r.semana.map(d => `<li>${esc(`${fechaCorta(d.fecha)}: ${d.foco || ''} ${d.cambio || ''}`)}</li>`).join('')}</ul>` : ''}${(r.opciones || []).map((o, i) => `<button class="boton" data-feed-opcion="${i}" data-feed-id="${esc(t.id)}">${esc(`${o.letra ? o.letra + ': ' : ''}${o.etiqueta}`)}</button>${o.nota ? `<p class="pequeno suave">${esc(o.nota)}</p>` : ''}`).join('')}</div>`;
+  const cabeza = r.titulo ? `<div class="feed-propuesta"><strong>${esc(r.titulo)}</strong>${r.detalle ? `<p>${esc(r.detalle)}</p>` : ''}</div>` : `<p>${esc(r.texto)}</p>`;
+  const clase = o => (o.principal ? 'boton primario' : o.secundaria ? 'enlace feed-volver' : 'boton');
+  return `<div class="feed-revision">${cabeza}${r.calendario ? calendario(r.calendario, t.id) : ''}${r.semana ? semanaHtml(r.semana) : ''}${(r.opciones || []).map((o, i) => `<button type="button" class="${clase(o)}" data-feed-opcion="${i}" data-feed-id="${esc(t.id)}">${esc(`${o.letra ? o.letra + ': ' : ''}${o.etiqueta}`)}</button>${o.nota ? `<p class="pequeno suave">${esc(o.nota)}</p>` : ''}`).join('')}</div>`;
+}
+/** Así queda la semana: una fila por día (el día a la izquierda, la sesión en grande y lo que cambió debajo), como en el chat. */
+function semanaHtml(semana) {
+  const f0 = hoy();
+  return `<p class="feed-sub feed-sub-semana">Así queda tu semana</p><ul class="semana-chat feed-semana">${semana.map(d => `<li class="${d.libre ? 'libre' : d.cambio ? 'cambia' : ''}${d.fecha === f0 ? ' es-hoy' : ''}">
+    <span class="num" aria-label="${esc(diaCorto(d.fecha))}">${d.fecha === f0 ? 'Hoy' : esc(diaCorto(d.fecha))}</span><strong>${esc(d.libre ? 'Libre' : d.foco || '')}</strong>${d.cambio ? `<small>${esc(d.cambio)}</small>` : ''}</li>`).join('')}</ul>`;
 }
 /** Para decidir con datos: cuando el coach pregunta por un ejercicio, sus últimas veces serie por serie, la reserva
  *  contra la pedida y hacia dónde va su máximo estimado. Se calcula al dibujar; la tarjeta guardada no lo lleva. */

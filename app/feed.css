@@ -16,3 +16,13 @@
 .feed-desempeno small.feed-bajo{color:var(--warning)}
 .feed-desempeno .feed-grafico{margin:4px 0}
 .feed-desempeno .enlace{display:inline-flex;align-items:center;min-height:44px;padding:0}
+
+/* Vista previa de una opción para la sesión que faltó: la propuesta arriba en grande, la semana en filas y un solo botón fuerte. */
+.feed-propuesta strong{display:block;font-size:17px;line-height:1.3}
+.feed-propuesta p{margin:4px 0 0;color:var(--ink-muted);font-size:15px}
+.feed-revision .feed-sub-semana{margin:6px 0 -4px}
+.feed-semana{margin:0}
+.feed-semana li.es-hoy .num{color:var(--accent);font-weight:700}
+.feed-revision .enlace.feed-volver{justify-self:center;min-height:44px;padding:0 12px}
+.feed-revision .boton.primario{justify-content:center;text-align:center}
+.feed-propuesta{margin-top:2px;padding-top:12px;border-top:1px solid var(--line)}
