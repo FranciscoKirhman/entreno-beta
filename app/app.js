@@ -51,6 +51,7 @@ import { entrarVista, entrarPose, dibujarGraficos } from './movimiento.js';
 import './principios.js';
 import { instalarAtras, accionAtras, esVuelta, recordarPantalla, alturaDe, volviendoConGesto } from './atras.js';
 import { alOcultar } from './comun.js';
+import { estadoMesociclo } from '../nucleo/mesociclo.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
 import { pantallaGuardada, retornoGuardado } from '../nucleo/retorno-app.js';
 import { actualizarChatConfirmado } from './propuesta-chat.js';
@@ -330,9 +331,30 @@ function ir(vista, extra) {
 // Con una sesión en curso, tocar Entrenar vuelve a ella.
 $('nav').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (!b) return; if (b.dataset.ir === 'miplan') elegirSeccionProgreso(null); if (b.dataset.ir === 'entrenar' && sesionEnCurso()) return ir('hoy', { sesion: true }); ir(b.dataset.ir); });
 
-/** Encabezado: sin señal (lo anotado se guarda igual) o, con cuenta, el correo. En la versión de prueba, nada. */
+/** La barra del bloque (Francisco, 5 de diciembre de 2026): semana, qué toca y un tramo por semana; el de hoy se llena
+ *  día a día y la descarga va rayada. null si no hay bloque en curso. */
+function mesocicloHtml() {
+  const s = estadoMesociclo(E.plan, hoy());
+  if (!s) return null;
+  const tramos = Array.from({ length: s.semanas }, (_, i) => {
+    const n = i + 1, clases = [n < s.semana ? 'hecha' : n === s.semana ? 'ahora' : '', n === s.semanaDescarga ? 'desc' : ''].filter(Boolean).join(' ');
+    return `<i${clases ? ` class="${clases}"` : ''}${n === s.semana ? ` style="--p:${(s.progreso * 100).toFixed(0)}%"` : ''}></i>`;
+  }).join('');
+  const texto = `Semana ${s.semana} de ${s.semanas} · ${s.titulo}`;
+  return `<span class="meso-fila"><b class="meso-titulo${s.fase === 'descarga' ? ' es-desc' : ''}">${esc(texto)}</b>${s.detalle ? `<span class="meso-detalle">${esc(s.detalle)}</span>` : ''}</span>
+    <span class="meso-tramos" role="progressbar" aria-label="${esc(`${texto}${s.detalle ? `, ${s.detalle}` : ''}`)}" aria-valuemin="1" aria-valuemax="${s.semanas}" aria-valuenow="${s.semana}">${tramos}</span>`;
+}
+
+/** Encabezado: sin señal (lo anotado se guarda igual), el ejemplo, o la barra del bloque; sin bloque, el correo. */
 function pintarModo() {
   const m = $('modo');
+  const meso = !modoEjemplo && navigator.onLine ? mesocicloHtml() : null;
+  m.classList.toggle('meso', Boolean(meso));
+  if (meso) {
+    if (m.dataset.html !== meso) { m.innerHTML = meso; m.dataset.html = meso; }
+    m.onclick = null; m.onkeydown = null; m.setAttribute('role', 'group'); m.tabIndex = -1; m.hidden = false; m.classList.remove('sin-senal');
+    return;
+  }
   const texto = modoEjemplo ? 'Ejemplo ficticio · Volver a mis datos' : !navigator.onLine ? 'Sin señal · se guarda igual' : nube.conectado() ? (R().demo_privada ? 'Demo privada · Perfil ficticio' : nube.correo() || 'Cuenta') : nube.hay() ? 'Sin cuenta' : '';
   const aviso = perfilDePrueba && !modoEjemplo ? `${perfilDePrueba.nombre}${texto ? ' · ' + texto : ''}` : texto;
   const html = !navigator.onLine ? sinSenalHtml(aviso) : esc(aviso);
