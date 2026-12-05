@@ -1090,11 +1090,11 @@ main:has(#vista-coach){padding-bottom:calc(var(--coach-redaccion-alto,100px) + v
 .tiempo-ej-check .icono{width:15px;height:15px}
 .tiempo-ej .miniatura{width:40px;height:40px;flex:none}
 .tiempo-ej-texto{display:flex;flex-direction:column;min-width:0}
-.tiempo-ej-texto strong{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tiempo-ej-texto strong{font-weight:600;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-wrap:pretty}
 .tiempo-ej-texto small{color:var(--ink-muted);font-size:13px}
 .tiempo-ej.fuera .tiempo-ej-texto strong{color:var(--ink-muted)}
 .tiempo-ej.fuera .miniatura{opacity:.45}
-.tiempo-ej-cambiar{flex:none;min-height:44px;padding:0 8px}
+.tiempo-ej-cambiar{flex:none;min-height:44px;padding:0 6px;font-size:14px}
 @media (prefers-reduced-motion:reduce){.tiempo-ejercicios>summary::after,.tiempo-ej-check{transition:none}}
 
 /* Ajuste en vivo (app/hoy.js, nucleo/sesion-viva.js): el cambio que viene, con su cuenta, y los ya hechos con su antes y ahora. */
