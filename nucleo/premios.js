@@ -80,8 +80,9 @@ const proximo = (lista, valor) => lista.find(([n]) => valor < n) || null;
  * @param o.hoy        fecha de hoy
  * @param o.deHoy      el cardio de hoy aún sin guardar: {seg, pisos, km} o null
  * @param o.metaSemana minutos de cardio del plan esta semana (la meta que se puede cumplir); sin plan, 60
+ * @param o.medida     'pisos' | 'km' | null: lo que mide el cardio de hoy, para elegir el próximo hito
  */
-export function premiosCardio({ sesiones = [], porId, hoy, deHoy = null, metaSemana = null }) {
+export function premiosCardio({ sesiones = [], porId, hoy, deHoy = null, metaSemana = null, medida = null }) {
   const porSesion = cardioPorSesion(sesiones.filter(s => s.fecha !== hoy || !deHoy), porId);
   if (deHoy?.seg > 0) porSesion.set(hoy, { seg: deHoy.seg, pisos: deHoy.pisos || 0, km: deHoy.km || 0 });
   const fechas = new Set([...sesiones.map(s => s.fecha).filter(Boolean), ...(deHoy ? [hoy] : [])]);
@@ -102,8 +103,10 @@ export function premiosCardio({ sesiones = [], porId, hoy, deHoy = null, metaSem
   const meta = Math.max(10, Math.round(metaSemana || 60));
   if (semana >= meta) hitos.push({ id: `cardio:meta:${lunes}`, texto: 'Cumpliste tu meta de cardio de la semana' });
   // Lo que viene: el hito más cercano en proporción, para tener algo a la vista.
-  const cerca = Object.entries(HITOS).map(([tipo, lista]) => ({ tipo, h: proximo(lista, total[tipo]) })).filter(x => x.h && (x.tipo !== 'pisos' || total.pisos > 0) && (x.tipo !== 'km' || total.km > 0))
-    .map(x => ({ texto: x.h[1], falta: x.h[0] - total[x.tipo], parte: total[x.tipo] / x.h[0], tipo: x.tipo })).sort((a, b) => b.parte - a.parte)[0] || null;
+  const proximos = Object.entries(HITOS).map(([tipo, lista]) => ({ tipo, h: proximo(lista, total[tipo]) })).filter(x => x.h && (x.tipo !== 'pisos' || total.pisos > 0) && (x.tipo !== 'km' || total.km > 0))
+    .map(x => ({ texto: x.h[1], falta: x.h[0] - total[x.tipo], parte: total[x.tipo] / x.h[0], tipo: x.tipo })).sort((a, b) => b.parte - a.parte);
+  // Con un cardio de hoy, el hito que le corresponde (pisos en la escaladora, km caminando); si no hay, los minutos.
+  const cerca = (medida && (proximos.find(x => x.tipo === medida) || proximos.find(x => x.tipo === 'minutos'))) || proximos[0] || null;
   return { racha: r, semana: Math.round(semana), meta, oms: META_OMS, total: { minutos: Math.round(total.minutos), pisos: Math.round(total.pisos), km: Math.round(total.km * 10) / 10, metros: Math.round(total.pisos * ALTO_PISO_M) }, hitos, proximo: cerca };
 }
 

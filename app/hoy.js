@@ -953,7 +953,7 @@ function cardioHtml(texto) {
   const imagen = [...CARDIOS].sort((a, b) => b.nombre.length - a.nombre.length).find(c => texto.toLowerCase().startsWith(c.nombre.toLowerCase().replace(/ estática| al aire libre/g, '')))?.imagen;
   return `<section class="tarjeta cardio">
     <div class="cab-tarjeta"><h3>Cardio</h3><button type="button" class="boton chico" data-elegir-cardio>Cambiar</button>${total ? `<button type="button" class="boton chico reloj-paso" data-tramos="${esc(JSON.stringify(tramos))}" data-final="¡Cardio listo!">▶ ${reloj(total)}</button>` : ''}</div>
-    ${premiosCardioHtml(cuentaCardio(marca.hecho ? marca : null))}
+    ${premiosCardioHtml(cuentaCardio(marca.hecho ? marca : null, hoy(), texto))}
     ${imagen && hayImagen(imagen) ? `<img class="cardio-imagen" src="${imagen}" alt="" width="96" height="96">` : ''}<p class="pequeno">${esc(sinRitmo(texto))}</p>
     ${filaCardioPlan(texto, marca, total, escalera)}
     ${porRpe ? `<div class="tramos-cardio" aria-hidden="true">${tramos.map(t => `<i style="flex:${t.seg}"><b>${Math.round(t.seg / 60)}′</b><span>RPE ${esc(t.rpe)}</span></i>`).join('')}</div>` : ''}
@@ -1623,7 +1623,7 @@ function enlazar(ir, dia) {
   // Cardio del plan como fila de Hevy: el visto marca o desmarca; sin nada escrito, usa los valores en gris.
   $('cardio-hecho')?.addEventListener('click', () => {
     const m = marcaCardioActual(), escalera = esEscalera(dia.cardio);
-    const antes = m.hecho ? null : cuentaCardio(null, f);
+    const antes = m.hecho ? null : cuentaCardio(null, f, dia.cardio);
     if (!m.hecho) {
       const dist = $('cardio-dist'), tiempo = $('cardio-tiempo');
       if (!m.minutos && tiempo?.placeholder) { const r = leerReloj(tiempo.placeholder); if (r.seg) m.minutos = r.seg / 60; }

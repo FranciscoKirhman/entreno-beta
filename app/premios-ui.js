@@ -9,7 +9,7 @@ import { icono } from './iconos.js';
 import { chispas, sinMovimiento } from './movimiento.js';
 import { premiosCardio, premiosPasos, nuevosHitos } from '../nucleo/premios.js';
 import { minutosCardio } from '../nucleo/motor-plan.js';
-import { registroCardio } from '../nucleo/cardio.js';
+import { registroCardio, esEscalera } from '../nucleo/cardio.js';
 import { recordsCardio, textoRecordCardio } from '../nucleo/progreso-cardio.js';
 
 const TITULO = { cardio: '¡Cardio hecho!', est: '¡Estiramiento completo!', cal: '¡Calentamiento listo!' };
@@ -32,9 +32,10 @@ export function metaSemanaCardio(plan, hoy = hoyDe()) {
 const fechasSesiones = () => (E.sesiones || []).map(s => s.fecha).filter(Boolean);
 
 /** Premios del cardio con lo de hoy (marca: E.cardioHecho del día) o sin él. */
-export function cuentaCardio(marca = null, f = hoyDe()) {
+export function cuentaCardio(marca = null, f = hoyDe(), texto = marca?.texto) {
+  const medida = texto ? (esEscalera(texto) ? 'pisos' : /caminata|trot|trote/i.test(texto) ? 'km' : null) : null;
   const deHoy = marca?.hecho ? { seg: Math.round((marca.minutos || 0) * 60), pisos: marca.pisos || 0, km: marca.distancia_km || 0 } : null;
-  return premiosCardio({ sesiones: E.sesiones || [], porId: indice.porId, hoy: f, deHoy, metaSemana: metaSemanaCardio(E.plan, f) });
+  return premiosCardio({ sesiones: E.sesiones || [], porId: indice.porId, hoy: f, deHoy, metaSemana: metaSemanaCardio(E.plan, f), medida });
 }
 /** Premios del calentamiento ('cal') o del estiramiento ('est'). */
 export function cuentaPasos(tipo, hechoHoy, f = hoyDe()) {
