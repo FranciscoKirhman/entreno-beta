@@ -221,7 +221,7 @@ export function enlazarTemporada(volver) {
   $('descarga-si')?.addEventListener('click', async () => {
     const p = propuestaDescarga(E.plan, hoy(), bienestarRegistros());
     if (!p) return volver();
-    await cambiarPlan(adelantarDescarga(E.plan, p.semana), `Descarga adelantada: la semana ${p.semana} es de descarga y el bloque termina el ${fechaCorta(sumarDias(p.desde, 6))}.`, nube);
+    await cambiarPlan(adelantarDescarga(E.plan, p.semana, undefined, indice.porId), `Descarga adelantada: la semana ${p.semana} es de descarga y el bloque termina el ${fechaCorta(sumarDias(p.desde, 6))}.`, nube);
     mostrarSemana(p.semana); guardar(); volver();
   });
   $('bloque-siguiente')?.addEventListener('click', ev => confirmarBloqueSiguiente({ volver: ev.currentTarget, alConfirmar: volver }));

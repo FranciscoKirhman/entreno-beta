@@ -2,7 +2,7 @@
 // semanas por defecto y termina en descarga; la tendencia de bienestar (nucleo/bienestar.js) puede acortarlo
 // a 3 o alargarlo a 5. El motor de planes arma cada bloque con los ajustes de su fase.
 import { tendencia } from './bienestar.js';
-import { TEXTO_DESCARGA, comoDescarga, duracionSesion } from './motor-plan.js';
+import { TEXTO_DESCARGA, descargaDia, duracionSesion } from './motor-plan.js';
 import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
 
 const FASES = {
@@ -91,12 +91,12 @@ export function propuestaDescarga(plan, hoy, registros) {
 
 /** La semana `nueva` pasa a ser la descarga y el bloque termina ahí (las semanas siguientes se quitan). `porque` va en
  *  la justificación del plan: la energía baja (propuestaDescarga) o entrenar más duro de lo pedido (nucleo/sobrecarga.js). */
-export function adelantarDescarga(plan, nueva, porque = 'venías con poca energía') {
+export function adelantarDescarga(plan, nueva, porque = 'venías con poca energía', porId = null) {
   const out = structuredClone(plan);
   out.dias = out.dias.filter(d => d.semana <= nueva);
   for (const d of out.dias.filter(x => x.semana === nueva)) {
     d.racional = TEXTO_DESCARGA;
-    d.ejercicios = d.ejercicios.map(comoDescarga);
+    d.ejercicios = descargaDia(d.ejercicios, porId ? e => porId.get(e.ejercicio_id)?.tipo === 'core' : null);
   }
   out.semanas = nueva;
   out.semana_descarga = nueva;

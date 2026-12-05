@@ -354,7 +354,7 @@ export function calcularCambio(accion, ctx) {
       // descarga y el bloque termina ahí. semana: cómo quedaría cada día, con las series antes y después.
       const actual = semanaDelBloque(plan, ctx.hoy), n = Number(accion.semana);
       if (!plan.semana_descarga || !actual || !(n > actual) || n >= plan.semana_descarga) return { error: 'Tu plan cambió desde esa propuesta: la descarga ya no se puede adelantar a esa semana.' };
-      const r = adelantarDescarga(plan, n, 'venías entrenando más cerca del fallo de lo pedido');
+      const r = adelantarDescarga(plan, n, 'venías entrenando más cerca del fallo de lo pedido', ctx.indice?.porId);
       const series = d => (d?.ejercicios || []).reduce((a, e) => a + (Number(e.series) || 0), 0);
       const antes = new Map(plan.dias.filter(d => d.semana === n).map(d => [d.fecha, d]));
       const semana = r.dias.filter(d => d.semana === n).sort((a, b) => (a.fecha < b.fecha ? -1 : 1))

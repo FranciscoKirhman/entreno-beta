@@ -1,7 +1,8 @@
 // Cambios a un plan pedidos desde afuera: la IA de la persona (ChatGPT, Claude o Gemini, por conector
 // o copiando y pegando) o el coach Pro. Siempre se aplican sobre una copia y después pasa el validador.
-import { cargaSugerida, registrosParaCarga } from './motor-plan.js';
+import { cargaSugerida, registrosParaCarga, seriesDescarga } from './motor-plan.js';
 import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
+import { coreAlFinal } from './orden-sesion.js';
 
 export const TIPOS = ['reemplazar_ejercicio', 'cambiar_prescripcion', 'agregar_ejercicio', 'quitar_ejercicio', 'mover_dia'];
 
@@ -72,7 +73,7 @@ export function aplicarCambios(plan, cambios, indice, { historial = [], lugares 
     let tocados = 0;
     for (const d of dias) {
       const descarga = d.semana === nuevo.semana_descarga;
-      const ajustarSeries = n => (descarga ? Math.max(1, Math.ceil(n / 2)) : n);
+      const ajustarSeries = n => (descarga ? seriesDescarga(n) : n);
       if (c.tipo === 'agregar_ejercicio') {
         if (d.ejercicios.some(e => e.ejercicio_id === c.ejercicio)) continue;
         d.ejercicios.push(conCarga({
@@ -80,6 +81,8 @@ export function aplicarCambios(plan, cambios, indice, { historial = [], lugares 
           prioridad: c.prioridad ?? 3, series: ajustarSeries(c.series ?? 3), reps_min: c.reps_min ?? 8, reps_max: c.reps_max ?? 12,
           unidad: 'reps', rir: Math.min(RIR_MAXIMO_ESCALA, (c.rir ?? 2) + (descarga ? 2 : 0)), descanso_seg: 90, carga_kg: c.carga_kg ?? null, nota: c.motivo,
         }, d));
+        // Lo agregado no queda después del core: pesas, core y cardio, en ese orden.
+        d.ejercicios = coreAlFinal(d.ejercicios, indice.porId);
         tocados++;
         continue;
       }
@@ -93,7 +96,8 @@ export function aplicarCambios(plan, cambios, indice, { historial = [], lugares 
         if (c.series !== undefined) e.series = ajustarSeries(c.series);
         if (c.rir !== undefined) e.rir = Math.min(RIR_MAXIMO_ESCALA, c.rir + (descarga ? 2 : 0));
       }
-      d.ejercicios.forEach((x, i) => { x.orden = i; });
+      // Lo agregado no queda después del core: pesas, core y cardio, en ese orden.
+      d.ejercicios = coreAlFinal(d.ejercicios, indice.porId);
       tocados++;
     }
     if (tocados) aplicados.push(c);

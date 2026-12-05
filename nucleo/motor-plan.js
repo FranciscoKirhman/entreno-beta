@@ -800,7 +800,8 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
           ...zonasCalentar.map(z => CALENTAMIENTO_ZONA[z]).filter(Boolean),
         ],
         cardio: cardio(x, i),
-        ejercicios: x.ejercicios.map(e => (descarga ? comoDescarga(e) : { ...e, rir: Math.min(RIR_MAXIMO_ESCALA, conservadora ? Math.max(e.rir, 3) : rirSemana(e)) })),
+        ejercicios: descarga ? descargaDia(x.ejercicios, e => indice.porId.get(e.ejercicio_id)?.tipo === 'core')
+          : x.ejercicios.map(e => ({ ...e, rir: Math.min(RIR_MAXIMO_ESCALA, conservadora ? Math.max(e.rir, 3) : rirSemana(e)) })),
       });
     }
   }
@@ -858,8 +859,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   }
   for (const dia of diasPlan.filter(x => x.semana === 4)) {
     const base = diasPlan.find(x => x.semana === 1 && x.plantilla === dia.plantilla);
-    dia.ejercicios = base.ejercicios.map(comoDescarga);
-    if (dia.ejercicios.every(e => e.series === 1) && dia.ejercicios.length > 1) dia.ejercicios.pop();
+    dia.ejercicios = descargaDia(base.ejercicios, e => porId.get(e.ejercicio_id)?.tipo === 'core');
     preparar(dia);
   }
   // Lo que va después de otros ejercicios del mismo músculo no rinde como fresco: su carga baja (nucleo/fatiga-sesion.js).
@@ -915,10 +915,35 @@ export function juntarSuperseries(lista) {
   return out;
 }
 
-export const TEXTO_DESCARGA = 'Semana de descarga: la mitad de las series y más repeticiones de reserva, con los mismos ejercicios. Sirve para llegar fresco al próximo bloque.';
+export const TEXTO_DESCARGA = 'Semana de descarga: la mitad de las series en los básicos, 2 en lo demás, y más repeticiones de reserva, con los mismos ejercicios. Sirve para llegar fresco al próximo bloque.';
 
-/** Una semana normal pasada a descarga: la mitad de las series y 2 repeticiones más de reserva. */
-export const comoDescarga = e => ({ ...e, series: Math.max(1, Math.ceil(e.series / 2)), rir: Math.min(RIR_MAXIMO_ESCALA, e.rir + 2) });
+/**
+ * Series de un ejercicio en la descarga: la mitad, pero no menos de 2 (lo que ya era 1 queda en 1). Una serie suelta
+ * casi no vale el traslado y el calentamiento de la máquina: el 5 de diciembre de 2026 la descarga de Paloma tenía cuatro
+ * ejercicios de 1 serie (Francisco: "es raro poner 1 sola serie"). La descarga baja igual: los básicos a la mitad y
+ * todo con 2 repeticiones más de reserva.
+ */
+export const seriesDescarga = n => (n <= 1 ? n : Math.max(2, Math.ceil(n / 2)));
+/** Una semana normal pasada a descarga: la mitad de las series (mínimo 2) y 2 repeticiones más de reserva. */
+export const comoDescarga = e => ({ ...e, series: seriesDescarga(e.series), rir: Math.min(RIR_MAXIMO_ESCALA, e.rir + 2) });
+
+/**
+ * Un día pasado a descarga. Cada ejercicio como comoDescarga; si con el mínimo de 2 series el día no baja a cerca del
+ * 60 % (un día de puros ejercicios de 2 series), sale entero el accesorio menos importante, nunca un principal ni el
+ * único core y dejando al menos 3 ejercicios: mejor uno menos que varios de 1 serie. Si aún así no baja (pocos
+ * ejercicios), lo menos importante queda en 1 serie, para que la descarga siempre tenga menos que la semana normal.
+ * @param esCore (e) => si es de core; sin él no se saca ningún ejercicio entero
+ */
+export function descargaDia(ejercicios = [], esCore = null) {
+  const suma = xs => xs.reduce((a, e) => a + (Number(e.series) || 0), 0);
+  const antes = suma(ejercicios), meta = Math.round(antes * 0.6);
+  let lista = ejercicios.map((e, i) => ({ ...comoDescarga(e), orden: e.orden ?? i }));
+  const menos = xs => [...xs].sort((a, b) => b.prioridad - a.prioridad || b.orden - a.orden);
+  const sacable = () => (esCore ? menos(lista).find(e => e.prioridad >= 2 && !(esCore(e) && lista.filter(esCore).length === 1)) : null);
+  while (suma(lista) > meta && lista.length > 3 && sacable()) { const x = sacable(); lista = lista.filter(e => e !== x); }
+  for (const e of menos(lista)) { if (antes <= 1 || suma(lista) < antes) break; if (e.series > 1) e.series--; }
+  return lista.map((e, i) => ({ ...e, orden: i }));
+}
 
 function racional(x, descarga) {
   if (descarga) return TEXTO_DESCARGA;

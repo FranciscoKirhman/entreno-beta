@@ -175,7 +175,8 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
   const enCurso = Object.values(hechas).some(h => h.empezado);
   // Los minutos van a tu ritmo (app/ritmo.js); con más tiempo entran accesorios, hasta el máximo razonable.
   const ritmo = factorRitmo();
-  const opciones = { hechas, cardioHecho, ritmo, accesorios: accesoriosHoy({ ...dia, ejercicios: base.ejercicios }), porId: indice.porId, topeSeries: topeSeriesHoy() };
+  const opciones = { hechas, cardioHecho, ritmo, accesorios: accesoriosHoy({ ...dia, ejercicios: base.ejercicios }), porId: indice.porId, topeSeries: topeSeriesHoy(),
+    descarga: dia.semana != null && dia.semana === E.plan?.semana_descarga };
   // A mitad de la sesión, los minutos de abajo (planMin, ahora, lo que calcula ajustarTiempo) son los que quedan; la
   // rueda muestra el total salvo que se elija ver el restante.
   const planMin = enCurso ? minutosRestantes(base, hechas, cardioHecho, ritmo) : duracionReal(base, ritmo) ?? duracionSesion(base) ?? 60;

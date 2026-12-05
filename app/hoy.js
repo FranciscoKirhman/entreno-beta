@@ -1069,11 +1069,14 @@ function propuestaTiempo(dia, f) {
   // Sin los opcionales, la pareja de una superserie que queda sola pasa a series normales y el orden se rehace.
   const sinSueltas = ejs => ejs.map((e, i) => ({ ...e, orden: i, superserie: e.superserie && ejs.filter(x => x.superserie === e.superserie).length > 1 ? e.superserie : null }));
   const baseAjuste = opcionales.length ? { ...base, ejercicios: sinSueltas(base.ejercicios.filter(e => !opcionales.includes(e))) } : base;
-  const accesorios = !sacarOpcionales && ahora < quedan - 15 ? accesoriosHoy(dia) : [];
+  // En la semana de descarga la sesión corta es a propósito: al empezar no se rellena con accesorios ni series (el 5 de
+  // diciembre de 2026 la descarga de Paloma subió a 3 series en los básicos y sumó dos ejercicios con 2 de reserva).
+  const descarga = dia.semana != null && dia.semana === E.plan?.semana_descarga;
+  const accesorios = !sacarOpcionales && !descarga && ahora < quedan - 15 ? accesoriosHoy(dia) : [];
   if (ahora <= quedan + 5 && !accesorios.length && !opcionales.length) return null;
   const r = opcionales.length && (duracionReal(baseAjuste, ritmo) ?? Infinity) <= quedan
     ? { ...baseAjuste, minutos: duracionReal(baseAjuste, ritmo), quitados: [], agregados: [] }
-    : ajustarTiempo(baseAjuste, { minutos: quedan, hechas, cardioHecho, ritmo, accesorios, porId: indice.porId, topeSeries: topeSeriesHoy(), quitarCardio: false });
+    : ajustarTiempo(baseAjuste, { minutos: quedan, hechas, cardioHecho, ritmo, accesorios, porId: indice.porId, topeSeries: topeSeriesHoy(), descarga, quitarCardio: false });
   r.quitados.push(...opcionales.map(e => e.ejercicio_id));
   if (!r.superseries?.length && !r.quitados.length && !r.agregados.length && r.cardio === base.cardio && JSON.stringify(r.ejercicios.map(e => e.series)) === JSON.stringify(base.ejercicios.map(e => e.series))) return null;
   const nombre = id => indice.porId.get(id)?.nombre || id;

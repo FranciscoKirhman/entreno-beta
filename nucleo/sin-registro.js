@@ -96,7 +96,7 @@ export function correr(plan, fecha, destino, { noPuedo = [], hechas = [], hasta,
   return { plan: nuevo, cambios, avisos: [...new Set(avisos)] };
 }
 
-/** "suma Press inclinado y Remo sentado, 2 series cada uno" (en la descarga: "1 serie cada uno, como descarga"). */
+/** "suma Press inclinado y Remo sentado, 2 series cada uno" (en la descarga también 2, "como descarga", con más reserva). */
 function textoSuma(x) {
   const ns = x.series?.length === x.ids.length ? x.series : x.ids.map(() => 2);
   const series = n => `${n} serie${n === 1 ? '' : 's'}`;

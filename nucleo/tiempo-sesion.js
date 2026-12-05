@@ -13,6 +13,8 @@ import { minutosCalentamiento } from './calentamiento-sesion.js';
 import { SERIES_SESION } from './fatiga-sesion.js';
 import { tipoDe } from './registro.js';
 import { mismoMovimiento } from './movimientos.js';
+import { coreAlFinal } from './orden-sesion.js';
+import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
 
 export const RUEDA = { min: 15, max: 240, paso: 5 };
 const MAX_SERIES = 5, CARDIO_MIN = 10, CARDIO_EXTRA = 15, CARDIO_TOPE = 45;
@@ -141,10 +143,11 @@ export function minutosRestantes({ ejercicios, cardio }, hechas = {}, cardioHech
  * @param accesorios  ejercicios que pueden sumarse si sobra tiempo, del más al menos necesario, ya prescritos
  * @param porId       catálogo por id: con él rigen los topes (series por músculo y por sesión) y el core no sale
  * @param topeSeries  series de trabajo por sesión como máximo (TOPE_SERIES_SESION según el nivel)
+ * @param descarga    semana de descarga: con más tiempo no suben las series, y un accesorio entra liviano (2 series, más reserva)
  * @returns {{ejercicios, cardio, minutos, quitados: string[], agregados: string[], enCurso: boolean, tope: boolean}}
  *   tope: la sesión no crece más aunque haya tiempo (ya tiene lo razonable para hoy)
  */
-export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado, quitarCardio = true, cardioMin = null, sinPesas = false, fijos = [], fuera = [] } = {}) {
+export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado, descarga = false, quitarCardio = true, cardioMin = null, sinPesas = false, fijos = [], fuera = [] } = {}) {
   const enCurso = Object.values(hechas).some(h => h.empezado);
   let lista = structuredClone(base.ejercicios || []).sort((a, b) => a.orden - b.orden);
   let cardio = base.cardio ?? null;
@@ -234,7 +237,10 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
         const a = pool.shift();
         if (lista.some(e => e.ejercicio_id === a.ejercicio_id)) continue;
         if (pasaTope(a.ejercicio_id, a.series)) { tope = true; continue; }
-        lista.push({ ...structuredClone(a), prioridad: 4, orden: lista.length });
+        // En la descarga, lo que entra va como el resto de la semana: pocas series y lejos del fallo. El 5 de diciembre de
+        // 2026 la descarga de Paloma sumó aductora 3 × 10 a 15 con 2 de reserva, más que cualquier otro ejercicio del día.
+        const liviano = descarga ? { series: Math.min(2, a.series), rir: Math.min(RIR_MAXIMO_ESCALA, Math.max(a.rir ?? 2, 4)) } : {};
+        lista.push({ ...structuredClone(a), ...liviano, prioridad: 4, orden: lista.length });
         if (!cabe()) { lista.pop(); pool.unshift(a); return false; }
         agregados.push(a.ejercicio_id);
         return true;
@@ -252,6 +258,8 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
         continue;
       }
       const [prioridad, hasta] = paso;
+      // En la descarga el tiempo de sobra no sube series: es la semana para bajar el volumen.
+      if (descarga) continue;
       for (const e of lista.filter(x => x.prioridad === prioridad)) {
         // Lo que ya se terminó hoy no suma series: se sigue con lo que falta.
         if (e.series >= MAX_SERIES || (extra.get(e) || 0) >= hasta || (enCurso && hecho(e).trabajo >= e.series)) continue;
@@ -265,6 +273,8 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
     // Pidió más de lo que la sesión puede crecer: ya tiene lo razonable para hoy.
     if (porId && (minutos == null || estimar() < minutos - 10) && (tope || !pool.length)) tope = true;
   }
+  // Lo que entró va antes del core, no al final de todo (pesas, core y cardio).
+  if (agregados.length) lista = coreAlFinal(lista, porId);
   return { ejercicios: lista.map((e, i) => ({ ...e, orden: i })), cardio, minutos: estimar(), quitados, agregados, superseries, enCurso, tope };
 }
 
