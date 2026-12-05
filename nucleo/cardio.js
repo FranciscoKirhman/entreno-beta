@@ -95,3 +95,28 @@ export function editarCardio({ id, minutos, alcance = 'hoy' }, ctx) {
 
 /** El texto del cardio sin el ritmo que traían los planes viejos ("a ritmo suave"): el ritmo no se pide (Francisco, 4 de diciembre de 2026). */
 export const sinRitmo = texto => String(texto || '').replace(/,?\s*(?:(?:a|con) )?(?:un )?ritmo (?:suave|moderado|c[oó]modo|tranquilo)(?: a moderado)?/gi, '').replace(/\s*Reducido para respetar tu tiempo\.?/gi, '').replace(/\s+\./g, '.').trim();
+
+/**
+ * El cardio de siempre de la persona: el que más sesiones tiene en los últimos 60 días (si empatan, el más reciente) y
+ * sus minutos de siempre (la mediana de las últimas 3 veces, de a 5, entre 10 y 60). null si no hace cardio.
+ * Para dárselo por defecto cuando el plan no trae (Francisco, 5 de diciembre de 2026: "sigue sin darme cardio por default").
+ */
+export function cardioHabitual(sesiones = [], hoy, { disponible = () => true } = {}) {
+  const desde = new Date(`${hoy}T12:00:00Z`); desde.setUTCDate(desde.getUTCDate() - 60);
+  const inicio = desde.toISOString().slice(0, 10);
+  const por = new Map();
+  for (const s of [...sesiones].filter(x => x?.fecha >= inicio && x.fecha <= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+    const seg = new Map();
+    for (const x of s.series || []) {
+      const c = CARDIOS.find(k => k.id === x.ejercicio_id);
+      const d = Number(x.duracion_seg) || 0;
+      if (c && d > 0 && d <= 4 * 3600) seg.set(c.id, (seg.get(c.id) || 0) + d);
+    }
+    for (const [id, d] of seg) { const v = por.get(id) || { id, veces: 0, ultima: '', minutos: [] }; v.veces++; v.ultima = s.fecha; v.minutos.push(d / 60); por.set(id, v); }
+  }
+  const mejor = [...por.values()].filter(v => disponible(CARDIOS.find(c => c.id === v.id))).sort((a, b) => b.veces - a.veces || b.ultima.localeCompare(a.ultima))[0];
+  if (!mejor) return null;
+  const ult = mejor.minutos.slice(-3).sort((a, b) => a - b), mediana = ult[Math.floor(ult.length / 2)];
+  const minutos = Math.min(60, Math.max(10, Math.round(mediana / 5) * 5));
+  return { id: mejor.id, nombre: CARDIOS.find(c => c.id === mejor.id).nombre, minutos, texto: textoCardio(CARDIOS.find(c => c.id === mejor.id), minutos) };
+}

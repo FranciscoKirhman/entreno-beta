@@ -4,7 +4,7 @@ export const CONFIG = {
   supabaseAnonKey: null,
   funcionesUrl: null,
   versionConsentimientos: '2026-10-01',
-  version: '2026-12-05 13:56 · 8cab0e6',
+  version: '2026-12-05 14:07 · 71fcb47',
   sinSenal: true,
   // Modo prueba: el perfil se conserva; el ejemplo ficticio se abre por elección.
   modoPrueba: true,

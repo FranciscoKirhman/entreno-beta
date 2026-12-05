@@ -14,6 +14,7 @@ import { miniatura } from './imagenes.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { msActivos } from '../nucleo/duracion-sesion.js';
+import { cardioHabitualHoy } from './cardio-ui.js';
 
 /** Minutos que lleva la sesión de hoy (sin las pausas), o 0 si no empezó. */
 const llevaHoy = f => { const inicio = E.inicioSesion?.[f]; return inicio ? Math.max(0, Math.round(msActivos({ inicio, pausa: E.pausas?.[f] || null, ahora: Date.now() }) / 60000)) : 0; };
@@ -165,6 +166,9 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
   const f = hoy(), dia = E.plan && sesionDe(E.plan, f);
   if (!dia || !ajustableHoy(dia)) { avisar('Hoy no tienes una sesión con ejercicios para ajustar.'); return; }
   const { base, minutos: elegido } = baseDe(f, dia);
+  // Sin cardio en el plan de hoy, la barra de pesas y cardio igual está, desde 0 minutos, con el cardio de siempre (o el
+  // que se eligió hoy) (Francisco, 5 de diciembre de 2026: "no me sale en el tiempo ajuste de cardio y pesos").
+  const baseC = base.cardio ? base : { ...base, cardio: dia.cardio || cardioHabitualHoy()?.texto || 'Caminata inclinada 20 minutos.' };
   const hechas = hechasDelDia(E.registro?.[f]);
   const marca = E.cardioHecho?.[f];
   const cardioHecho = Boolean(marca?.hecho && marca.texto === dia.cardio);
@@ -191,13 +195,15 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
   // La rueda va de 5 en 5: en la marca del plan, la sesión queda tal como viene (86 minutos no se recortan a 85).
   // Minutos de cardio elegidos en la hoja: null mientras no se toquen (el cardio se ajusta solo, como siempre). Si hoy
   // ya se eligió otro cardio, se parte de ese.
-  const cardioPlan = minutosCardio(base.cardio);
-  const conCardio = Boolean(base.cardio) && cardioPlan !== null && !cardioHecho;
+  const cardioPlan = base.cardio ? minutosCardio(base.cardio) : 0;
+  const conCardio = cardioPlan !== null && minutosCardio(baseC.cardio) !== null && !cardioHecho;
+  // Con cardio elegido en la barra se ajusta desde la sesión con cardio; sin él, desde la del plan.
+  const desde = () => (cm || sin ? baseC : base);
   let cm = conCardio && ajustada && (dia.cardio ?? null) !== base.cardio ? minutosCardio(dia.cardio) ?? 0 : null;
   // Solo cardio: hoy se guardó sin pesas (o se elige en la barra). Lo más que puede durar el cardio es el tiempo elegido
   // menos el calentamiento y la transición (a mitad de la sesión, lo que queda).
   let sin = conCardio && ajustada && !dia.ejercicios.length;
-  const conUno = conMinutosCardio(base.cardio, 1);
+  const conUno = conMinutosCardio(baseC.cardio, 1);
   const fijoSinPesas = enCurso ? minutosRestantes({ ejercicios: [], cardio: conUno }, hechas, false, ritmo) - 1
     : (duracionReal({ ejercicios: [], cardio: conUno, calentamiento: base.calentamiento }, ritmo) ?? 11) - 1;
   const maxCardio = n => Math.max(5, aRestantes(n) - fijoSinPesas);
@@ -205,7 +211,7 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
   const fijos = new Set(), fuera = new Set();
   const esPlan = n => n === redondear(mostrar(planMin)) && !sin && (cm == null || cm === cardioPlan) && !fijos.size && !fuera.size;
   const calcular = n => (esPlan(n) ? { ejercicios: structuredClone(base.ejercicios), cardio: base.cardio, minutos: planMin, quitados: [], agregados: [] }
-    : ajustarTiempo(base, { minutos: aRestantes(n), ...opciones, cardioMin: sin ? maxCardio(n) : cm == null ? null : Math.min(cm, maxCardio(n)), sinPesas: sin, fijos: [...fijos], fuera: [...fuera] }));
+    : ajustarTiempo(desde(), { minutos: aRestantes(n), ...opciones, cardioMin: sin ? maxCardio(n) : cm == null ? null : Math.min(cm, maxCardio(n)), sinPesas: sin, fijos: [...fijos], fuera: [...fuera] }));
   // Si la sesión no crece hasta lo pedido (el tope de lo razonable), el botón dice los minutos que de verdad tendrá.
   const textoBoton = n => { if (esPlan(n)) return `Dejar la sesión del plan (unos ${mostrar(planMin)} min${enTotal()})`; const r = calcular(n); return r.tope && mostrar(r.minutos) < n - 5 ? `Ajustar: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo razonable para hoy` : `Ajustar a ${n} minutos${enTotal()}`; };
   const textoCambio = () => (modo === 'total' ? `Llevas ${lleva} min · Ver tiempo restante` : 'Ver tiempo total');
@@ -217,7 +223,7 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
     notaOculta: true,
     nota: enCurso ? `Lo que ya hiciste se queda. Lo que falta del plan toma unos ${planMin} minutos${textoRitmo() ? `, ${textoRitmo()}` : ''}.`
       : `La sesión del plan toma unos ${planMin} minutos${textoRitmo() ? `, ${textoRitmo()}` : ''}. Con menos tiempo sale lo menos importante; con más, entran series y accesorios.`,
-    contenido: ruedaHtml(v, mostrar(planMin), pregunta, cambio, conCardio ? cardioHtml(nombreCardio(base.cardio)) : '', listaHtml()),
+    contenido: ruedaHtml(v, mostrar(planMin), pregunta, cambio, conCardio ? cardioHtml(nombreCardio(baseC.cardio)) : '', listaHtml()),
     opciones: [
       { valor: 'aplicar', icono: icono('visto'), clase: 'confirmar', nombre: textoBoton(v) },
       { valor: 'indefinido', icono: icono('reloj'), nombre: 'Tengo tiempo indefinido' },
@@ -370,7 +376,7 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
 
   async function aplicar(minutos) {
     if (minutos === 'plan') { cm = null; sin = false; fijos.clear(); fuera.clear(); } // la sesión del plan trae su cardio y sus pesas
-    const r = minutos === 'plan' ? calcular(redondear(mostrar(planMin))) : ajustarTiempo(base, { minutos: minutos == null ? null : aRestantes(minutos), ...opciones,
+    const r = minutos === 'plan' ? calcular(redondear(mostrar(planMin))) : ajustarTiempo(desde(), { minutos: minutos == null ? null : aRestantes(minutos), ...opciones,
       cardioMin: sin ? maxCardio(minutos ?? v) : cm, sinPesas: sin, fijos: [...fijos], fuera: [...fuera] });
     const mensaje = minutos === 'plan' ? 'Sesión de hoy de vuelta como venía en el plan.' : minutos == null ? `Sesión de hoy sin límite: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo más que rinde hoy.`
       : r.tope && mostrar(r.minutos) < minutos - 5 ? `Sesión de hoy ajustada: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo razonable para hoy.` : `Sesión de hoy ajustada a ${minutos} minutos${enTotal()}.`;

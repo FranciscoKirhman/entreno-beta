@@ -1,7 +1,7 @@
-import { E, $, R, ctxNucleo, cambiarPlan, avisar, recordarCardioFijo, hoy } from './comun.js';
+import { E, $, R, ctxNucleo, cambiarPlan, avisar, recordarCardioFijo, hoy, guardar } from './comun.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { minutosDe } from './ritmo.js';
-import { CARDIOS, CARDIO_MAX_MINUTOS, motivoNoCardio, editarCardio } from '../nucleo/cardio.js';
+import { CARDIOS, CARDIO_MAX_MINUTOS, motivoNoCardio, editarCardio, cardioHabitual } from '../nucleo/cardio.js';
 import { abrirHoja } from './hoja.js';
 import { hayImagen } from './imagenes.js';
 import { icono } from './iconos.js';
@@ -67,4 +67,29 @@ function confirmar(accion, alCambiar) {
       else if ('cardioFijo' in actual) recordarCardioFijo(actual.cardioFijo, nube);
       alCambiar?.();
     } });
+}
+
+/** El cardio de siempre de la persona (nucleo/cardio.js, cardioHabitual), que se pueda hacer hoy; null si no hace cardio. */
+export const cardioHabitualHoy = () => cardioHabitual(E.sesiones || [], hoy(), { disponible: c => !motivoNoCardio(c, ctxNucleo()) });
+
+/**
+ * Si la sesión de hoy no trae cardio y la persona hace cardio, le pone el de siempre (Francisco, 5 de diciembre de 2026:
+ * "sigue sin darme cardio la aplicación por default"). Una vez por día y por sesión: si después lo quita (Ajustar tiempo,
+ * Banco de cardio) o lo deshace, no vuelve. Pasa por cambiarPlan como cualquier cambio, así que se sincroniza y se deshace.
+ * @returns true si lo puso (para volver a dibujar)
+ */
+export async function ponerCardioHabitual() {
+  const f = hoy(), d = E.plan?.dias?.length && !E.plan.bloqueado ? sesionDe(E.plan, f) : null;
+  if (!d?.ejercicios?.length || d.tipo === 'descanso') return false;
+  E.cardioDefecto ||= {};
+  if (E.cardioDefecto[f] === d.foco) return false;
+  const yaHecha = (E.sesiones || []).some(s => s.fecha === f && !s.origen);
+  if (d.cardio || yaHecha || E.cardioHecho?.[f]?.hecho) { E.cardioDefecto = { [f]: d.foco }; guardar(); return false; }
+  const h = cardioHabitualHoy();
+  if (!h) return false;
+  E.cardioDefecto = { [f]: d.foco }; guardar();
+  const r = editarCardio({ id: h.id, minutos: h.minutos }, ctxNucleo());
+  if (r.error || !r.plan) return false;
+  await cambiarPlan(r.plan, `Cardio de siempre en la sesión de hoy: ${r.texto}`, nube);
+  return Boolean(sesionDe(E.plan, f)?.cardio);
 }

@@ -8,7 +8,7 @@ import { avisoDescargaCorto, avisoBloqueSiguiente, confirmarBloqueSiguiente } fr
 import { descansoHtml } from './estados-visuales.js';
 import { estadoHoy, empezarHoy } from './hoy.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
-import { elegirCardio } from './cardio-ui.js';
+import { elegirCardio, ponerCardioHabitual } from './cardio-ui.js';
 import { proponer, elegirSesionDeHoy, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
 import { abrirTiempo, minutosDeBoton, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { sufijo } from '../nucleo/unidades.js';
@@ -119,6 +119,8 @@ function mesHtml(f) {
 }
 
 export function vistaEntrenar(ir) {
+  // El cardio de siempre, si hoy no trae: al ponerlo se vuelve a dibujar con él.
+  ponerCardioHabitual().then(puso => { if (puso && document.getElementById('vista-entrenar')) vistaEntrenar(ir); }).catch(() => {});
   const s = estadoHoy();
   const feed = modeloFeed();
   const plan = E.plan;
