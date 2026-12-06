@@ -6,6 +6,7 @@ import { paraReemplazar, musculosEnComun } from '../nucleo/reemplazar.js';
 import { abrirHoja, cerrarHoja } from './hoja.js';
 import { crearPropio, TIPOS_PROPIO } from '../nucleo/propios.js';
 import { buscarEjercicios, motivoNoAgregar } from '../nucleo/editar-sesion.js';
+import { normalizar } from '../nucleo/catalogo.js';
 import { miniatura } from './imagenes.js';
 import { NOMBRE_MUSCULO, mayuscula, nombresMusculos } from './musculos.js';
 import { icono } from './iconos.js';
@@ -51,8 +52,8 @@ export function vistaBanco(ir, entrada = {}) {
     <p class="banco-resumen suave">${conTecnica} con técnica${propios ? ` y ${propios} ${propios === 1 ? 'creado' : 'creados'} por ti` : ''}. Toca uno para ver cómo se hace; con + lo sumas a hoy, aunque hoy descanses.</p>`}
     <div class="banco-buscador" role="search">
       ${icono('buscar', 'icono banco-lupa')}
-      <label for="banco-buscar" class="sr-only">Buscar por nombre, músculo o equipo</label>
-      <input type="search" id="banco-buscar" placeholder="Nombre, músculo o equipo" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
+      <label for="banco-buscar" class="sr-only">Buscar por nombre en español o inglés, músculo o equipo</label>
+      <input type="search" id="banco-buscar" placeholder="Nombre (también en inglés), músculo o equipo" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
     </div>
     <div class="banco-filtros" role="group" aria-label="Filtros del banco">
       <button type="button" class="banco-filtro${equipo ? ' activo' : ''}" data-filtro="equipo" aria-haspopup="dialog">${esc(equipo ? EQUIPO[equipo] || mayuscula(equipo.replaceAll('_', ' ')) : 'Todo el equipo')}</button>
@@ -79,14 +80,20 @@ export function vistaBanco(ir, entrada = {}) {
     // Al reemplazar, los que comparten un músculo principal lo dicen en color: "Mismo músculo: cuádriceps y glúteo".
     const comunes = base ? musculosEnComun(base, e) : [];
     const mismo = comunes.length ? `<small class="banco-mismo-musculo">Mismo músculo: ${esc(nombresMusculos(comunes))}</small>` : '';
-    const texto = `${miniatura(e.id).replace('<img ', '<img loading="lazy" ')}<span class="banco-item-texto"><strong>${esc(e.nombre)}${e.propio ? ' <span class="chip">Tuyo</span>' : e.extra ? ' <span class="chip chip-sin-revision">Sin revisión</span>' : ''}</strong>${mismo}<small>${esc(detalle)}</small>${motivo ? `<small class="banco-motivo">${esc(motivo)}</small>` : ''}</span>`;
+    // Buscado por su nombre en inglés o por otro nombre (Francisco, 6 de diciembre de 2026: "pulldown machine"): se
+    // muestra ese nombre, para que se vea por qué apareció.
+    const palabras = normalizar(texto).split(' ').filter(Boolean);
+    const calza = n => palabras.every(p => normalizar(n).includes(p));
+    const otro = palabras.length && !calza(e.nombre) ? [e.nombre_hevy, ...(e.alias || [])].find(n => n && calza(n)) : null;
+    const otroHtml = otro ? `<small class="banco-otro-nombre">${otro === e.nombre_hevy ? 'En inglés' : 'También'}: ${esc(otro)}</small>` : '';
+    const textoFila = `${miniatura(e.id).replace('<img ', '<img loading="lazy" ')}<span class="banco-item-texto"><strong>${esc(e.nombre)}${e.propio ? ' <span class="chip">Tuyo</span>' : e.extra ? ' <span class="chip chip-sin-revision">Sin revisión</span>' : ''}</strong>${otroHtml}${mismo}<small>${esc(detalle)}</small>${motivo ? `<small class="banco-motivo">${esc(motivo)}</small>` : ''}</span>`;
     // En la sesión, tocar la fila la elige (como Hevy) y la ficha queda en el botón de información.
     if (sesion) return `<li class="banco-item${elegidos.has(e.id) ? ' elegido' : ''}">
-      <button type="button" class="banco-item-ficha" data-banco-elegir="${e.id}" aria-pressed="${elegidos.has(e.id)}"${motivo ? ' disabled' : ''} aria-label="${esc(motivo ? `${e.nombre}: ${motivo}` : `Elegir ${e.nombre}`)}">${texto}</button>
+      <button type="button" class="banco-item-ficha" data-banco-elegir="${e.id}" aria-pressed="${elegidos.has(e.id)}"${motivo ? ' disabled' : ''} aria-label="${esc(motivo ? `${e.nombre}: ${motivo}` : `Elegir ${e.nombre}`)}">${textoFila}</button>
       <button type="button" class="banco-item-agregar banco-item-info" data-banco-ver="${e.id}" aria-label="Ver ficha de ${esc(e.nombre)}">${icono('info')}</button>
     </li>`;
     return `<li class="banco-item">
-      <button type="button" class="banco-item-ficha" data-banco-ver="${e.id}" aria-label="Ver ficha de ${esc(e.nombre)}">${texto}</button>
+      <button type="button" class="banco-item-ficha" data-banco-ver="${e.id}" aria-label="Ver ficha de ${esc(e.nombre)}">${textoFila}</button>
       <button type="button" class="banco-item-agregar" data-banco-agregar="${e.id}" aria-label="${esc(motivo ? `No se puede agregar ${e.nombre}: ${motivo}` : `Agregar ${e.nombre} a hoy`)}"${motivo ? ' disabled' : ''}>${icono('mas')}</button>
     </li>`;
   };

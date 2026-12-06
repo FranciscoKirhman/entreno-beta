@@ -66,6 +66,12 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
           adv('incremento', `${ej.nombre}: ${e.carga_kg} kg no se arma con los discos de ${lugar.nombre || 'tu gimnasio'} (sube de a ${inc} kg).`, en);
         }
         const max = topeMancuerna(ej, lugar), par = lugar.mancuernas === 'par' && conDosMancuernas(ej);
+        // La nota con un peso muy distinto de la carga: el 6 de diciembre de 2026 el remo de Paloma decía "En descarga:
+        // 27,5 kg" con 5 kg de carga. Un plan nuevo no se guarda así; en uno que ya existía, es un aviso.
+        const kgNota = [...new Set([...String(e.nota || '').matchAll(/(\d+(?:[.,]\d+)?)\s*kg/gi)].map(x => Number(x[1].replace(',', '.'))))];
+        if (kgNota.length === 1 && kgNota[0] > 0 && Math.max(kgNota[0], e.carga_kg) / Math.min(kgNota[0], e.carga_kg) > 1.5) {
+          (edicionPersona ? adv : err)('nota_carga', `${ej.nombre}: la nota dice ${String(kgNota[0]).replace('.', ',')} kg y la carga es ${String(e.carga_kg).replace('.', ',')} kg. Deja las dos iguales.`, en);
+        }
         if (ej.equipamiento.includes('mancuernas') && max && e.carga_kg > max) err('mancuerna_max', `${ej.nombre}: ${e.carga_kg} kg y ${par ? `el par más pesado suma ${max} kg` : `la mancuerna más pesada es de ${max} kg`}.`, en);
       }
     }
@@ -140,8 +146,14 @@ const claveError = e => [e.codigo, e.fecha || '', e.ejercicio || '', e.musculo |
  * @returns {{ok: boolean, errores: object[], advertencias: object[]}}
  */
 export function validarCambio(antes, despues, ctx) {
-  const previos = new Map(validarPlan(antes, { ...ctx, edicionPersona: true }).errores.map(e => [claveError(e), e.valor ?? 0]));
+  const va = validarPlan(antes, { ...ctx, edicionPersona: true });
+  const previos = new Map(va.errores.map(e => [claveError(e), e.valor ?? 0]));
   const v = validarPlan(despues, { ...ctx, edicionPersona: true });
+  // Una nota que contradice la carga y que trae el cambio (lo escribió la IA) sí bloquea; la que ya estaba, no.
+  const notasPrevias = new Set(va.advertencias.filter(a => a.codigo === 'nota_carga').map(claveError));
+  const notaNueva = v.advertencias.filter(a => a.codigo === 'nota_carga' && !notasPrevias.has(claveError(a)));
+  v.advertencias = v.advertencias.filter(a => !notaNueva.includes(a));
+  v.errores.push(...notaNueva);
   // Pasarse del tiempo disponible no bloquea un cambio que pide la persona (Francisco, 13 de octubre de 2026): la vista
   // previa ya dice cuánto dura la sesión, así que queda como advertencia.
   const esNuevo = e => (!previos.has(claveError(e)) || (e.valor ?? 0) > previos.get(claveError(e))) && e.codigo !== 'duracion';

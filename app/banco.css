@@ -75,3 +75,4 @@
 .banco-mismos{margin:14px 0 4px}
 .banco-mismos-titulo{margin:0 0 8px;font:600 20px/1.2 var(--f-titulo)}
 .banco-item-texto .banco-mismo-musculo{color:var(--accent);font-weight:600}
+.banco-item-texto .banco-otro-nombre{color:var(--ink);font-style:italic}

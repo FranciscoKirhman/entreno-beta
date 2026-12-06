@@ -166,6 +166,7 @@ function enElPlan(id) {
   return dia ? { dia, e: dia.ejercicios.find(x => x.ejercicio_id === id), esHoy: dia.fecha === f } : null;
 }
 
+const MAQUINAS = ['prensa', 'extension_cuadriceps', 'curl_femoral', 'hip_thrust_maquina', 'abductora', 'kickback_maquina', 'jalon', 'smith', 'poleas', 'maquinas'];
 export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undefined } = {}) {
   const ej = indice.porId.get(id);
   if (!ej) return ir(desde);
@@ -180,6 +181,9 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
   // Leyenda de la figura anatómica: el color de cada músculo según el catálogo (no es una medición de activación).
   const marca = tono => (anim && anim.vista !== 'frente' ? `<i class="marca-musculo ${tono}" aria-hidden="true"></i>` : '');
   const maq = maquinaDe(ej);
+  // En las máquinas, la ilustración va arriba: muestra cuál es la máquina, y la figura animada no la dibuja (Francisco,
+  // 6 de diciembre de 2026: "las fotos de las máquinas y sus animaciones, no veo que estén arriba").
+  const maquinaArriba = Boolean(dibujo && ej.equipamiento.some(q => MAQUINAS.includes(q)));
   const u = unidadPeso();
   const kg = x => `${coma(enUnidad(x))} ${u}`;
   const seg = p?.e?.unidad === 'seg' || ej.unidad === 'seg';
@@ -189,8 +193,9 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     <button type="button" class="volver" id="volver"${antes ? '' : ` data-vuelve-a="${esc(desde)}"`}>${icono('flecha', 'icono flecha-atras')} ${esc(VOLVER[desde] || 'Atrás')}</button>
     <div class="ficha-pestanas" role="tablist" aria-label="Secciones de la ficha">${PESTANAS.map(([v, t]) => `<button type="button" role="tab" id="pestana-${v}" data-pestana-ficha="${v}" aria-selected="${v === pestanaFicha}" aria-controls="panel-${v}">${t}</button>`).join('')}</div>
     <div class="panel-ficha" id="panel-resumen" role="tabpanel" aria-labelledby="pestana-resumen" data-panel-ficha="resumen"${pestanaFicha === 'resumen' ? '' : ' hidden'}>
-    ${anim ? '<div class="ficha-animacion" id="ficha-animacion"></div>' : dibujo ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
-    ${anim && dibujo ? `<details class="extra ficha-ilustracion"><summary>Ver la ilustración de las dos posiciones</summary><img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640" loading="lazy"></details>` : ''}
+    ${maquinaArriba ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
+    ${anim ? '<div class="ficha-animacion" id="ficha-animacion"></div>' : dibujo && !maquinaArriba ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
+    ${anim && dibujo && !maquinaArriba ? `<details class="extra ficha-ilustracion"><summary>Ver la ilustración de las dos posiciones</summary><img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640" loading="lazy"></details>` : ''}
     <h1>${esc(ej.nombre)}</h1>
     <p class="ficha-musculos-texto suave">${marca('principal')}Principal: ${esc(mayuscula(musculos(ej.musculos_primarios)))}${ej.musculos_secundarios.length ? `<br>${marca('secundario')}Secundarios: ${esc(mayuscula(musculos(ej.musculos_secundarios)))}` : ''}</p>
     ${ej.extra ? '<p><span class="chip chip-sin-revision">Banco ampliado · sin revisión profesional</span></p>' : ''}
