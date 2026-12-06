@@ -93,11 +93,35 @@ export function pasarSeriesA(sesion, deId, ej) {
   return { ...sesion, series, notas };
 }
 
+// De peso corporal → el mismo con la ayuda de una máquina.
+const CON_AYUDA = { dominadas: 'dominadas_asistidas', dominadas_supinas: 'dominadas_supinas_asistidas', dominadas_neutras: 'dominadas_neutras_asistidas', dominadas_escapulares: 'dominadas_escapulares_asistidas', fondos: 'fondos_asistidos', fondos_triceps: 'fondos_triceps_asistidos' };
+/** Desde cuántos kilos y repeticiones se pregunta si eran ayuda: 20 kg de lastre con 8 o más repeticiones es muy raro. */
+const AYUDA = { kg: 20, reps: 8 };
 /**
- * Las correcciones que propone una sesión guardada: cada ejercicio cuya nota dice que se hizo otro.
- * @returns {{de, a, nota}[]} de: id anotado; a: el ejercicio del catálogo que dice la nota
+ * ¿Los kilos de un ejercicio de peso corporal eran la ayuda de la máquina? (6 de diciembre de 2026: dominadas
+ * escapulares con 61 kg por 20, porque no existía la versión asistida.) No se cambia solo: la app pregunta.
+ * @returns {{de, a, kg}[]}
  */
-export function correccionesDeSesion(sesion, indice) {
+function ayudasDeSesion(sesion, indice) {
+  return Object.entries(CON_AYUDA).flatMap(([de, id]) => {
+    const raras = (sesion?.series || []).filter(s => s.ejercicio_id === de && Number(s.carga_kg) >= AYUDA.kg && Number(s.reps) >= AYUDA.reps);
+    const a = indice.porId.get(id);
+    return raras.length && a ? [{ de, a, kg: Math.max(...raras.map(s => Number(s.carga_kg))) }] : [];
+  });
+}
+
+/**
+ * Las correcciones que propone una sesión guardada: cada ejercicio cuya nota dice que se hizo otro, y los de peso
+ * corporal con tantos kilos que parecen la ayuda de una máquina.
+ * @param eraLastre ids que la persona ya confirmó que eran peso agregado
+ * @returns {{de, a, nota?, kg?}[]} de: id anotado; a: el ejercicio del catálogo; con nota, lo dice ella; con kg, la ayuda
+ */
+export function correccionesDeSesion(sesion, indice, { eraLastre = [] } = {}) {
+  const porNota = correccionesPorNota(sesion, indice), vistos = new Set([...eraLastre, ...porNota.map(c => c.de)]);
+  return [...porNota, ...ayudasDeSesion(sesion, indice).filter(c => !vistos.has(c.de))];
+}
+
+function correccionesPorNota(sesion, indice) {
   const conSeries = new Set((sesion?.series || []).map(s => s.ejercicio_id).filter(Boolean));
   return (sesion?.notas || []).flatMap(n => {
     if (!n.ejercicio_id || !conSeries.has(n.ejercicio_id) || !n.nota) return [];

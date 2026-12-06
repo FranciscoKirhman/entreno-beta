@@ -3,6 +3,7 @@
 // servidor. Por eso, al subir a la cuenta, el plan va sin ellos y sus series van sin id (con su nombre, como lo
 // importado de Hevy que no calza); al bajar se vuelven a juntar.
 import { normalizar } from './catalogo.js';
+import { REVISADOS_POR_NOMBRE } from './extras.js';
 
 export const PREFIJO = 'propio_';
 // "Propio" aquí es "no está en el catálogo del servidor": los creados por la persona y los del banco ampliado
@@ -88,9 +89,8 @@ export function conPropiosGuardados(plan, guardado) {
 /** Series y notas para la cuenta: las de un ejercicio propio van sin id, con su nombre. */
 export const sinIdPropio = xs => (xs || []).map(x => (esPropio(x.ejercicio_id) ? { ...x, ejercicio_id: null } : x));
 
-/** Al bajar las sesiones: las series sin id cuyo nombre es el de un ejercicio propio recuperan su id. */
+/** Al bajar las sesiones: las series sin id cuyo nombre es el de un ejercicio propio (o uno del banco ampliado que ya se revisó) recuperan su id. */
 export function idsPropios(sesiones, propios = []) {
-  if (!propios.length) return sesiones;
-  const porNombre = new Map(propios.map(p => [normalizar(p.nombre), p.id]));
+  const porNombre = new Map([...REVISADOS_POR_NOMBRE, ...propios].map(p => [normalizar(p.nombre), p.id]));
   return sesiones.map(s => ({ ...s, series: (s.series || []).map(x => (!x.ejercicio_id && porNombre.has(normalizar(x.ejercicio_nombre)) ? { ...x, ejercicio_id: porNombre.get(normalizar(x.ejercicio_nombre)) } : x)) }));
 }

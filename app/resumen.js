@@ -201,10 +201,13 @@ function descansosHtml(sesion) {
  * próxima" cambió por ellas. Pedido de Francisco, 1 de diciembre de 2026: "arregla el registro".
  */
 function correccionesHtml(sesion) {
-  const xs = correccionesDeSesion(sesion, indice);
+  const xs = correccionesDeSesion(sesion, indice, { eraLastre: E.eraLastre?.[sesion.id] });
   if (!xs.length) return '';
   return `<section class="tarjeta correccion-registro"><h3>¿Corregimos el registro?</h3>${xs.map(c => {
     const n = (sesion.series || []).filter(x => x.ejercicio_id === c.de).length;
+    if (c.kg) return `<div class="correccion-item"><p>En <b>${esc(nombreEj(c.de))}</b> anotaste hasta ${esc(peso(c.kg))}. ¿Era la ayuda de la máquina?</p>
+      <button type="button" class="boton primario" data-corregir-de="${esc(c.de)}" data-corregir-a="${esc(c.a.id)}">Sí, era ayuda</button>
+      <button type="button" class="boton" data-era-lastre="${esc(c.de)}">No, era peso agregado</button></div>`;
     return `<div class="correccion-item"><p>Tu nota en <b>${esc(nombreEj(c.de))}</b> dice «${esc(c.nota)}», pero ${n === 1 ? 'la serie quedó guardada' : `las ${n} series quedaron guardadas`} como ${esc(nombreEj(c.de))}.</p>
       <button type="button" class="boton primario" data-corregir-de="${esc(c.de)}" data-corregir-a="${esc(c.a.id)}">Pasar ${n === 1 ? 'la serie' : 'las series'} a ${esc(c.a.nombre)}</button></div>`;
   }).join('')}</section>`;
@@ -302,6 +305,10 @@ export function vistaResumen(ir, { id, desde = null } = {}) {
     finally { b.disabled = false; }
   };
   // Como el botón de Hevy para ChatGPT y Claude: el texto se copia y la persona lo pega en su IA (la app no lo envía).
+  $('vista-resumen').querySelectorAll('[data-era-lastre]').forEach(b => b.onclick = () => {
+    E.eraLastre = { ...(E.eraLastre || {}), [sesion.id]: [...(E.eraLastre?.[sesion.id] || []), b.dataset.eraLastre] };
+    guardar(); vistaResumen(ir, { id: sesion.id, desde });
+  });
   $('vista-resumen').querySelectorAll('[data-corregir-de]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     await corregirRegistro(sesion, b.dataset.corregirDe, b.dataset.corregirA);

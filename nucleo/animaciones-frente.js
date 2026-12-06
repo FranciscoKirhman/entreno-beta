@@ -212,7 +212,12 @@ export function elevacionLateral({ carga = 'mancuernas', sentadoEnBanco = false,
       const equipo = [];
       if (sentadoEnBanco) equipo.push(placa(v3(0, 0.45, 0.06), v3(0.2, 0, 0), v3(0, 0, 0.16), 'tapiz', { profundidad: -0.5 }), poste(0, 0.06, 0.42, { profundidad: -0.6 }));
       if (unBrazo) brazos[0] = brazo(m, c.hombros[0], v3(-0.58, c.hombros[0].y - 0.1, -0.06), v3(0, -1, -0.3)); // la otra mano, afirmada en el poste
-      if (carga === 'polea') {
+      if (carga === 'maquina') { // las almohadillas van por fuera del brazo, sobre el codo
+        for (const i of activo) {
+          const l = i ? 1 : -1, c0 = brazos[i].codo, fuera = v3(l * 0.06 * Math.cos(R(ang)), 0.06 * Math.sin(R(ang)), 0.03), eje = unit(sum(c0, por(c.hombros[i], -1)));
+          equipo.push({ tipo: 'capsula', a: sum(c0, fuera, por(eje, 0.06)), b: sum(c0, fuera, por(eje, -0.1)), ancho: 0.06, color: 'oscuro', profundidad: c0.z + 0.08 });
+        }
+      } else if (carga === 'polea') {
         // La polea baja del lado contrario a la mano que tira: el cable cruza por delante del cuerpo.
         for (const i of activo) {
           const x = i ? -0.62 : 0.62;
@@ -389,7 +394,7 @@ export function abductora({ aductora = false } = {}) {
 }
 
 /** Abducción de pie en máquina: de pie sobre una pierna, la otra va hacia el lado contra la almohadilla. */
-export function abduccionDePie() {
+export function abduccionDePie({ polea = false } = {}) {
   return {
     vista: 'frente', camara: { inclinacion: 4 }, fases: RITMOS.abre,
     pose(s, m) {
@@ -411,6 +416,8 @@ export function abduccionDePie() {
         { tipo: 'capsula', a: sum(almohadilla, v3(0, 0.06, 0.02)), b: sum(almohadilla, v3(0, -0.06, 0.02)), ancho: 0.06, color: 'oscuro', profundidad: movil.rodilla.z + 0.05 },
         { tipo: 'mango', centro: brazos[1].mano, profundidad: brazos[1].mano.z + 0.04 },
       ];
+      // En polea: la tobillera tira desde la polea baja del lado de la pierna de apoyo, por delante.
+      if (polea) return pose({ ...t, piernas: [apoyo, movil] }, brazos, { equipo: [poste(-0.8, -0.1, 1.9, { profundidad: -0.8 }), ...equipo.slice(0, 2), equipo.at(-1), ...cableA(v3(-0.76, 0.12, 0.1), sum(movil.tobillo, v3(-0.03, 0.02, 0.03)))] });
       return pose({ ...t, piernas: [apoyo, movil] }, brazos, { equipo });
     },
   };
@@ -793,4 +800,5 @@ export const FRENTE = {
   toques_talon: () => toquesTalon(), giro_polea: () => giro(), lenador: () => giro({ tipo: 'lenador' }), giro_ruso: () => giro({ tipo: 'ruso' }),
   vuelta_al_mundo: () => vueltaAlMundo(), saltos_tijera: () => saltosTijera(), patinador: () => patinador(),
   zancada_cruzada: () => zancadaCruzada(), jalon_un_brazo: () => jalonUnBrazo(),
+  elevaciones_laterales_maquina: () => elevacionLateral({ carga: 'maquina', sentadoEnBanco: true }), abduccion_polea: () => abduccionDePie({ polea: true }),
 };

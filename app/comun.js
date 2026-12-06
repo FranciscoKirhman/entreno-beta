@@ -16,6 +16,7 @@ import { medirGuardado, anotarApertura } from './medicion.js';
 import { estadoDeCopia } from '../nucleo/copia-segura.js';
 import { revisarTrasladoCuenta } from '../nucleo/consentimiento-nube.js';
 import { corregirHistorial } from '../nucleo/corregir-historial.js';
+import { EXTRA_A_CATALOGO, EXTRA_ASISTIDOS } from '../nucleo/extras.js';
 import { compactarChat } from '../nucleo/compactar-chat.js';
 import { retiradosAlCambiar } from '../nucleo/series-retiradas.js';
 import { baseParaGuardar } from '../nucleo/base-plan.js';
@@ -43,8 +44,11 @@ export function asegurarExtras() {
     for (const x of d?.ejercicios || []) {
       if (indice.porId.has(x.id)) continue;
       const e = { id: x.id, nombre: x.n, nombre_hevy: null, alias: [x.en], patron: 'otro', musculos_primarios: x.p, musculos_secundarios: x.s,
-        equipamiento: x.q, carga_articular: [], nivel_minimo: 'principiante', tipo: x.t, preferencia: 9, extra: true };
-      EXTRAS.push(e); indice.ejercicios.push(e); indice.porId.set(e.id, e);
+        equipamiento: x.q, carga_articular: [], nivel_minimo: 'principiante', tipo: x.t, preferencia: 9, extra: true, ...(EXTRA_ASISTIDOS.has(x.id) ? { asistido: true } : {}) };
+      indice.porId.set(e.id, e);
+      // Ya está en el catálogo revisado: un plan o una rutina vieja lo puede mostrar, pero no sale repetido al buscar.
+      if (EXTRA_A_CATALOGO[x.id]) continue;
+      EXTRAS.push(e); indice.ejercicios.push(e);
       for (const n of [e.nombre, ...e.alias]) { const k = normalizar(n); if (!indice.porNombre.has(k)) indice.porNombre.set(k, e); }
     }
     return EXTRAS;

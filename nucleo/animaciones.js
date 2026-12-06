@@ -166,7 +166,7 @@ export function sentadilla({ carga = 'espalda', profundidad = 100, tobillo = 30,
     const rodilla = D(base.tobillo, m.pierna, mix(1, tobillo, s)), cadera = D(rodilla, m.muslo, -mix(0, profundidad, s));
     const con = tau => {
       const hombro = D(cadera, m.tronco, tau);
-      const punto = { espalda: enTronco(cadera, hombro, m.tronco + 0.03, -0.04), frente: enTronco(cadera, hombro, m.tronco - 0.13, 0.18), zercher: enTronco(cadera, hombro, m.tronco * 0.55, 0.2) }[carga];
+      const punto = { espalda: enTronco(cadera, hombro, m.tronco + 0.03, -0.04), frente: enTronco(cadera, hombro, m.tronco - 0.13, 0.18), frontal: enTronco(cadera, hombro, m.tronco + 0.01, 0.1), zercher: enTronco(cadera, hombro, m.tronco * 0.55, 0.2) }[carga];
       // Con carga colgando (mancuernas o kettlebell), la carga cae bajo los hombros y es la que se equilibra.
       const cm = punto ? punto.x : carga === 'libre' ? cadera.x * 0.55 + hombro.x * 0.25 + (hombro.x + largoBrazo(m)) * 0.2 : hombro.x;
       return { hombro, punto, cm };
@@ -177,6 +177,9 @@ export function sentadilla({ carga = 'espalda', profundidad = 100, tobillo = 30,
     if (carga === 'espalda') { brazos = brazoIK(m, hombro, mas(punto, 0.01, 0), { x: 0, y: -1 }, 0.6, 0.85); equipo = barraCon(punto, 0.225, 'medio'); }
     else if (carga === 'frente') { brazos = brazoIK(m, hombro, mas(punto, 0, -0.02), { x: 0, y: -1 }, 0.95, 0.95); equipo = [{ tipo: 'mancuerna', centro: punto, capa: 'frente' }]; }
     else if (carga === 'zercher') { brazos = { codo: punto, mano: enTronco(cadera, hombro, m.tronco * 0.9, 0.24) }; equipo = barraCon(punto, 0.225, 'frente'); }
+    else if (carga === 'frontal') { brazos = brazoIK(m, hombro, mas(punto, 0.02, 0.02), { x: 1, y: -0.2 }, 0.95, 0.95); equipo = barraCon(punto, 0.225, 'medio'); }
+    // Con cinturón: el peso cuelga de la cadera y las manos se afirman adelante.
+    else if (carga === 'cinturon') { brazos = brazoIK(m, hombro, { x: 0.5, y: 1.02 }, { x: 0, y: -1 }); const gancho = mas(cadera, 0.12, -0.04); equipo = [{ tipo: 'poste', x: 0.62, y2: 1.1, capa: 'fondo' }, { tipo: 'capsula', a: { x: 0.62, y: 1.02 }, b: brazos.mano, ancho: 0.035, color: 'estructura', capa: 'fondo' }, { tipo: 'cable', desde: gancho, hasta: { x: gancho.x, y: 0.05 }, capa: 'frente' }, { tipo: 'mango', centro: gancho, capa: 'frente' }]; }
     else if (carga === 'libre') brazos = brazoFK(m, hombro, 90, 90);
     else { brazos = brazoFK(m, hombro, 180, 180); equipo = carga === 'kettlebell' ? [{ tipo: 'kettlebell', centro: mas(brazos.mano, 0, -0.12), capa: 'frente' }] : mancuernas(brazos.mano); }
     if (smith) equipo.unshift({ tipo: 'rieles', x: punto ? punto.x : hombro.x, capa: 'fondo' });
@@ -255,7 +258,7 @@ export function rumano({ carga = 'barra', rodillas = 10, hasta = 0.4, smith = fa
       };
       const { rodilla, objetivo, cadera } = caderaEn(s), hombro = D(cadera, m.tronco, angulo(cadera, objetivo));
       const brazos = carga === 'manos' ? brazoIK(m, hombro, enTronco(cadera, hombro, 0.05, 0.13), { x: -0.5, y: -1 }) : brazoFK(m, hombro, 180, 180, 0.98, 0.98);
-      const equipo = carga === 'barra' ? barraCon(brazos.mano) : carga === 'mancuernas' ? mancuernas(brazos.mano) : [];
+      const equipo = carga === 'barra' ? barraCon(brazos.mano) : carga === 'mancuernas' ? mancuernas(brazos.mano) : carga === 'polea' ? [{ tipo: 'poste', x: -1.1, y2: 1.6, capa: 'fondo' }, ...cable({ x: -1.05, y: 0.2 }, brazos.mano)] : [];
       if (smith) equipo.unshift({ tipo: 'rieles', x: brazos.mano.x, capa: 'fondo' });
       // Bisagra hacia la pared: el glúteo la toca justo al final del recorrido (la pared se dibuja de x a x + 0,08).
       if (pared) equipo.unshift({ tipo: 'pared', x: caderaEn(1).cadera.x - GLUTEO_ATRAS - 0.08, capa: 'fondo', pared: true });
@@ -503,16 +506,32 @@ export function pressVertical({ sentado: enAsiento = false, carga = 'barra', smi
 
 // ── Tirones ───────────────────────────────────────────────────────────────────────────────────────────────────
 /** Jalón al pecho sentado: la barra baja desde arriba hasta la parte alta del pecho. */
-export function jalon() {
+export function jalon({ escapular = false } = {}) {
   return {
     fases: RITMOS.tira,
     pose(s, m) {
+      if (escapular) { // los codos no se doblan: bajan los hombros, y la barra con ellos, unos centímetros
+        const cuerpo = sentado(m, { tronco: -6, muslo: 88 }), L = largoBrazo(m), alto = mas(cuerpo.hombro, 0.13, L * 0.96 + 0.05);
+        const hombro = mas(cuerpo.hombro, 0, 0.03 * (1 - s)), mano = mas(alto, 0, -0.05 * s);
+        return armar(m, { ...cuerpo, hombro, ...brazoLado(m, hombro, mano, -1), equipo: [...asiento(cuerpo.cadera, 0, m), { tipo: 'rodillo', centro: mas(cuerpo.rodilla, -0.06, 0.1), capa: 'frente' }, ...cable({ x: alto.x + 0.04, y: 2.35 }, mano), { tipo: 'barra', centro: mano, r: 0.02, capa: 'frente' }] }, 0);
+      }
       const tau = mix(-6, -18, s), cuerpo = sentado(m, { tronco: tau, muslo: 88 }), { cadera, hombro } = cuerpo, L = largoBrazo(m);
       const mano = mixP(mas(hombro, 0.13, L * 0.94), mas(hombro, 0.16, -0.05), s); // la barra baja hasta la parte alta del pecho (ExRx)
       const polea = { x: mas(hombro, 0.13, L * 0.94).x + 0.04, y: 2.35 };
       // El codo baja hasta quedar junto a las costillas, siempre del mismo lado (antes saltaba de atrás hacia adelante). Con
       // agarre ancho el brazo va hacia el costado: de perfil se ve más corto, como en la sentadilla con barra.
       return armar(m, { ...cuerpo, ...brazoLado(m, hombro, mano, -1, 0.75), equipo: [...asiento(cadera, 0, m), { tipo: 'rodillo', centro: mas(cuerpo.rodilla, -0.06, 0.1), capa: 'frente' }, ...cable(polea, mano), { tipo: 'barra', centro: mano, r: 0.02, capa: 'frente' }] }, 10 * s);
+    },
+  };
+}
+
+/** Pullover en polea: de pie frente a la polea alta, los brazos casi rectos bajan desde la altura de la cabeza a los muslos. */
+export function pulloverPolea() {
+  return {
+    fases: RITMOS.tira,
+    pose(s, m) {
+      const base = dePie(m, { pierna: 4, muslo: -6, tronco: 20 }), a = mix(62, 172, s), brazos = brazoFK(m, base.hombro, a + 8, a - 8);
+      return armar(m, { ...base, ...brazos, equipo: [{ tipo: 'poste', x: 1.2, y2: 2.2, capa: 'fondo' }, ...cable({ x: 1.12, y: 2.1 }, brazos.mano)] }, 14);
     },
   };
 }
@@ -736,14 +755,14 @@ export function encogimiento({ carga = 'mancuernas' } = {}) {
 }
 
 /** Curl de muñeca (palmas arriba) o extensión (palmas abajo): los antebrazos apoyados en los muslos. */
-export function muneca({ extension = false } = {}) {
+export function muneca({ extension = false, polea = false } = {}) {
   return {
     fases: RITMOS.sube,
     pose(s, m) {
       const cuerpo = sentado(m, { tronco: 28, cadera: { x: 0, y: 0.5 } }), { hombro, rodilla, cadera } = cuerpo;
       const muneca = mas(rodilla, 0.08, 0.06), codo = mas(cadera, 0.16, 0.08), giro = mix(extension ? 210 : 150, extension ? 120 : 60, s);
       const puno = D(muneca, 0.07, giro);
-      return armar(m, { ...cuerpo, codo, mano: muneca, puno, equipo: [...asiento(cadera, 0, m), ...discosChicos(puno)] }, 30);
+      return armar(m, { ...cuerpo, codo, mano: muneca, puno, equipo: [...asiento(cadera, 0, m), ...(polea ? cable({ x: 1.15, y: 0.14 }, puno) : discosChicos(puno))] }, 30);
     },
   };
 }
@@ -809,6 +828,20 @@ export function pantorrilla({ maquina = false } = {}) {
       const equipo = [{ tipo: 'cajon', x1: borde.x, x2: borde.x + 0.32, alto, capa: 'fondo' }];
       if (maquina) equipo.push({ tipo: 'rodillo', centro: mas(hombro, -0.02, 0.07), capa: 'frente' }, { tipo: 'poste', x: hombro.x - 0.3, y2: 2, capa: 'fondo' });
       return armar(m, { ...p, rodilla, cadera, hombro, ...(maquina ? brazoIK(m, hombro, mas(hombro, 0.05, 0.1)) : brazoFK(m, hombro, 180, 180)), equipo }, 0);
+    },
+  };
+}
+/** Pantorrilla sentado: la almohadilla sobre los muslos, junto a las rodillas, sube y baja con ellas (ExRx, Lever Seated Calf Raise). */
+export function pantorrillaSentado() {
+  return {
+    fases: RITMOS.sube,
+    pose(s, m) {
+      const alto = 0.15, borde = { x: 0.16, y: alto }, p = pieSobreBorde(m, borde, mix(-16, 26, s));
+      const cadera = { x: p.tobillo.x - m.muslo * 0.97, y: alto + m.pierna }, rodilla = piernaIK(m, cadera, p.tobillo, { x: 1, y: 1 }), hombro = D(cadera, m.tronco, 4);
+      const almohadilla = sobreHueso(cadera, rodilla, 0.84, 0.12, 0);
+      const equipo = [...asiento(cadera, 0, m, cadera.y - 0.08, cadera.x + 0.2), { tipo: 'cajon', x1: borde.x, x2: borde.x + 0.32, alto, capa: 'fondo' },
+        { tipo: 'capsula', a: { x: borde.x + 0.42, y: 0.5 }, b: almohadilla, ancho: 0.04, color: 'estructura', capa: 'fondo' }, { tipo: 'poste', x: borde.x + 0.42, y2: 0.52, capa: 'fondo' }, { tipo: 'rodillo', centro: almohadilla, r: 0.06, capa: 'frente' }];
+      return armar(m, { ...p, rodilla, cadera, hombro, ...brazoIK(m, hombro, mas(almohadilla, -0.02, 0.07), { x: -0.2, y: -1 }), equipo }, 0);
     },
   };
 }
@@ -1336,6 +1369,17 @@ function aUnaPierna(anim) {
   };
 }
 
+/** Máquinas de rodilla a una pierna: la otra se queda donde parte el movimiento. */
+function otraPiernaQuieta(anim) {
+  return {
+    ...anim,
+    pose(s, m, fase, enFase) {
+      const p = anim.pose(s, m, fase, enFase), base = anim.pose(0, m, fase, 0);
+      return { ...p, lejos: { ...(p.lejos || {}), ...soloPierna(base) } };
+    },
+  };
+}
+
 // ── Qué animación tiene cada ejercicio del catálogo ──────────────────────────────────────────────────────────
 const MAPA = {
   sentadilla_barra: () => sentadilla(), sentadilla_smith: () => sentadilla({ smith: true }), sentadilla_mancuernas: () => sentadilla({ carga: 'lados' }),
@@ -1393,6 +1437,42 @@ const MAPA = {
   marcha: () => marcha({ rodillas: true }), puente_marcha: () => hipThrust({ suelo: true, carga: 'ninguna', marcha: true }), pallof: () => pallof(),
   escaladora: () => marcha({ escalera: true }), trotadora: () => marcha({ cinta: true }), caminata: () => marcha(), caminata_inclinada: () => marcha({ cinta: true, inclinacion: 8 }), trote: () => marcha({ correr: true }),
   respiracion_90_90: () => respiracion9090(),
+  // Agregados el 6 de diciembre de 2026.
+  sentadilla_frontal_barra: () => sentadilla({ carga: 'frontal', tobillo: 34 }),
+  sentadilla_hack_pies_juntos: () => hack(),
+  power_squat_maquina: () => hack(),
+  sentadilla_pendulo: () => hack(),
+  sentadilla_cinturon: () => sentadilla({ carga: 'cinturon' }),
+  extension_cuadriceps_unilateral: () => otraPiernaQuieta(extensionCuadriceps()),
+  zancadas_mancuernas: () => estocada({ carga: 'mancuernas' }),
+  zancadas_atras_mancuernas: () => estocada({ carga: 'mancuernas' }),
+  zancadas_atras_smith: () => estocada({ carga: 'barra', smith: true }),
+  peso_muerto_sumo_barra: () => pesoMuerto(),
+  pull_through_polea: () => rumano({ carga: 'polea', hasta: 0.5 }),
+  curl_femoral_unilateral: () => otraPiernaQuieta(curlFemoral()),
+  pantorrilla_sentado: () => pantorrillaSentado(),
+  press_banca_smith: () => pressBanco({ smith: true }),
+  press_inclinado_smith: () => pressBanco({ inclinacion: 32, smith: true }),
+  fondos_triceps_asistidos: () => fondos({ inclinacion: 4, asistido: true }),
+  press_banca_cerrado: () => pressBanco(),
+  triceps_isolateral_maquina: () => triceps({ tipo: 'maquina' }),
+  jalon_supino: () => jalon(),
+  jalon_neutro: () => jalon(),
+  pullover_polea: () => pulloverPolea(),
+  jalon_escapular: () => jalon({ escapular: true }),
+  dominadas_neutras: () => dominada(),
+  dominadas_neutras_asistidas: () => dominada({ asistida: true }),
+  dominadas_escapulares_asistidas: () => dominada({ asistida: true, escapular: true }),
+  remo_polea_ancho: () => remoSentado(),
+  remo_polea_v: () => remoSentado(),
+  remo_inclinado_mancuernas: () => remoInclinado({ carga: 'mancuernas' }),
+  remo_t: () => remoInclinado({ tronco: 45, carga: 'landmine' }),
+  encogimientos_barra: () => encogimiento({ carga: 'barra' }),
+  curl_polea_un_brazo: () => aUnBrazo(curl({ carga: 'polea' })),
+  curl_martillo_cuerda: () => curl({ carga: 'polea' }),
+  curl_muneca_polea: () => muneca({ polea: true }),
+  curl_inverso_barra: () => curl(),
+  elevacion_piernas_colgado: () => elevacionRodillas({ piernasRectas: true }),
   ...FRENTE,
 };
 

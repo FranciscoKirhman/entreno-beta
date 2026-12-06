@@ -49,7 +49,7 @@ export function contarCifras(elementos) {
     contadas.add(el);
     const meta = Number(texto.replace(/\./g, '')), t0 = performance.now();
     if (meta < 2) continue;
-    const paso = t => { const p = Math.min(1, (t - t0) / 600); el.textContent = Math.round(meta * (1 - (1 - p) ** 3)).toLocaleString('es-CL'); if (p < 1 && el.isConnected) requestAnimationFrame(paso); };
+    const paso = t => { const p = Math.min(1, Math.max(0, (t - t0) / 600)); el.textContent = Math.round(meta * (1 - (1 - p) ** 3)).toLocaleString('es-CL'); if (p < 1 && el.isConnected) requestAnimationFrame(paso); };
     requestAnimationFrame(paso);
   }
 }
