@@ -1,8 +1,12 @@
 // Más: atajos y listas. Los controles originales se mueven, nunca se clonan.
 // Cada ajuste ocupa una vista de detalle; cambiar de grupo conserva lo escrito.
+// Ajustes en una sola lista de 5 (Francisco, 6 de diciembre de 2026: "es muy confuso todo el menú, tiene cosas que están
+// repetidas"): Cuenta, Recordatorios, Pantalla y unidades, Respaldo y datos (con borrar este teléfono) y Conexiones (con tu
+// IA adentro). Importar un plan se abre desde Mi plan, Ajustes del plan, y vuelve ahí.
 import { E, R, esc } from './comun.js';
 import { imagenAvatar } from './avatares.js';
 import { icono } from './iconos.js';
+import * as nube from './nube.js';
 import { graficoSemanasHtml, enlazarProgresoHevy } from './progreso-hevy.js';
 
 // Como el perfil de Hevy: el nombre y cuántos entrenamientos llevas (sin los del ejemplo, salvo en el ejemplo).
@@ -18,12 +22,14 @@ const vistas = new WeakMap(); // Borradores en memoria, separados por perfil y c
 const BORRADORES = ['plan-texto', 'plan-semanas', 'respuesta'];
 const TITULOS = {
   cuenta: 'Cuenta', recordatorios: 'Recordatorios', pantalla: 'Pantalla y unidades',
-  conexiones: 'Conexiones', respaldo: 'Mis datos', ia: 'Tu IA', importar: 'Importar un plan',
+  conexiones: 'Conexiones', respaldo: 'Respaldo y datos', ia: 'Tu IA', importar: 'Importar un plan',
   plan: 'Tu plan', instalar: 'Instalar en el teléfono', prueba: 'Versión de prueba', datos: 'Datos de este teléfono',
   ajustes: 'Ajustes', entrenador: 'Entrenador'
 };
 // Como Hevy, los ajustes van detrás del engranaje: estos paneles vuelven a Ajustes y no al perfil.
-const EN_AJUSTES = new Set(['recordatorios', 'pantalla', 'cuenta', 'conexiones', 'respaldo', 'ia', 'importar', 'instalar', 'prueba', 'datos']);
+const EN_AJUSTES = new Set(['recordatorios', 'pantalla', 'cuenta', 'conexiones', 'respaldo', 'instalar', 'prueba']);
+// Paneles que se abren desde otro lado y vuelven a él: tu IA, desde Conexiones; importar, desde Mi plan.
+const VUELVE_A = { ia: ['Conexiones', 'conexiones'], importar: ['Ajustes del plan', 'miplan'] };
 const POR_ID = { cuenta: 'cuenta', recordatorios: 'recordatorios', pantalla: 'pantalla', conexiones: 'conexiones', 'tu-ia': 'ia', 'conectar-ia': 'ia' };
 
 function recogerBorradores(raiz, estado) {
@@ -56,9 +62,6 @@ function fila(panel, nombre, simbolo, secundaria = '', identificador = 'mas-abri
     icono(simbolo) + '<span class="mas-texto"><span>' + nombre + '</span>' +
     (secundaria ? '<small>' + secundaria + '</small>' : '') + '</span>' + icono('flecha', 'icono mas-flecha') + '</button>';
 }
-function grupo(nombre, filas) {
-  return '<section class="mas-grupo"><h2>' + nombre + '</h2><div class="mas-lista">' + filas + '</div></section>';
-}
 
 export function organizarMas({ estado: anterior = null, ir = null, repintar = null } = {}) {
   const raiz = document.getElementById('vista-mas');
@@ -90,23 +93,21 @@ export function organizarMas({ estado: anterior = null, ir = null, repintar = nu
     }
     grupos.get(clave).append(seccion);
   }
-  const datos = document.createElement('div');
-  datos.dataset.masDetalle = 'datos'; datos.hidden = true;
+  // Borrar este teléfono va al final de Respaldo y datos: primero se descarga la copia, después se borra.
   const tarjetaDatos = document.createElement('section');
   tarjetaDatos.className = 'tarjeta';
-  tarjetaDatos.innerHTML = '<h3>Borrar los datos locales</h3><p class="pequeno suave">Esta acción borra el perfil y los registros de este teléfono. La copia de tus datos está en Ajustes, Mis datos.</p>';
+  tarjetaDatos.innerHTML = '<h3>Borrar los datos de este teléfono</h3><p class="pequeno suave">Borra el perfil y los registros de este teléfono. Descarga antes un respaldo si quieres conservarlos.</p>';
   if (borrar) { tarjetaDatos.append(borrar); borrar.classList.add('mas-peligro'); }
-  datos.append(tarjetaDatos); grupos.set('datos', datos); paneles.append(datos);
+  grupos.get('respaldo')?.append(tarjetaDatos);
 
   // Ajustes: las listas que antes estaban en el perfil, ahora en su propio panel.
   const ajustes = document.createElement('div');
   ajustes.dataset.masDetalle = 'ajustes'; ajustes.hidden = true;
-  ajustes.innerHTML = grupo('Preferencias', fila('recordatorios', 'Recordatorios', 'reloj') + fila('pantalla', 'Pantalla y unidades', 'ajustes')) +
-    grupo('Datos y conexiones', fila('cuenta', 'Cuenta', 'persona') + fila('respaldo', 'Mis datos', 'bajar', 'Respaldo y restaurar') + fila('conexiones', 'Conexiones', 'cadena') + fila('ia', 'Tu IA', 'chat')) +
-    grupo('Herramientas', fila('importar', 'Importar un plan', 'calendario') +
-      (grupos.has('instalar') ? fila('instalar', 'Instalar en el teléfono', 'casa') : '') +
-      (grupos.has('prueba') ? fila('prueba', 'Versión de prueba', 'ajustes') : '')) +
-    '<div class="mas-datos-locales">' + fila('datos', 'Datos de este teléfono', 'ajustes') + '</div>';
+  ajustes.innerHTML = '<div class="mas-lista">' + fila('cuenta', 'Cuenta', 'persona', nube.conectado() ? esc(nube.correo() || '') : 'Entrar o crear tu cuenta') +
+    fila('recordatorios', 'Recordatorios', 'reloj') + fila('pantalla', 'Pantalla y unidades', 'ajustes') +
+    fila('respaldo', 'Respaldo y datos', 'bajar', 'Descargar, restaurar o borrar') + fila('conexiones', 'Conexiones', 'cadena', 'Hevy, ChatGPT y Claude') +
+    (grupos.has('instalar') ? fila('instalar', 'Instalar en el teléfono', 'casa') : '') +
+    (grupos.has('prueba') ? fila('prueba', 'Versión de prueba', 'ajustes') : '') + '</div>';
   grupos.set('ajustes', ajustes); paneles.append(ajustes);
 
   // El perfil, como el de Hevy: quién eres, tus cifras y el gráfico de las últimas semanas, que lleva a Progreso.
@@ -114,7 +115,7 @@ export function organizarMas({ estado: anterior = null, ir = null, repintar = nu
   const resumen = document.createElement('div');
   resumen.className = 'mas-resumen';
   resumen.innerHTML = '<button type="button" class="mas-perfil" id="mas-perfil">' + imagenAvatar() +
-    '<span class="mas-texto"><strong>' + esc(R()?.apodo || 'Tu perfil') + '</strong>' + cifrasPerfil() + '<small>Foto, equipo y preferencias</small></span>' + icono('flecha', 'icono mas-flecha') + '</button>' +
+    '<span class="mas-texto"><strong>' + esc(R()?.apodo || 'Tu perfil') + '</strong>' + cifrasPerfil() + '<small>Tus datos, tu coach y dónde entrenas</small></span>' + icono('flecha', 'icono mas-flecha') + '</button>' +
     (ir ? '<div class="mas-progreso">' + graficoSemanasHtml() + '<button type="button" class="mas-fila mas-ver-progreso" id="mas-ver-progreso">' + icono('grafico') + '<span class="mas-texto">Ver mi progreso</span>' + icono('flecha', 'icono mas-flecha') + '</button></div>' : '') +
     // Entrenador a la vista, no detrás del engranaje: es con quién entrenas (docs/57-entrenador.md).
     (grupos.has('entrenador') ? '<div class="mas-lista mas-entrenador">' + fila('entrenador', 'Entrenador', 'personas', 'Tu entrenador y tus alumnos') + '</div>' : '');
@@ -151,12 +152,15 @@ export function organizarMas({ estado: anterior = null, ir = null, repintar = nu
     }
     estado.panel = clave;
     resumen.hidden = true; volver.hidden = false; engranaje.hidden = true; titulo.textContent = TITULOS[clave] || 'Perfil';
-    volver.querySelector('span').textContent = EN_AJUSTES.has(clave) ? 'Ajustes' : 'Perfil';
+    volver.querySelector('span').textContent = VUELVE_A[clave]?.[0] || (EN_AJUSTES.has(clave) ? 'Ajustes' : 'Perfil');
     grupos.forEach((panel, nombre) => { panel.hidden = nombre !== clave; });
     if (enfocar) { scrollTo(0, estado.alturas[clave] || 0); titulo.focus({ preventScroll: true }); }
   }
   volver.onclick = () => {
     estado.alturas[estado.panel] = scrollY;
+    const destino = VUELVE_A[estado.panel]?.[1];
+    if (destino === 'miplan' && ir) { estado.panel = null; return ir('miplan', { panel: 'ajustes' }); }
+    if (destino) { abrir(destino, { restaurar: true }); return; }
     if (EN_AJUSTES.has(estado.panel)) {
       const desde = estado.panel;
       abrir('ajustes', { restaurar: true, enfocar: false });

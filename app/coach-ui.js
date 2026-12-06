@@ -397,7 +397,6 @@ function menuCoach(ir, volver) {
   abrirHoja({
     titulo: nombreAsistente(), volver,
     opciones: [
-      ...(Array.isArray(E.plan?.dias) && !E.plan.bloqueado ? [{ valor: 'afinar', icono: icono('ajustes'), nombre: 'Afinar mi plan' }, { valor: 'explicar', icono: icono('libro'), nombre: 'Explícame mi plan' }] : []),
       { valor: 'asistente', icono: icono('persona'), nombre: 'Cambiar de coach' },
       ...(iaActiva ? [{ valor: 'ia', icono: icono('cerrar'), nombre: 'Desactivar la IA' }] : []),
       ...(E.chat.length ? [{ valor: 'borrar', icono: icono('basurero'), nombre: 'Borrar la conversación', peligro: true }] : []),

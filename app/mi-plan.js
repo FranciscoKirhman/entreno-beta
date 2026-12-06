@@ -6,8 +6,9 @@ import { ritmoHoy } from './ritmo.js';
 //   2. Las próximas sesiones, cada una en una fila con su día y su nombre, que se abre para ver los ejercicios; las
 //      pasadas, con cómo quedó cada una, detrás de un botón.
 //   3. Las series de esta semana por músculo, hechas de las que tocan.
-//   4. Botones para lo demás: mover o faltar, progreso, prioridades, siguiente ciclo, favoritos y evitados, banco,
-//      cuidados y ajustes. Favoritos, cuidados y ajustes se abren en su propia pantalla.
+//   4. Tres botones: Mover o faltar, Ejercicios (el banco, favoritos y evitados) y Ajustes del plan, que reúne objetivo,
+//      días, lugar, prioridades, cuidados, siguiente ciclo, deshacer, compartir, importar y rehacer (Francisco, 6 de
+//      diciembre de 2026: "los menús son un despelote, hay cosas repetidas"). Progreso está en Perfil.
 // Nada cambia el plan sin que la persona lo vea antes (AGENTS.md, regla 10): las prioridades muestran cómo queda y el
 // siguiente ciclo guarda un borrador que se aplica al armar el bloque (nucleo/ciclo-siguiente.js).
 import { E, R, D, C, guardar, esc, $, hoy, indice, fechaCorta, cambiarPlan, avisar, mostrarMensaje, peso } from './comun.js';
@@ -65,7 +66,9 @@ const finDelPlan = () => (E.plan?.dias || []).map(d => d.fecha).sort().at(-1);
 /** Cuándo parte el siguiente ciclo: el lunes después de que termina el actual. */
 const inicioSiguiente = () => { const fin = finDelPlan(); return fin ? lunesDesde(sumarDias(fin, 1)) : proximoLunes(); };
 
-const SUBPANTALLAS = { ejercicios: 'Favoritos y evitados', cuidados: 'Cuidados', ajustes: 'Ajustes del plan' };
+const SUBPANTALLAS = { ejercicios: 'Ejercicios', cuidados: 'Cuidados', ajustes: 'Ajustes del plan' };
+/** El volver de las pantallas que se abren desde Ajustes del plan. */
+const volverAjustesHtml = () => `<button type="button" class="volver" id="mp-volver" data-vuelve-a="miplan">${icono('flecha', 'icono flecha-atras')} Ajustes del plan</button>`;
 
 export function vistaMiPlan(ir, extra = {}) {
   const panel = extra?.panel;
@@ -121,13 +124,14 @@ function sesionesMovidas(raiz) {
 function vistaSub(ir, panel) {
   const contenido = panel === 'ejercicios' ? ejerciciosHtml() : panel === 'cuidados' ? `${indicacionesHtml()}${suplementosHtml()}${notasEntrenadorHtml()}` : ajustesHtml();
   $('app').innerHTML = `<div id="vista-miplan" class="mp-sub">
-    <button type="button" class="volver" id="mp-volver" data-vuelve-a="miplan">${icono('flecha', 'icono flecha-atras')} Mi plan</button>
+    ${panel === 'cuidados' ? volverAjustesHtml() : `<button type="button" class="volver" id="mp-volver" data-vuelve-a="miplan">${icono('flecha', 'icono flecha-atras')} Mi plan</button>`}
     <h1>${SUBPANTALLAS[panel]}</h1>
     ${contenido}
   </div>`;
   const raiz = $('vista-miplan');
   const repintar = () => { const y = scrollY; vistaSub(ir, panel); scrollTo(0, y); };
-  $('mp-volver').onclick = () => ir('miplan');
+  $('mp-volver').onclick = () => (panel === 'cuidados' ? ir('miplan', { panel: 'ajustes' }) : ir('miplan'));
+  $('mp-banco')?.addEventListener('click', () => ir('banco', { desde: 'miplan', despues: null }));
   if (panel === 'ejercicios') enlazarEjercicios(repintar);
   if (panel === 'cuidados') enlazarCuidados(repintar, ir);
   if (panel === 'ajustes') enlazarAjustes(ir, raiz);
@@ -221,15 +225,9 @@ function seriesHtml() {
 
 /** Lo demás, en botones: cada uno abre su pantalla. */
 function botonesHtml(conPlan) {
-  const cambios = borradorCiclo(R());
   const botones = [
     conPlan && ['semana', 'calendario', 'Mover o faltar'],
-    ['progreso', 'grafico', 'Progreso'],
-    conPlan && ['prioridades', 'estrella', 'Músculos prioridad'],
-    conPlan && ['ciclo', 'cambiar', cambios ? 'Siguiente ciclo (con cambios)' : 'Siguiente ciclo'],
-    ['ejercicios', 'corazon', 'Favoritos y evitados'],
-    ['banco', 'pesa', 'Banco de ejercicios'],
-    ['cuidados', 'curita', 'Cuidados'],
+    ['ejercicios', 'pesa', 'Ejercicios'],
     ['ajustes', 'ajustes', 'Ajustes del plan'],
   ].filter(Boolean);
   return `<h2 class="titulo-seccion">Más</h2>
@@ -242,7 +240,8 @@ function ejerciciosHtml() {
   const fav = r.favoritos || [], evit = r.prohibidos || [], cambiados = listaReemplazos(r, indice);
   const buscador = (id, valor, lista, accion) => `<label class="pequeno sr-only" for="${id}">Buscar ejercicio</label><input type="search" id="${id}" class="mp-buscar" placeholder="Buscar un ejercicio" value="${esc(valor || '')}" autocomplete="off">
       <ul class="lista-simple mp-resultados" id="${id}-res">${resultadosHtml(valor, lista, accion)}</ul>`;
-  return `<section class="tarjeta mp-ejercicios">
+  return `<button type="button" class="mp-fila mp-banco" id="mp-banco">${icono('pesa')}<span class="mp-texto"><span>Banco de ejercicios</span><small>Todos los ejercicios, con cómo se hacen</small></span>${icono('flecha', 'icono mp-flecha')}</button>
+  <section class="tarjeta mp-ejercicios">
     <h3>Favoritos</h3>
     <p class="pequeno suave">Siempre en tu plan, si tu lugar tiene con qué.</p>
     <div class="chips">${fav.map(id => `<span class="chip firme">${esc(nombreEj(id))} <button type="button" class="enlace mp-quitar" data-quitar-fav="${esc(id)}" aria-label="Quitar ${esc(nombreEj(id))} de favoritos">${icono('cerrar', 'icono icono-chico')}</button></span>`).join('') || '<span class="pequeno suave">Todavía no eliges favoritos.</span>'}</div>
@@ -308,12 +307,19 @@ function ajustesHtml() {
   const fila = (id, ic, texto, sub = '') => `<button type="button" class="mp-fila" data-mp-ajuste="${id}">${icono(ic)}<span class="mp-texto"><span>${texto}</span>${sub ? `<small>${sub}</small>` : ''}</span>${icono('flecha', 'icono mp-flecha')}</button>`;
   const d = D();
   const conPlan = E.plan?.dias?.length && !E.plan.bloqueado && !E.plan.libre;
-  return `<div class="mp-lista">
+  const cambios = borradorCiclo(R());
+  return `<h2 class="titulo-seccion">Qué entrenas</h2>
+  <div class="mp-lista">
     ${fila('objetivo', 'objetivo', 'Objetivo')}
     ${fila('tiempo', 'reloj', 'Días y minutos', esc(`${d.dias_meta} días · ${d.duracion_min} min`))}
     ${fila('lugar', 'casa', 'Lugar y equipo')}
+    ${conPlan ? fila('prioridades', 'estrella', 'Músculos prioridad') : ''}
+    ${fila('cuidados', 'curita', 'Cuidados', 'Molestias, indicaciones y suplementos')}
+  </div>
+  <h2 class="titulo-seccion">Cambios al plan</h2>
+  <div class="mp-lista">
     ${conPlan ? fila('explicado', 'libro', 'Ver mi plan explicado') : ''}
-    ${conPlan ? fila('coach', 'chat', 'Revisar mi plan con el Coach') : ''}
+    ${conPlan ? fila('ciclo', 'cambiar', 'Siguiente ciclo', cambios ? 'Con cambios guardados' : '') : ''}
     ${hayCambiosPlan() ? fila('deshacer', 'cambiar', 'Deshacer un cambio del plan') : ''}
     ${conPlan ? fila('compartir', 'enviar', 'Compartir mi plan') : ''}
     ${fila('importar', 'bajar', 'Importar un plan que ya tengo')}
@@ -333,7 +339,8 @@ function enlazarAjustes(ir, raiz) {
     const v = b.dataset.mpAjuste;
     if (['objetivo', 'tiempo', 'lugar'].includes(v)) return aSeccion(v);
     if (v === 'explicado') return ir('plan');
-    if (v === 'coach') return ir('coach', { plan: 'afinar' });
+    if (v === 'prioridades') { eleccion = null; return ir('miplan', { panel: 'prioridades' }); }
+    if (v === 'ciclo' || v === 'cuidados') return ir('miplan', { panel: v });
     if (v === 'deshacer') return abrirCambiosPlan(b, { alCambiar: () => vistaMiPlan(ir) });
     if (v === 'importar') return ir('mas', { panel: 'importar' });
     if (v === 'rehacer') return abrirHoja({
@@ -347,7 +354,7 @@ function enlazarAjustes(ir, raiz) {
       const texto = planATexto(E.plan, { semana: semanaDe(E.plan, hoy()) || 1 });
       try { if (navigator.share) { await navigator.share({ title: 'Mi plan de Entreno', text: texto }); return; } } catch { return; }
       $('mp-compartido').innerHTML = `<pre class="prompt">${esc(texto)}</pre><p class="pequeno" id="mp-copiado"></p>`;
-      try { await navigator.clipboard.writeText(texto); $('mp-copiado').textContent = 'Copiado. Quien lo reciba lo pega en Perfil, Ajustes, Importar un plan.'; }
+      try { await navigator.clipboard.writeText(texto); $('mp-copiado').textContent = 'Copiado. Quien lo reciba lo pega en Mi plan, Ajustes del plan, Importar un plan.'; }
       catch { $('mp-copiado').textContent = 'Selecciona el texto y cópialo.'; }
     }
   });
@@ -395,7 +402,7 @@ function vistaPrioridades(ir, { vista = false } = {}) {
     }
   }
   $('app').innerHTML = `<div id="vista-miplan" class="mp-sub">
-    <button type="button" class="volver" id="mp-volver" data-vuelve-a="miplan">${icono('flecha', 'icono flecha-atras')} Mi plan</button>
+    ${volverAjustesHtml()}
     <h1>Músculos prioridad</h1>
     <p class="suave">Elige hasta 3: reciben más series que el resto. Con más, cada una crece menos.</p>
     <div class="chips-botones mp-musculos" role="group" aria-label="Músculos prioridad">${C.zonas.musculos.map(([m, t]) => `<button type="button" class="chip-opcion" data-musculo="${m}" aria-pressed="${eleccion.includes(m)}">${esc(t)}</button>`).join('')}</div>
@@ -409,7 +416,7 @@ function vistaPrioridades(ir, { vista = false } = {}) {
     <div class="fila-botones">${vista ? `<button type="button" class="boton primario" id="mp-confirmar">${desdeElegido === 'semana' ? `Cambiar desde el ${esc(fechaCorta(lunes))}` : 'Guardar para el siguiente ciclo'}</button>` : '<button type="button" class="boton primario" id="mp-ver">Ver cómo queda</button>'}</div>
   </div>`;
   const repintar = (ver = false) => { const y = scrollY; vistaPrioridades(ir, { vista: ver }); scrollTo(0, y); };
-  $('mp-volver').onclick = () => { eleccion = null; ir('miplan'); };
+  $('mp-volver').onclick = () => { eleccion = null; ir('miplan', { panel: 'ajustes' }); };
   document.querySelectorAll('[data-musculo]').forEach(b => b.onclick = () => {
     const m = b.dataset.musculo;
     eleccion = eleccion.includes(m) ? eleccion.filter(x => x !== m) : [...eleccion, m];
@@ -464,7 +471,7 @@ function vistaCiclo(ir) {
   const seg = (campo, opciones, valor) => `<div class="segmentos mp-seg" role="group">${opciones.map(([v, t]) => `<button type="button" data-ciclo-campo="${campo}" data-v="${esc(v)}" aria-pressed="${String(valor) === String(v)}">${esc(t)}</button>`).join('')}</div>`;
   const cambio = k => (b[k] !== undefined ? ' <span class="chip hoy">Cambia</span>' : '');
   $('app').innerHTML = `<div id="vista-miplan" class="mp-sub">
-    <button type="button" class="volver" id="mp-volver" data-vuelve-a="miplan">${icono('flecha', 'icono flecha-atras')} Mi plan</button>
+    ${volverAjustesHtml()}
     <h1>Siguiente ciclo</h1>
     <section class="tarjeta mp-ciclo">
       <p class="pequeno suave">${sig ? `Bloque ${sig.n} de ${m.bloques.length}` : 'Temporada nueva'} · parte el ${esc(fechaCorta(parte))}</p>
@@ -498,7 +505,7 @@ function vistaCiclo(ir) {
     ${disp ? '' : `<p class="pequeno suave">Desde el ${esc(fechaCorta(sumarDias(finDelPlan(), -6)))} te aviso en Entrenar para revisar y confirmar el siguiente bloque.</p>`}
   </div>`;
   const repintar = () => { const y = scrollY; vistaCiclo(ir); scrollTo(0, y); };
-  $('mp-volver').onclick = () => ir('miplan');
+  $('mp-volver').onclick = () => ir('miplan', { panel: 'ajustes' });
   $('mp-ciclo-prioridades').onclick = () => { eleccion = null; desdeElegido = 'ciclo'; ir('miplan', { panel: 'prioridades' }); };
   document.querySelectorAll('[data-ciclo-campo]').forEach(x => x.onclick = () => {
     const campo = x.dataset.cicloCampo;

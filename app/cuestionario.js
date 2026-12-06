@@ -399,7 +399,7 @@ export function vistaPerfil(ir, armarPlan) {
     <ul class="secciones-perfil">${secs.map(s => {
       const ps = preguntasVisibles(s);
       const n = ps.filter(p => respondida(R()[p.id])).length;
-      return `<li><button type="button" data-seccion="${s.id}">${iconoSeccion(s.id)}<span class="texto"><strong>${esc(s.titulo)}</strong><span class="pequeno suave">${n === ps.length ? 'Completa ✓' : `${n} de ${ps.length}`}</span></span><span class="flecha" aria-hidden="true">›</span></button></li>`;
+      return `<li><button type="button" data-seccion="${s.id}">${iconoSeccion(s.id)}<span class="texto"><strong>${esc(s.titulo)}</strong>${n === ps.length ? '<span class="pequeno suave">Completa ✓</span>' : ''}</span><span class="flecha" aria-hidden="true">›</span></button></li>`;
     }).join('')}</ul>
     ${E.plan ? '' : '<div class="fila-botones"><button type="button" class="boton primario" id="aplicar">Armar mi plan</button></div>'}
   </div>`;

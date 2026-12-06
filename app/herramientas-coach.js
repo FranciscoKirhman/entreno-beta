@@ -1,4 +1,6 @@
-// La hoja ＋ del Coach, como la de iMessage: herramientas a un toque en vez de escribir. "Para hoy" usa las reglas
+// La hoja ＋ del Coach, como la de iMessage: herramientas a un toque en vez de escribir. Desde el 6 de diciembre de 2026
+// solo lo que es conversar con el coach: las calculadoras se abren desde la sesión (abrirCalculadoras), Mover o faltar
+// está en Mi plan y pegar un plan, en Mi plan, Ajustes del plan. "Para hoy" usa las reglas
 // del entrenador en el teléfono (app/cambios-ui.js), así funciona sin señal; "Tu plan" abre el chat con la IA ya
 // encaminado; las calculadoras (nucleo/calculadoras.js y nucleo/calentamiento.js) son locales; "Traer datos" usa el adjunto del chat.
 import { E, R, guardar, hoy, unidadPeso, coma } from './comun.js';
@@ -31,12 +33,20 @@ export function abrirHerramientas(o) {
     titulo: 'Herramientas', volver: o.volver,
     contenido: `<div class="herramientas-coach">
       ${conHoy ? grupo('Para hoy', [['tiempo', 'reloj', 'Poco tiempo', 'naranja'], ['maquina', 'cambiar', 'Cambiar ejercicio', 'naranja'], ['cansado', 'luna', 'Estoy cansado', 'naranja'], ['dolor', 'curita', 'Me duele algo', 'naranja']]) : ''}
-      ${conPlan ? grupo('Tu plan', [['mover', 'calendario', 'Mover o faltar', 'azul'], ['afinar', 'ajustes', 'Afinar mi plan', 'azul'], ['explicar', 'libro', 'Explícame mi plan', 'azul'], ['checkin', 'visto', 'Check in semanal', 'azul']]) : ''}
-      ${grupo('Calculadoras', [['discos', 'pesa', 'Discos', 'verde'], ['rm', 'medidor', '1RM y cargas', 'verde'], ['calentar', 'fuego', 'Series de calentamiento', 'verde']])}
-      ${grupo('Traer datos', [['importar', 'bajar', 'Importar de Hevy', 'morado'], ['pegar', 'lapiz', 'Pegar un plan', 'morado']])}
+      ${conPlan ? grupo('Tu plan', [['afinar', 'ajustes', 'Afinar mi plan', 'azul'], ['explicar', 'libro', 'Explícame mi plan', 'azul'], ['checkin', 'visto', 'Check in semanal', 'azul']]) : ''}
+      ${grupo('Traer datos', [['importar', 'bajar', 'Importar de Hevy', 'morado']])}
     </div>`,
     opciones: [],
     alElegir: v => elegir(v, o),
+  });
+}
+
+/** Las calculadoras, desde el menú ⋯ de la sesión: discos, 1RM y series de calentamiento. */
+export function abrirCalculadoras(volver) {
+  abrirHoja({
+    titulo: 'Calculadoras', volver,
+    opciones: [{ valor: 'discos', icono: icono('pesa'), nombre: 'Discos por lado' }, { valor: 'rm', icono: icono('medidor'), nombre: '1RM y cargas' }, { valor: 'calentar', icono: icono('fuego'), nombre: 'Series de calentamiento' }],
+    alElegir: v => elegir(v, { volver }),
   });
 }
 

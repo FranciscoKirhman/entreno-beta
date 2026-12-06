@@ -58,6 +58,7 @@ import { miniatura } from './imagenes.js';
 import { NOMBRE_MUSCULO, lista, mayuscula, imagenesMusculos } from './musculos.js';
 import { seguir, abrirAjustarHoy } from './cambios-ui.js';
 import { abrirTiempo, etiquetaTiempo, firmaDe, volverAlPlan, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
+import { abrirCalculadoras } from './herramientas-coach.js';
 import { celebrarPremio, cuentaCardio, cuentaPasos, premiosCardioHtml, recordCardioHoy } from './premios-ui.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
 import { nombreAsistente, asistenteActual, imagenAsistente } from './cuestionario.js';
@@ -1568,18 +1569,16 @@ function enlazar(ir, dia) {
       titulo: dia.foco, volver: b,
       opciones: [
         { valor: 'ajustar', icono: icono('ajustes'), nombre: 'Ajustar hoy' },
-        ...(ajustableHoy(dia) ? [{ valor: 'tiempo', icono: icono('reloj'), nombre: 'Ajustar el tiempo' }] : []),
         { valor: 'detalles', icono: icono('info'), nombre: 'Detalles de la sesión' },
         ...(puedeElegirLugar(lugaresDe(R())) ? [{ valor: 'lugar', icono: icono('casa'), nombre: `Lugar: ${lugarDe(dia)?.nombre || ''}` }] : []),
         ...(dia.ejercicios.length > 1 ? [{ valor: 'ordenar', icono: icono('cambiar'), nombre: 'Ordenar ejercicios' }] : []),
-        { valor: 'ajustes', icono: icono('ajustes'), nombre: 'Ajustes de la sesión' },
+        { valor: 'calculadoras', icono: icono('medidor'), nombre: 'Calculadoras' },
         ...(corriendo ? [{ valor: 'pausa', icono: icono('reloj'), nombre: enPausa(f) ? 'Reanudar la sesión' : 'Pausar la sesión' }] : []),
-        ...(corriendo ? [{ valor: 'descartar', icono: icono('basurero'), clase: 'quitar', nombre: 'Descartar sesión', peligro: true }] : []),
       ],
       alElegir: v => {
         if (v === 'pausa') { cambiarPausa(f); return repintar(); }
         if (v === 'ordenar') return ordenarSesion({ volver: b, alCambiar: repintar });
-        if (v === 'tiempo') return abrirTiempo({ volver: b, alCambiar: repintar, cambiar: reemplazarId });
+        if (v === 'calculadoras') return abrirCalculadoras(b);
         if (v === 'lugar') return elegirLugarDeHoy(dia, b, repintar);
         const boton = { ajustar: 'ajustar-hoy', detalles: 'ver-detalles-sesion', ajustes: 'ajustes-sesion', descartar: 'descartar-sesion' }[v];
         if (boton) $(boton)?.click();
