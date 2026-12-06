@@ -454,8 +454,10 @@ async function iniciarEnSegundoPlano() {
     guardar(); repintarSinMover(); return;
   }
   if (E !== alIniciar) return;
-  // Recién ahora se sabe si hay una cuenta abierta: el encabezado se pinta de nuevo (el botón Entrar o la barra).
+  // Recién ahora se sabe si hay una cuenta abierta: el encabezado se pinta de nuevo (el botón Entrar o la barra), y la
+  // bienvenida también, para que muestre "Ya tengo cuenta" (sin esto, en el iPhone no aparecía).
   pintarModo();
+  if (document.getElementById('vista-inicio')) repintarSinMover();
   // Si no se pudo verificar la cuenta sin señal, se conserva su copia local. No cambia a otro perfil.
   if (iniciado) { delete E.errorAccesoCuenta; activarCuenta(nube.usuarioId()); await avisarRecuperado(); }
   if (nube.conectado()) {
