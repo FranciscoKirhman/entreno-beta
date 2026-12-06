@@ -5,7 +5,7 @@
 
 import { unidadDe, camposGuardados, modoCardio } from './unidades.js';
 import { porLados, delLadoDebil } from './lados.js';
-import { admiteUnBrazo } from './brazos.js';
+import { admiteUnBrazo, MARCA_TOTAL } from './brazos.js';
 // Uno o dos brazos (nucleo/brazos.js) y lado 1 y lado 2 (nucleo/lados.js) también al anotar un día pasado: el borrador
 // guarda brazos en el ejercicio y reps2 (el lado 2) en cada serie, y al guardar van en la nota del ejercicio, igual que
 // en Hoy (Francisco, 2 de diciembre de 2026: "vamos a tener que empezar a trabajar con esta nueva data").
@@ -91,9 +91,10 @@ export function notasDelBorrador(b, indice = null) {
     const brazos = admiteUnBrazo(ej) && e.brazos === 'uno' ? 'uno' : null;
     const pares = porLados(ej, { brazos }) ? e.series.filter(x => ['efectiva', 'fallo'].includes(x.tipo || 'efectiva') && Number(x.reps) > 0).map(x => [Number(x.reps), x.reps2 == null || x.reps2 === '' ? Number(x.reps) : Number(x.reps2)]) : [];
     let n = notas.find(x => x.ejercicio_id === e.ejercicio_id);
-    if (!n && !brazos && !pares.length) continue;
+    if (!n && !admiteUnBrazo(ej) && !pares.length) continue;
     if (!n) notas.push(n = { fecha: b.fecha, ejercicio_id: e.ejercicio_id, respuestas: {}, nota: null, para_entrenador: false });
     if (brazos) n.respuestas.brazos = 'uno'; else delete n.respuestas.brazos;
+    if (admiteUnBrazo(ej)) Object.assign(n.respuestas, MARCA_TOTAL);
     if (pares.length) n.respuestas.lados = pares; else delete n.respuestas.lados;
   }
   return notas;

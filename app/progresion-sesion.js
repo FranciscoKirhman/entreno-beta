@@ -3,6 +3,7 @@
 // viva, se aplica sola a los 10 segundos salvo que se rechace, y después se puede deshacer: es la segunda excepción a
 // la regla 10 de AGENTS.md, pedida por Francisco el 25 de octubre de 2026. Si se sale del resumen antes, la cuenta
 // sigue; si se cierra la app, se aplica al volver a abrirla.
+import { unBrazoEn } from '../nucleo/brazos.js';
 import { E, R, indice, guardar, cambiarPlan, esc, peso, fechaCorta, hoy, avisar } from './comun.js';
 import { ajustarTrasSesion, deshacerAjustes } from '../nucleo/progresion.js';
 import { historialPorSemana } from '../nucleo/semanal.js';
@@ -145,7 +146,7 @@ export async function aplicarPendientes() {
   }
 }
 
-const dosis = v => `${v.carga_kg != null ? `${peso(v.carga_kg)} × ` : ''}${v.reps_min === v.reps_max ? v.reps_min : `${v.reps_min} a ${v.reps_max}`}`;
+const dosis = (v, total = false) => `${v.carga_kg != null ? `${peso(v.carga_kg)}${total ? ' en total' : ''} × ` : ''}${v.reps_min === v.reps_max ? v.reps_min : `${v.reps_min} a ${v.reps_max}`}`;
 
 /** La tarjeta "Para la próxima" del resumen ('' si no hay nada que mostrar). */
 export function ajustesHtml(sesion) {
@@ -156,11 +157,11 @@ export function ajustesHtml(sesion) {
   // (para juzgarlo) y el porqué en chico.
   const hoyDe = id => textoSeries((sesion.series || []).filter(s => s.ejercicio_id === id && esDeTrabajoGuardada(s)).map(s => ({ kg: s.carga_kg ?? null, reps: s.reps ?? null, seg: s.duracion_seg ?? null })), unidadPeso(), enUnidad);
   const items = cambios.map(c => {
-    const sentido = sentidoCambio(c.antes, c.despues), hechoHoy = hoyDe(c.ejercicio_id);
+    const sentido = sentidoCambio(c.antes, c.despues), total = unBrazoEn(sesion, c.ejercicio_id), hechoHoy = hoyDe(c.ejercicio_id); // aquí los kilos son de los dos brazos
     return `<div class="prox-item prox-${sentido}${hecho ? ' hecho' : ''}">
       <div class="prox-cab"><b>${esc(c.nombre)}</b><span class="prox-chip">${esc(ETIQUETA_CAMBIO[sentido])}</span></div>
-      <p class="prox-cambio" aria-label="${esc(`Antes ${dosis(c.antes)}, ${hecho ? 'ahora' : 'quedaría'} ${dosis(c.despues)}`)}"><span class="prox-antes">${esc(dosis(c.antes))}</span>${icono('flecha')}<strong>${esc(dosis(c.despues))}</strong></p>
-      ${hechoHoy ? `<p class="prox-dato"><span>Hoy</span>${esc(hechoHoy)}</p>` : ''}
+      <p class="prox-cambio" aria-label="${esc(`Antes ${dosis(c.antes, total)}, ${hecho ? 'ahora' : 'quedaría'} ${dosis(c.despues, total)}`)}"><span class="prox-antes">${esc(dosis(c.antes, total))}</span>${icono('flecha')}<strong>${esc(dosis(c.despues, total))}</strong></p>
+      ${hechoHoy ? `<p class="prox-dato"><span>Hoy</span>${esc(hechoHoy)}${total ? ' (en total)' : ''}</p>` : ''}
       <p class="prox-porque">${esc(c.motivo)} Desde el ${esc(fechaCorta(c.desde))}.</p>
     </div>`;
   }).join('');

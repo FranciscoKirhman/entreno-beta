@@ -13,7 +13,7 @@ import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { modoCardio, leerReloj, relojTexto } from '../nucleo/unidades.js';
 import { porLados } from '../nucleo/lados.js';
-import { admiteUnBrazo } from '../nucleo/brazos.js';
+import { admiteUnBrazo, kgVisto, kgTotal } from '../nucleo/brazos.js';
 
 const TIPO = { efectiva: '', calentamiento: 'C', fallo: 'F', drop: 'D' };
 const SIGUIENTE_TIPO = { efectiva: 'calentamiento', calentamiento: 'fallo', fallo: 'efectiva', drop: 'efectiva' };
@@ -66,9 +66,9 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
         <button type="button" class="boton-icono" data-quitar-ej="${k}" aria-label="Quitar ${esc(e.nombre)}">${icono('cerrar')}</button></div>
       ${brazos ? `<div class="segmentos brazos-pasado" role="group" aria-label="Uno o dos brazos">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos-pasado="${k}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>` : ''}
       <div class="filas-pasado${seg ? ' seg' : dist ? ' dist' : ''}${lados ? ' lados' : ''}">
-        <span class="cab">Serie</span>${seg ? '' : `<span class="cab">${brazos ? `${u}/lado` : u}</span>`}${lados ? '<span class="cab">Lado 1</span><span class="cab">Lado 2</span>' : `<span class="cab">${seg ? 'Seg' : dist ? 'Metros' : 'Reps'}</span>`}${seg || dist ? '' : `<span class="cab">${modo === 'rir' ? 'RIR' : 'RPE'}</span>`}<span></span>
+        <span class="cab">Serie</span>${seg ? '' : `<span class="cab">${brazos ? `${u} ${brazos === 'uno' ? 'c/u' : 'total'}` : u}</span>`}${lados ? '<span class="cab">Lado 1</span><span class="cab">Lado 2</span>' : `<span class="cab">${seg ? 'Seg' : dist ? 'Metros' : 'Reps'}</span>`}${seg || dist ? '' : `<span class="cab">${modo === 'rir' ? 'RIR' : 'RPE'}</span>`}<span></span>
         ${e.series.map((s, i) => `<button type="button" class="tipo-serie tipo-${s.tipo === 'efectiva' ? 'normal' : s.tipo}" data-tipo="${k}.${i}" aria-label="Serie ${i + 1}, tocar para cambiar el tipo">${TIPO[s.tipo] || i + 1}</button>
-          ${seg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-c="kg" data-k="${k}" data-i="${i}" value="${esc(n(s.kg))}" placeholder="${esc(n(p?.carga_kg))}" aria-label="${u === 'lb' ? 'Libras' : 'Kilos'}, serie ${i + 1}">`}
+          ${seg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-c="kg" data-k="${k}" data-i="${i}" value="${esc(n(kgVisto(s.kg, brazos)))}" placeholder="${esc(n(kgVisto(p?.carga_kg, brazos)))}" aria-label="${u === 'lb' ? 'Libras' : 'Kilos'}, serie ${i + 1}">`}
           <input type="text" inputmode="numeric" autocomplete="off" data-c="reps" data-k="${k}" data-i="${i}" value="${esc(s.reps ?? '')}" placeholder="${esc(seg ? p?.reps_min ?? '' : p?.reps_max ?? '')}" aria-label="${seg ? 'Segundos' : dist ? 'Metros' : 'Repeticiones'}${lados ? ', lado 1' : ''}, serie ${i + 1}">
           ${lados ? `<input type="text" inputmode="numeric" autocomplete="off" data-c="reps2" data-k="${k}" data-i="${i}" value="${esc(s.reps2 ?? '')}" placeholder="${esc(s.reps ?? '')}" aria-label="${seg ? 'Segundos' : 'Repeticiones'}, lado 2, serie ${i + 1}. Vacío es igual al lado 1">` : ''}
           ${seg || dist ? '' : `<select data-c="rir" data-k="${k}" data-i="${i}" aria-label="${modo === 'rir' ? 'RIR' : 'RPE'}, serie ${i + 1}"><option value="">·</option>${escalaDe(modo).map(v => { const rir = modo === 'rir' ? v : 10 - v; return `<option value="${rir}"${s.rir === rir ? ' selected' : ''}>${textoEsfuerzo(v, modo)}</option>`; }).join('')}</select>`}
@@ -126,7 +126,7 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
     if (t.dataset.tiempo !== undefined) { const r = leerReloj(t.value); if (t.value !== r.texto) t.value = r.texto; s.seg = r.seg; guardar(); return; }
     if (t.dataset.c === 'dist') { s.dist = numero(t.value); guardar(); return; }
     const v = numero(t.value);
-    s[t.dataset.c] = t.dataset.c === 'kg' ? aKilos(v) : v == null ? null : Math.round(v);
+    s[t.dataset.c] = t.dataset.c === 'kg' ? kgTotal(aKilos(v), b.ejercicios[Number(t.dataset.k)].brazos) : v == null ? null : Math.round(v);
     guardar();
   });
   raiz.addEventListener('change', ev => {

@@ -1,6 +1,7 @@
 // Check-in semanal (contenido/checkin.json → semanal): junta las series y las notas de una semana del plan,
 // propone subir, mantener o bajar cada carga (nucleo/progresion.js → ajustarSemana) y, cuando la persona
 // confirma, lo aplica a la semana siguiente. Funciona igual sin cuenta y con cuenta.
+import { unBrazoEn } from './brazos.js';
 import { estadoDelPlan } from './registrado.js';
 import { ajustarSemana } from './progresion.js';
 import { e1rm } from './motor-plan.js';
@@ -109,7 +110,7 @@ export function seriesAnotadas(sesiones = [], registro = {}, desde = '') {
   const conSesion = new Set(sesiones.map(s => s.fecha));
   for (const ses of sesiones) {
     if (ses.fecha < desde) continue;
-    for (const s of ses.series || []) if (s.ejercicio_id && esDeTrabajoGuardada(s)) out.push({ fecha: ses.fecha, ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, distancia_m: s.distancia_m ?? null, rir: s.tipo === 'fallo' ? 0 : s.rir ?? null, rpe: s.rpe ?? null, ...(ses.lugar ? { lugar: ses.lugar } : {}) });
+    for (const s of ses.series || []) if (s.ejercicio_id && esDeTrabajoGuardada(s)) out.push({ ...(unBrazoEn(ses, s.ejercicio_id) ? { brazos: 'uno' } : {}), fecha: ses.fecha, ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, distancia_m: s.distancia_m ?? null, rir: s.tipo === 'fallo' ? 0 : s.rir ?? null, rpe: s.rpe ?? null, ...(ses.lugar ? { lugar: ses.lugar } : {}) });
   }
   for (const [fecha, porEj] of Object.entries(registro)) {
     if (fecha < desde || conSesion.has(fecha)) continue;

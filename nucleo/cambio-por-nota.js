@@ -5,6 +5,7 @@
 // o con su nombre de Hevy en inglés y con errores de tipeo, para que la sesión viva lo cambie (nucleo/sesion-viva.js)
 // y para corregir una sesión ya guardada (pasarSeriesA).
 import { normalizar } from './catalogo.js';
+import { admiteUnBrazo, conMarcaTotal } from './brazos.js';
 
 // Lo que anuncia el cambio. Sin una de estas frases, nombrar otro ejercicio no cuenta ("el remo me duele" no cambia).
 const ANUNCIO = /\b(voy a hacer|voy a ser|voy con|vamos con|va a ser|sera|lo cambio por|lo cambie por|cambio por|cambie por|cambio a|cambie a|cambiado por|reemplazo por|lo reemplace por|reemplazado por|en vez de esto|mejor hago|hago|hice|lo hice en|lo hago en|lo hare en|hare|haciendo|me toco|esta ocupada hago|uso la|use la|en la maquina de)\b/;
@@ -90,7 +91,8 @@ export function pasarSeriesA(sesion, deId, ej) {
   const series = sesion.series.map(s => (s.ejercicio_id === deId ? { ...s, ejercicio_id: ej.id, ejercicio_nombre: ej.nombre } : s));
   // Si el ejercicio nuevo ya tenía nota ese día, se queda con la suya: la del anterior se pierde con él.
   const notas = (sesion.notas || []).flatMap(n => (n.ejercicio_id !== deId ? [n] : yaEstaba && (sesion.notas || []).some(x => x.ejercicio_id === ej.id) ? [] : [{ ...n, ejercicio_id: ej.id }]));
-  return { ...sesion, series, notas };
+  // Si el nuevo es isolateral, el peso ya viene en total: sin la marca se duplicaría (nucleo/brazos.js).
+  return { ...sesion, series, notas: admiteUnBrazo(ej) ? conMarcaTotal(notas, [ej.id], sesion.fecha) : notas };
 }
 
 // De peso corporal → el mismo con la ayuda de una máquina.

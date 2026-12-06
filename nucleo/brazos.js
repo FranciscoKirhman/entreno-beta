@@ -1,37 +1,59 @@
 // Uno o dos brazos. Las máquinas isolaterales (y el remo inclinado con apoyo de pecho) se pueden hacer con los dos
 // brazos juntos o con uno por vez. Francisco, 1 de diciembre de 2026, eligió un interruptor en el ejercicio ("Dos
 // brazos · Un brazo") que queda para la próxima vez:
-// - El peso se anota siempre por lado.
+// - El peso se guarda siempre en total, como se anotaba antes y como lo importa Hevy. Con dos brazos se ve el total; con
+//   uno, la mitad, que es lo que levanta ese brazo (Francisco, 6 de diciembre de 2026: "un brazo es el peso que estoy
+//   levantando por cada brazo y dos brazos el peso en conjunto"). Cambiar el interruptor no cambia lo levantado.
 // - Con un brazo, una serie de calentamiento menos (cada una se hace dos veces) y la serie dura el doble.
-// - Al cambiar de modo, el peso en gris se ajusta: con un brazo se levanta un poco más por lado (un 5%, el déficit
-//   bilateral), y al volver a dos, un poco menos. Así no se mezcla el historial de un modo con el del otro.
 // El modo de cada sesión se guarda en la nota del ejercicio (respuestas.brazos), que ya viaja con la sesión.
-
-export const FACTOR_UN_BRAZO = 1.05;
 
 /** ¿El ejercicio se puede hacer con uno o con dos brazos? */
 export const admiteUnBrazo = ej => Boolean(ej) && (/isolateral/.test(ej.id) || /iso[- ]?lateral/i.test(ej.nombre_hevy || '') || ej.id === 'remo_inclinado_maquina');
 
-/**
- * El modo con que se hizo un ejercicio la última vez antes de una fecha: 'uno' o 'dos'; null si nunca se hizo.
- * @param sesiones las guardadas, con sus notas ({ejercicio_id, respuestas: {brazos}})
- */
-export function ultimoModo(sesiones = [], ejercicioId, antesDe) {
-  const conEj = sesiones.filter(s => s.fecha < antesDe && (s.series || []).some(x => x.ejercicio_id === ejercicioId))
-    .sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (b.hora || '').localeCompare(a.hora || '')));
-  if (!conEj.length) return null;
-  return (conEj[0].notas || []).find(n => n.ejercicio_id === ejercicioId)?.respuestas?.brazos === 'uno' ? 'uno' : 'dos';
+/** Lo que se ve en la casilla: el total con dos brazos, la mitad con uno. */
+export const kgVisto = (kg, modo) => (kg == null || modo !== 'uno' ? kg : kg / 2);
+/** Lo que se guarda de lo escrito en la casilla: siempre el total. */
+export const kgTotal = (kg, modo) => (kg == null || modo !== 'uno' ? kg : kg * 2);
+
+/** En un aviso que habla del total mientras la tabla muestra lo de un brazo: "60 kg" pasa a "60 kg en total". */
+export const diciendoTotal = t => String(t ?? '').replace(/(\d) (kg|lb)\b(?! en total)/g, '$1 $2 en total');
+
+// Entre el 1 y el 6 de diciembre de 2026 la columna decía "kg/lado" con uno y con dos brazos, así que lo de esos días es
+// la mitad del total. Lo nuevo lleva esta marca en la nota del ejercicio; lo que no la trae se pasa a total una vez. El
+// plazo cubre a los teléfonos que tarden en actualizarse. Lo de Hevy siempre fue total.
+export const MARCA_TOTAL = { peso_anotado: 'total' };
+const POR_LADO = { desde: '2026-12-01', hasta: '2026-12-20' };
+const esIsolateral = id => /isolateral/.test(id || '') || id === 'remo_inclinado_maquina';
+const enPlazo = fecha => fecha >= POR_LADO.desde && fecha <= POR_LADO.hasta;
+const doble = kg => (kg == null ? kg : Math.round(Number(kg) * 200) / 100);
+
+/** La sesión con lo anotado por lado pasado a total (copia), o la misma si no hay nada que pasar. Se puede repetir. */
+export function sesionEnTotal(s) {
+  if (!s || !enPlazo(s.fecha || '') || (s.origen && s.origen !== 'app')) return s;
+  const notas = s.notas || [];
+  const ids = [...new Set((s.series || []).map(x => x.ejercicio_id).filter(esIsolateral))]
+    .filter(id => !notas.some(n => n.respuestas?.peso_anotado === 'total' && (n.ejercicio_id === id || (!n.ejercicio_id && /^propio_/.test(id))))); // la nota de un ejercicio propio vuelve de la cuenta sin su id
+  if (!ids.length) return s;
+  return { ...s, series: s.series.map(x => (ids.includes(x.ejercicio_id) ? { ...x, carga_kg: doble(x.carga_kg) } : x)), notas: conMarcaTotal(notas, ids, s.fecha) };
 }
 
-/**
- * El peso por lado para hoy si cambió el modo desde la última vez: un 5% más con un brazo, un 5% menos al volver a
- * dos, al escalón más cercano del equipo. Sin cambio (o sin peso), el mismo.
- */
-export function pesoPorModo(kg, { hoy = 'dos', antes = null, incremento = 2.5 } = {}) {
-  if (!(kg > 0) || !antes || antes === hoy) return kg;
-  const f = hoy === 'uno' ? FACTOR_UN_BRAZO : 1 / FACTOR_UN_BRAZO;
-  const inc = incremento > 0 ? incremento : 2.5;
-  return Math.max(inc, Math.round(Math.round((kg * f) / inc) * inc * 100) / 100);
+/** Las notas con la marca de peso total en esos ejercicios. */
+export function conMarcaTotal(notas = [], ids = [], fecha = null) {
+  const faltan = ids.filter(id => !notas.some(n => n.ejercicio_id === id));
+  return [...notas.map(n => (ids.includes(n.ejercicio_id) ? { ...n, respuestas: { ...(n.respuestas || {}), ...MARCA_TOTAL } } : n)),
+    ...faltan.map(id => ({ fecha, ejercicio_id: id, respuestas: { ...MARCA_TOTAL }, nota: null, para_entrenador: false }))];
+}
+
+/** Lo mismo con las series en curso del teléfono ({fecha: {ejercicio: filas}}), en el lugar. Una sola vez por teléfono, y
+ *  solo hasta el día del cambio: un teléfono nuevo ya anota en total. */
+export function registroEnTotal(registro = {}) {
+  for (const [fecha, porEj] of Object.entries(registro)) {
+    if (fecha < POR_LADO.desde || fecha > '2026-12-06') continue;
+    for (const [id, filas] of Object.entries(porEj || {})) {
+      if (!esIsolateral(id) || !Array.isArray(filas)) continue;
+      porEj[id] = filas.map(x => (x ? { ...x, ...(x.kg != null ? { kg: doble(x.kg) } : {}), ...(x.consejo?.kg != null ? { consejo: { ...x.consejo, kg: doble(x.consejo.kg) } } : {}) } : x));
+    }
+  }
 }
 
 /** ¿En esa sesión el ejercicio se hizo con un brazo? (lo dice su nota) */

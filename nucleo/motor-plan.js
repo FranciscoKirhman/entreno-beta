@@ -1,4 +1,5 @@
 import { modoCardio } from './unidades.js';
+import { admiteUnBrazo } from './brazos.js';
 import { duracionEstimada, pesasReales } from './modelo-tiempo.js';
 export { duracionEstimada } from './modelo-tiempo.js';
 // Motor de reglas: arma un plan de 4 semanas sin IA. Es el plan del plan Gratis y la base que el coach
@@ -123,6 +124,7 @@ export function topeMancuerna(ej, lugar) {
 export function incrementoPara(ej, lugar) {
   const disco = Number(lugar?.incremento_minimo_kg) || 2.5;
   if (ej.equipamiento.includes('barra_rack') || ej.equipamiento.includes('smith')) return disco * 2; // un disco por lado
+  if (admiteUnBrazo(ej)) return 5; // isolaterales: el peso es el total, 2,5 por brazo (nucleo/brazos.js)
   if (ej.equipamiento.includes('mancuernas')) return lugar?.mancuernas === 'par' && conDosMancuernas(ej) ? 4 : 2;
   if (ej.equipamiento.includes('kettlebells')) return 4;
   if (ej.equipamiento.length === 0 || ej.equipamiento.every(e => ['banco', 'barra_dominadas', 'paralelas', 'bandas'].includes(e))) return null;

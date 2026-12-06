@@ -22,6 +22,7 @@ import { progresoEjercicioHtml, enlazarProgresoEjercicio } from './progreso-ejer
 import { montarAnimacion } from './animacion-ui.js';
 import { animacionDe, zonaCadera } from '../nucleo/animaciones.js';
 import { cuerpoHtml } from './cuerpo.js';
+import { kgVisto } from '../nucleo/brazos.js';
 
 const VOLVER = { hoy: 'Hoy', semana: 'Semana', plan: 'Tu plan', progreso: 'Progreso', miplan: 'Mi plan', banco: 'Banco de ejercicios', ejercicio: 'Atrás' };
 const EQUIPO = Object.fromEntries(C.secciones.flatMap(s => s.preguntas || []).find(p => p.equipamiento)?.equipamiento || []);
@@ -43,7 +44,7 @@ const volumenDe = xs => xs.reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Num
 
 /** Récords personales, como Hevy: mayor peso, mejor máximo estimado, mejor serie y mayor volumen en una sesión. */
 function recordsHtml(id, seg) {
-  const dias = porDia(id), todas = dias.flatMap(([, xs]) => xs);
+  const dias = porDia(id).map(([f, xs]) => [f, xs.filter(x => x.brazos !== 'uno')]).filter(([, xs]) => xs.length), todas = dias.flatMap(([, xs]) => xs); // los récords son de dos brazos
   if (!todas.length) return '';
   const u = unidadPeso(), kg = x => `${coma(Math.round(enUnidad(x) * 10) / 10)} ${u}`;
   const conPeso = todas.filter(x => Number(x.carga_kg) > 0 && x.reps != null);
@@ -108,7 +109,7 @@ function historialFichaHtml(id, seg) {
   const u = unidadPeso();
   const texto = x => (x.distancia_m != null ? `${x.carga_kg ? `${coma(enUnidad(x.carga_kg))} ${u} × ` : ''}${x.distancia_m} m`
     : seg || (x.duracion_seg != null && !x.carga_kg) ? `${x.duracion_seg ?? x.reps} s`
-    : `${x.carga_kg ? `${coma(enUnidad(x.carga_kg))} ${u} × ` : ''}${x.reps ?? ''}`);
+    : `${x.carga_kg ? `${coma(enUnidad(kgVisto(x.carga_kg, x.brazos)))} ${u} × ` : ''}${x.reps ?? ''}${x.brazos === 'uno' ? ' por brazo' : ''}`);
   const esf = x => (x.rpe != null ? ` @ ${coma(x.rpe)} rpe` : x.rir != null ? ` @ RIR ${coma(x.rir)}` : '');
   return `<ul class="historial-ficha">${dias.slice(0, 30).map(([f, xs]) => {
     const s = E.sesiones.find(y => y.fecha === f && (y.series || []).some(z => z.ejercicio_id === id));
@@ -172,7 +173,7 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
   if (!ej) return ir(desde);
   const f = hoy();
   const t = tecnicaDe(ej, TECNICA);
-  const m = marcas(seriesAnotadas(E.sesiones, E.registro), id, { asistido: esAsistido(ej) });
+  const m = marcas(seriesAnotadas(E.sesiones, E.registro).filter(x => x.brazos !== 'uno'), id, { asistido: esAsistido(ej) });
   const p = enElPlan(id);
   const ex = p ? explicarEjercicio({ e: p.e, dia: p.dia, plan: E.plan, respuestas: R(), derivados: D(), indice, evidencia: EVIDENCIA }) : null;
   const lugar = (R().lugares || []).find(l => l.principal) || (R().lugares || [])[0] || { equipamiento: [] };

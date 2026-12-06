@@ -25,12 +25,13 @@ function veredicto(c, texto) {
 /**
  * @param o.nombre  el ejercicio
  * @param o.series  series de trabajo hechas hoy: [{kg, reps}]
+ * @param o.porBrazo el peso de las series es el de un brazo: el total levantado es el doble
  * @param o.consejo el de la última serie ({tipo, texto})
  * @param o.estilo  'animada' | 'tarjeta' | 'cinta' | 'logro'
  * @param o.id      el ejercicio (para la animación)
  * @param o.peso    true si el ejercicio se anota con peso
  */
-export function cierreEjercicioHtml({ nombre, series = [], consejo, estilo = 'animada', peso = true, id = '' }) {
+export function cierreEjercicioHtml({ nombre, series = [], consejo, estilo = 'animada', peso = true, id = '', porBrazo = false }) {
   const texto = String(consejo?.texto || '').replace(LISTO, '');
   const v = veredicto(consejo || {}, texto);
   const u = unidadPeso();
@@ -38,7 +39,7 @@ export function cierreEjercicioHtml({ nombre, series = [], consejo, estilo = 'an
   const conPeso = peso && series.some(s => Number(s.kg) > 0);
   // La mejor: la de más peso y, con el mismo, la de más repeticiones.
   const mejor = [...series].sort((a, b) => (Number(b.kg) || 0) - (Number(a.kg) || 0) || (Number(b.reps) || 0) - (Number(a.reps) || 0))[0];
-  const total = series.reduce((a, s) => a + (Number(s.kg) || 0) * (Number(s.reps) || 0), 0);
+  const total = series.reduce((a, s) => a + (Number(s.kg) || 0) * (Number(s.reps) || 0), 0) * (porBrazo ? 2 : 1);
   // La próxima vez: el peso que dice el consejo ("puede ir con 15 kg") o, si no dice otro, el de la última serie.
   const dice = /con ([\d.,]+) ?(kg|lb)/.exec(texto);
   const ultima = series.at(-1);

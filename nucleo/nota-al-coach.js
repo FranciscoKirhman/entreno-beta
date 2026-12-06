@@ -32,7 +32,7 @@ export function pesoParaTabla(texto) {
  *               plan. Antes recibía solo el del plan (vacío en 115 de 192 ejercicios del bloque de Francisco) y calculaba
  *               el suyo con datos viejos: el 25 de noviembre de 2026 pidió 40 kg en un press que salió con 34,5.
  */
-export function mensajeNotaEjercicio({ nombre, foco, nota, e = {}, hechas = [], tabla = null }) {
+export function mensajeNotaEjercicio({ nombre, foco, nota, e = {}, hechas = [], tabla = null, brazos = null }) {
   const limpia = String(nota || '').trim().replace(/\s+/g, ' ').slice(0, 500);
   if (!limpia) return null;
   const unidad = e.unidad === 'seg' ? ' s' : e.unidad === 'm' ? ' m' : '';
@@ -44,6 +44,7 @@ export function mensajeNotaEjercicio({ nombre, foco, nota, e = {}, hechas = [], 
       pide ? `El plan pide ${pide}.` : '',
       hecho.length ? `Hoy llevo en este ejercicio: ${hecho.join('; ')}.` : 'Todavía no hago ninguna serie de este ejercicio hoy.',
       tabla?.kg > 0 ? `La tabla de la app me muestra en gris ${n(tabla.kg)} kg${tabla.reps ? ` × ${tabla.reps}` : ''}${tabla.origen ? ` (${tabla.origen})` : ''}.` : 'La tabla de la app no tiene peso para este ejercicio.',
+      brazos ? `Los kilos de este ejercicio son el total de los dos brazos${brazos === 'uno' ? '. Hoy lo hago con un brazo por vez y la app me muestra la mitad: si me hablas de peso, dime cuánto es por brazo, pero en la línea para la tabla pon el total' : ''}.` : '',
       'Respóndeme ahora, en dos o tres frases, para leer entre series: qué hago con lo que queda de este ejercicio.',
       `Si hablas de peso, usa mis series recientes y no pesos de máquina o polea de hace más de dos meses sin bajarlos al menos un 20%. Si cambias o confirmas el peso de trabajo, termina con una línea exacta "${PARA_LA_TABLA} <kg> kg × <repeticiones>" (un solo peso y un solo número de repeticiones, no un rango): la app la copia a la tabla.`].filter(Boolean).join(' '),
   };

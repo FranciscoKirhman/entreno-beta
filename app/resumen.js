@@ -21,7 +21,7 @@ import { editarDuracionGuardada } from './duracion-sesion.js';
 import { icono } from './iconos.js';
 import { ajustesHtml, enlazarAjustes, deshacerEjercicioDeSesion } from './progresion-sesion.js';
 import { correccionesDeSesion, pasarSeriesA } from '../nucleo/cambio-por-nota.js';
-import { sinUnBrazo, unBrazoEn } from '../nucleo/brazos.js';
+import { sinUnBrazo, unBrazoEn, kgVisto } from '../nucleo/brazos.js';
 import { subirACuenta } from './cola.js';
 import { contarCifras, entrarEnOrden, destacar } from './movimiento.js';
 import { reloj, tendenciaDescansos } from '../nucleo/descansos.js';
@@ -76,6 +76,9 @@ function textoSeries(xs) {
   return seg ? tiempo(seg) : `${xs.length} ${xs.length === 1 ? 'serie' : 'series'}`;
 }
 
+/** Con un brazo, lo de cada brazo: "30 kg × 8 por brazo" (se guarda el total, nucleo/brazos.js). */
+const textoHoy = (sesion, g) => (unBrazoEn(sesion, g.ejercicio_id) ? `${textoSeries(g.series.map(x => ({ ...x, carga_kg: kgVisto(x.carga_kg, 'uno') })))} por brazo` : textoSeries(g.series));
+
 /** La sesión en texto para pegarla en ChatGPT, Claude o Gemini. Sin nombre, correo, peso corporal ni datos de salud. */
 function textoParaIA({ sesion, r, dia, foco }) {
   const presc = e => `${e.series} × ${e.reps_min}${e.reps_max !== e.reps_min ? ` a ${e.reps_max}` : ''}${e.unidad === 'seg' ? ' s' : e.unidad === 'm' ? ' m' : ''}${e.unidad === 'm' ? '' : `, ${e.rir} en reserva`}${e.carga_kg ? `, ${peso(e.carga_kg)}` : ''}`;
@@ -85,7 +88,7 @@ function textoParaIA({ sesion, r, dia, foco }) {
     `Sesión: ${foco}, ${fechaCorta(sesion.fecha)}${r.minutos ? `, ${r.minutos} minutos` : ''}.`,
     ...r.porEjercicio.map(g => {
       const e = dia?.ejercicios.find(x => x.ejercicio_id === g.ejercicio_id);
-      return `- ${nombreEj(g.ejercicio_id, g.nombre)}: ${textoSeries(g.series)}${e ? ` (el plan pedía ${presc(e)})` : ''}${g.anterior.length ? `; la vez anterior: ${textoSeries(g.anterior)}` : ''}`;
+      return `- ${nombreEj(g.ejercicio_id, g.nombre)}: ${textoHoy(sesion, g)}${e ? ` (el plan pedía ${presc(e)})` : ''}${g.anterior.length ? `; la vez anterior: ${textoSeries(g.anterior)}` : ''}`;
     }),
     ...(r.records.length ? ['', 'Récords:', ...r.records.map(x => `- ${nombreEj(x.ejercicio_id)}: ${textoRecord(x)}`)] : []),
     ...(r.mal.length ? ['', 'Lo que no salió como el plan:', ...r.mal.map(m => `- ${textoMal(m)}`)] : []),
@@ -129,7 +132,7 @@ function comentarioCoachHtml(sesion) {
  * Cada ejercicio de la sesión con su imagen: lo hecho, la vez anterior y una marca de cómo le fue (récord, más o menos
  * que la vez anterior, rango completo). Se toca para abrir su ficha. Las marcas salen de nucleo/resumen-sesion.js.
  */
-function cadaEjercicioHtml(r) {
+function cadaEjercicioHtml(r, sesion) {
   const marca = g => {
     const de = (lista, tipo) => lista.some(x => x.tipo === tipo && x.ejercicio_id === g.ejercicio_id);
     if (!g.ejercicio_id) return '';
@@ -141,7 +144,7 @@ function cadaEjercicioHtml(r) {
     return '';
   };
   const fila = g => {
-    const cuerpo = `${miniatura(g.ejercicio_id)}<span class="ej-resumen-texto"><strong>${esc(nombreEj(g.ejercicio_id, g.nombre))}</strong><span>${esc(g.cardio?.hoy || textoSeries(g.series))}</span>${g.anterior.length ? `<small class="suave">La vez anterior: ${esc(g.cardio?.antes || textoSeries(g.anterior))}</small>` : ''}${marca(g)}</span>`;
+    const cuerpo = `${miniatura(g.ejercicio_id)}<span class="ej-resumen-texto"><strong>${esc(nombreEj(g.ejercicio_id, g.nombre))}</strong><span>${esc(g.cardio?.hoy || textoHoy(sesion, g))}</span>${g.anterior.length ? `<small class="suave">La vez anterior: ${esc(g.cardio?.antes || textoSeries(g.anterior))}</small>` : ''}${marca(g)}</span>`;
     return `<li>${indice.porId.has(g.ejercicio_id) ? `<button type="button" class="ej-resumen" data-ver-ejercicio="${esc(g.ejercicio_id)}">${cuerpo}</button>` : `<div class="ej-resumen">${cuerpo}</div>`}</li>`;
   };
   return `<ul class="ejs-resumen">${r.porEjercicio.map(fila).join('')}</ul>`;
@@ -252,7 +255,7 @@ export function vistaResumen(ir, { id, desde = null } = {}) {
     ${n ? `<section class="tarjeta"><h3>Récords</h3><ul class="lista-resumen record">${r.records.map(x => `<li>${insignia(x.tipo)} ${esc(nombreEj(x.ejercicio_id))}: ${esc(textoRecord(x))}</li>`).join('')}</ul></section>` : ''}
     <section class="tarjeta" id="coach-dice" aria-live="polite">${comentarioCoachHtml(sesion)}</section>
     ${(() => { const html = ajustesHtml(sesion); return html ? `<section class="tarjeta" id="ajustes-proxima" aria-live="polite">${html}</section>` : ''; })()}
-    <section class="tarjeta" id="cada-ejercicio"><h3>Cada ejercicio</h3>${cadaEjercicioHtml(r)}</section>
+    <section class="tarjeta" id="cada-ejercicio"><h3>Cada ejercicio</h3>${cadaEjercicioHtml(r, sesion)}</section>
     <button type="button" class="boton fila-boton guardar-rutina" id="guardar-como-rutina">Guardar como rutina</button>
     <details class="extra" id="resumen-ia"><summary>Preguntarle a tu IA por esta sesión</summary>
       <p class="pequeno">Copia la sesión (ejercicios, series, lo que pedía el plan y los récords; sin tu nombre ni datos de salud) y pégala en ChatGPT, Claude o Gemini para que te diga qué ajustar.</p>
