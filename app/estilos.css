@@ -148,6 +148,18 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--fill);bor
 @media (prefers-color-scheme:dark){.demo.meso{--desc:#5AB4D6;--desc-suave:#15303B}}
 :root[data-tema="oscuro"] .demo.meso{--desc:#5AB4D6;--desc-suave:#15303B}
 :root[data-tema="claro"] .demo.meso{--desc:#2F7D9E;--desc-suave:#DDEFF6}
+.demo.meso{cursor:pointer}
+.demo.meso:active{opacity:.85}
+.ciclo-semanas{list-style:none;margin:4px 0 14px;padding:0;display:grid;gap:6px}
+.ciclo-semana{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:var(--surface-2)}
+.ciclo-semana.hecha{opacity:.6}
+.ciclo-semana.ahora{background:color-mix(in srgb,var(--accent) 14%,var(--surface));outline:1.5px solid var(--accent)}
+.ciclo-num{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--surface);font-variant-numeric:tabular-nums}
+.ciclo-semana.desc .ciclo-num{background:#DDEFF6;color:#1F5F7A}
+.ciclo-textos{display:grid;gap:2px;min-width:0}
+.ciclo-textos strong{font-size:15px;font-weight:650}
+.ciclo-textos small{font-size:13px;color:var(--ink-muted)}
+.ciclo-textos .ciclo-que{color:var(--ink)}
 .meso-fila{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;line-height:1.25}
 .meso-titulo{font-weight:650;min-width:0;text-wrap:balance}
 .meso-titulo.es-desc{color:var(--desc)}

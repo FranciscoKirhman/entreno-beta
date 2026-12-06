@@ -46,6 +46,7 @@ import { completarCierres } from './cierre-sesion.js';
 import { anotarSinc, pintarCampana, configurarCampana } from './campana.js';
 import * as nube from './nube.js';
 import { sinCuenta, abrirEntrar } from './cuenta-ui.js';
+import { abrirCiclo } from './ciclo-ui.js';
 import { icono } from './iconos.js';
 import { CONFIG } from './config.js';
 import { sinSenalHtml } from './estados-visuales.js';
@@ -356,6 +357,7 @@ function pintarModo() {
   const m = $('modo');
   const entrar = !modoEjemplo && navigator.onLine && sinCuenta();
   m.classList.toggle('entrar', entrar);
+  m.removeAttribute('aria-haspopup');
   if (entrar) {
     const html = `${icono('persona')}<span>Entrar a tu cuenta</span>`;
     if (m.dataset.html !== html) { m.innerHTML = html; m.dataset.html = html; }
@@ -369,7 +371,10 @@ function pintarModo() {
   m.classList.toggle('meso', Boolean(meso));
   if (meso) {
     if (m.dataset.html !== meso) { m.innerHTML = meso; m.dataset.html = meso; }
-    m.onclick = null; m.onkeydown = null; m.setAttribute('role', 'group'); m.tabIndex = -1; m.hidden = false; m.classList.remove('sin-senal');
+    // Se toca y abre la hoja del ciclo (app/ciclo-ui.js).
+    m.onclick = () => abrirCiclo(m, ir);
+    m.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); m.click(); } };
+    m.setAttribute('role', 'button'); m.setAttribute('aria-haspopup', 'dialog'); m.tabIndex = 0; m.hidden = false; m.classList.remove('sin-senal');
     return;
   }
   const texto = modoEjemplo ? 'Ejemplo ficticio · Volver a mis datos' : !navigator.onLine ? 'Sin señal · se guarda igual' : nube.conectado() ? (R().demo_privada ? 'Demo privada · Perfil ficticio' : nube.correo() || 'Cuenta') : nube.hay() ? 'Sin cuenta' : '';
