@@ -46,7 +46,7 @@ export function vistaBienvenida(ir, { abrirEjemplo }) {
   $('app').innerHTML = `<div id="vista-inicio">
     ${hayImagen(portada) ? `<img class="inicio-portada" src="${portada}" alt="" width="1024" height="683" decoding="async">` : ''}
     <h1>Tu compañero de entrenamiento</h1>
-    ${entrar ? cuentaNuevaHtml({ titulo: 'Ya tengo cuenta', texto: 'Entra y se cargan tu plan y tus sesiones en este teléfono.', correo: 'Entrar con mi correo' }) : ''}
+    ${entrar ? cuentaNuevaHtml({ titulo: 'Ya tengo cuenta', texto: 'Entra y se cargan tu plan y tus sesiones. Si es tu primera vez, la cuenta se crea sola.', correo: 'Entrar con mi correo' }) : ''}
     ${nube.conectado() && !E.plan ? `<section class="tarjeta"><h3>Recuperar mi entrenamiento</h3><p class="pequeno">Entraste como ${esc(nube.correo())}, pero esta cuenta todavía no tiene un plan. Los datos de otro teléfono o del tablero anterior necesitan trasladarse a ella.</p><button type="button" class="boton" id="recuperar-datos">Recuperar mis datos</button></section>` : ''}
     ${entrar ? '<h2 class="inicio-sub">Soy nuevo</h2>' : ''}
     <div class="opciones-inicio">

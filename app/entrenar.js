@@ -92,6 +92,7 @@ function hoyHtml(s) {
     ${ajustableHoy(d) && !s.guardada ? `<div class="hoy-entrenar-acciones">
       <button type="button" class="boton hoy-tiempo" id="hoy-ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>Ajustar tiempo</span><b class="num">${esc(minutosDeBoton(d))}</b></button>
       ${!s.enCurso && hayOtraSesionParaHoy() ? `<button type="button" class="boton hoy-cambiar" id="hoy-otra-sesion" aria-haspopup="dialog">${icono('cambiar')}<span>Cambiar sesión</span></button>` : ''}
+      ${!s.enCurso ? `<button type="button" class="boton hoy-mover" id="hoy-mover" aria-haspopup="dialog">${icono('flecha')}<span>Mover a otro día</span></button>` : ''}
     </div>` : ''}
     ${hay || soloCardio ? `<ol class="hoy-entrenar-lista">${d.ejercicios.map(e => `<li><button type="button" data-ir-sesion="${esc(e.ejercicio_id || '')}" aria-label="${esc(`Ver ${nombreEj(e)} en la sesión de hoy`)}">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<span><strong>${esc(nombreEj(e))}</strong><small class="num">${esc(dosisDe(e))}</small></span></button></li>`).join('')}
       ${d.cardio ? `<li class="hoy-entrenar-cardio pequeno suave">${esc(d.cardio)}</li>` : ''}</ol>` : ''}
@@ -170,6 +171,8 @@ export function vistaEntrenar(ir) {
   $('hoy-ajustar-tiempo')?.addEventListener('click', ev => abrirTiempo({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir),
     cambiar: id => ir('banco', { desde: 'hoy', despues: null, reemplazar: { id, fecha: hoy() } }) }));
   $('hoy-otra-sesion')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ alCambiar: () => { empezarHoy(); ir('hoy', { sesion: true }); } }) }));
+  // Hoy no puedo: muestra cómo quedaría la semana y pregunta antes de mover (informe del usuario nuevo: no la encontraba).
+  $('hoy-mover')?.addEventListener('click', ev => proponer({ tipo: 'falte', fecha: hoy() }, { titulo: 'Mover a otro día', volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));
   $('hoy-deshacer')?.addEventListener('click', () => deshacerCambioDeHoy(() => vistaEntrenar(ir)));
   // Las historias de la semana, el mes y el año (app/historias.js): al cerrar, el anillo deja de estar nuevo.
   raiz.querySelectorAll('[data-historia]').forEach(b => b.onclick = () => abrirPorId(b.dataset.historia, { volver: b, alCerrar: () => vistaEntrenar(ir) }));

@@ -226,6 +226,14 @@ export function vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel = null }) {
   mostrarMensaje();
 }
 
+// La hora en formato de 24 horas, cada media hora (informe del usuario nuevo: el reloj del iPhone mostraba a. m. y p. m.).
+// Una hora guardada que no cae en la media hora se agrega tal cual para no cambiarla sin querer.
+function horasHtml(actual) {
+  const horas = Array.from({ length: 38 }, (_, i) => `${String(5 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
+  if (actual && !horas.includes(actual)) horas.push(actual), horas.sort();
+  return horas.map(h => `<option value="${h}"${h === actual ? ' selected' : ''}>${h}</option>`).join('');
+}
+
 function recordatoriosHtml() {
   const s = soporte(), c = configAvisos();
   const activos = c.activos && s.permiso === 'granted';
@@ -239,12 +247,13 @@ function recordatoriosHtml() {
     ${estado}
     <div class="opciones-aviso">
       <div class="opcion"><input type="checkbox" id="av-entrenar"${chk(c.entrenar)}><div><label for="av-entrenar">La sesión del día</label>
-        <p class="pequeno suave">1 hora antes si la sesión tiene hora; si no, a las <input type="time" id="av-hora" value="${esc(c.horaEntreno)}" aria-label="Hora del aviso de la sesión"></p></div></div>
+        <p class="pequeno suave">1 hora antes si la sesión tiene hora; si no, a las <select id="av-hora" aria-label="Hora del aviso de la sesión">${horasHtml(c.horaEntreno)}</select></p></div></div>
       <div class="opcion"><input type="checkbox" id="av-sup"${chk(c.suplementos)}><div><label for="av-sup">Suplementos</label>
         <p class="pequeno suave">A la hora de cada uno${E.suplementos.length ? '' : ' (se agregan en Mi plan)'}.</p></div></div>
     </div>
     ${puede || activos ? `<div class="fila-botones">${activos ? '<button type="button" class="boton" id="av-probar">Probar un aviso</button><button type="button" class="boton" id="av-apagar">Apagar avisos</button>' : '<button type="button" class="boton primario" id="av-activar">Activar avisos</button>'}</div>` : ''}
-    <p class="pequeno suave">Ojo: sin un servidor, el teléfono no puede abrir la app a una hora fija. Estos avisos llegan solo con la app abierta (en Android, también un rato después de cerrarla). Para que suenen siempre, aunque la app esté cerrada, agrégalos a tu calendario. Si cambias el plan o los suplementos, vuelve a agregarlos.</p>
+    <p class="pequeno suave">Para que suenen aunque la app esté cerrada, agrégalos a tu calendario.</p>
+    <details class="av-detalle"><summary class="pequeno">Por qué</summary><p class="pequeno suave">El teléfono no puede abrir la app a una hora fija: estos avisos llegan con la app abierta (en Android, también un rato después de cerrarla). Si cambias el plan o los suplementos, vuelve a agregarlos al calendario.</p></details>
     ${E.plan?.dias ? `<div class="fila-botones">${enlaceCalendario()}</div>${s.ios ? '' : '<p class="pequeno suave">En Android, si tu calendario no abre el archivo, impórtalo en calendar.google.com → Configuración → Importar.</p>'}` : ''}
     <p class="pequeno" id="av-estado"></p>`;
 }
@@ -427,7 +436,7 @@ function cuentaHtml() {
     ${revision ? `<div class="aviso ojo"><strong>Tu perfil sigue en este teléfono</strong><p class="pequeno">${cuentaRecuperada(nube.usuarioId()) ? 'La cuenta está vacía. Revisa el traslado y confírmalo para ver tu plan en otros dispositivos.' : 'Primero toca Sincronizar ahora para comprobar si la cuenta tiene datos.'} Tu perfil local conserva ${resumenLocal().sesiones} sesiones.</p>${revision.ok ? '' : `<p class="pequeno" role="alert">${esc(revision.mensaje)}</p><button type="button" class="boton" id="completar-local">Completar mi perfil local</button><p class="pequeno">Vuelves al perfil de este teléfono. Después entra de nuevo con tu cuenta para revisar el traslado.</p>`}</div><button type="button" class="boton primario" id="copiar-local" ${cuentaRecuperada(nube.usuarioId()) && revision.ok ? '' : 'disabled'}>Revisar traslado del perfil local</button>` : ''}
     <div class="fila-botones"><button type="button" class="boton" id="descargar">Descargar mis datos</button><button type="button" class="boton" id="salir">Salir</button></div>
     <div class="fila-botones"><button type="button" class="boton" id="borrar-cuenta">Borrar mi cuenta</button></div><div id="datos-descargados"></div>`;
-  return `<h3>Entrar</h3><p class="pequeno">Con una cuenta, puedes sincronizar tus sesiones guardadas. El coach usa reglas mientras la IA no esté habilitada. Entra con Google o recibe un acceso por correo, sin contraseña.</p>
+  return `<h3>Entrar o crear tu cuenta</h3><p class="pequeno">Con tu cuenta, tu plan y tus sesiones quedan guardados y el coach con IA te responde. Entra con Google o recibe un acceso por correo, sin contraseña. Si es tu primera vez, la cuenta se crea sola.</p>
     <div class="cuenta-proveedores" data-proveedores></div>
     <form id="form-correo" class="fila-chat"><input type="email" id="correo" required placeholder="tu@correo.cl" autocomplete="email" aria-label="Correo"><button type="submit" class="boton primario">Mandar acceso</button></form>
     <button type="button" class="enlace" id="ya-tengo-codigo">Ya tengo un código</button>

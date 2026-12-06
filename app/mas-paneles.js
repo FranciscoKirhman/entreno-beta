@@ -132,7 +132,7 @@ export function organizarMas({ estado: anterior = null, ir = null, repintar = nu
   raiz.replaceChildren(cabecera, notas, resumen, paneles);
   if (version) { version.classList.add('mas-version'); ajustes.append(version); }
   if (ir) enlazarProgresoHevy(() => repintar?.(), () => ir('progreso'));
-  resumen.querySelector('#mas-ver-progreso')?.addEventListener('click', () => ir('progreso'));
+  resumen.querySelector('#mas-ver-progreso')?.addEventListener('click', () => ir('progreso', { desde: 'perfil' }));
   const volver = cabecera.querySelector('#mas-volver');
   const eventos = new AbortController();
   estado.eventos = eventos;
@@ -152,12 +152,14 @@ export function organizarMas({ estado: anterior = null, ir = null, repintar = nu
     }
     estado.panel = clave;
     resumen.hidden = true; volver.hidden = false; engranaje.hidden = true; titulo.textContent = TITULOS[clave] || 'Perfil';
-    volver.querySelector('span').textContent = VUELVE_A[clave]?.[0] || (EN_AJUSTES.has(clave) ? 'Ajustes' : 'Perfil');
+    // Sin plan no hay pestañas: volver lleva a la bienvenida (si no, Perfil quedaba vacío y sin salida).
+    volver.querySelector('span').textContent = !E.plan && ir ? 'Inicio' : VUELVE_A[clave]?.[0] || (EN_AJUSTES.has(clave) ? 'Ajustes' : 'Perfil');
     grupos.forEach((panel, nombre) => { panel.hidden = nombre !== clave; });
     if (enfocar) { scrollTo(0, estado.alturas[clave] || 0); titulo.focus({ preventScroll: true }); }
   }
   volver.onclick = () => {
     estado.alturas[estado.panel] = scrollY;
+    if (!E.plan && ir) { estado.panel = null; return ir('inicio'); }
     const destino = VUELVE_A[estado.panel]?.[1];
     if (destino === 'miplan' && ir) { estado.panel = null; return ir('miplan', { panel: 'ajustes' }); }
     if (destino) { abrir(destino, { restaurar: true }); return; }

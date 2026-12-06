@@ -3,6 +3,8 @@
 // Una versión nueva se instala sola en segundo plano y queda esperando: se aplica cuando la app pasa al fondo sin
 // sesión en curso (se recarga oculta, y vuelve a la misma pantalla con app/atras.js y la pantalla guardada), o al
 // cerrarla del todo. Nunca a mitad de un entrenamiento. Después, la campana avisa qué versión quedó.
+// También al abrir o recargar: si en los primeros segundos aparece una versión esperando y no hay sesión en curso, se
+// aplica ahí (prueba de usuario nuevo, 6 de diciembre de 2026: recargar seguía mostrando la versión del día anterior).
 import { CONFIG } from './config.js';
 import { E, IMAGENES, indice, estadoAlmacenamiento, liberarOtrasCopias } from './comun.js';
 import { sesionEnCurso } from './pantalla.js';
@@ -18,7 +20,13 @@ export function instalarActualizacion() {
   if (!CONFIG.sinSenal || !('serviceWorker' in navigator)) return;
   const sw = navigator.serviceWorker;
   const habiaControl = Boolean(sw.controller);
-  sw.register('sw.js').then(r => { registro = r; ultimaRevision = Date.now(); }).catch(e => console.warn('Sin modo sin señal', e));
+  const abierta = Date.now();
+  const aplicarAlAbrir = () => { if (habiaControl && registro?.waiting && !sesionEnCurso() && Date.now() - abierta < 20000) registro.waiting.postMessage({ tipo: 'aplicar' }); };
+  sw.register('sw.js').then(r => {
+    registro = r; ultimaRevision = Date.now();
+    aplicarAlAbrir();
+    r.addEventListener('updatefound', () => { const nueva = r.installing; nueva?.addEventListener('statechange', () => { if (nueva.state === 'installed') aplicarAlAbrir(); }); });
+  }).catch(e => console.warn('Sin modo sin señal', e));
   // Solo una versión nueva que reemplaza a otra recarga la app; la primera instalación no.
   let recargando = false;
   sw.addEventListener('controllerchange', () => {

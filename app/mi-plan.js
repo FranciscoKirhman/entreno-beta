@@ -311,7 +311,7 @@ function ajustesHtml() {
   return `<h2 class="titulo-seccion">Qué entrenas</h2>
   <div class="mp-lista">
     ${fila('objetivo', 'objetivo', 'Objetivo')}
-    ${fila('tiempo', 'reloj', 'Días y minutos', esc(`${d.dias_meta} días · ${d.duracion_min} min`))}
+    ${fila('tiempo', 'reloj', 'Tu semana', esc(`${d.dias_meta} días · ${d.duracion_min} min`))}
     ${fila('lugar', 'casa', 'Lugar y equipo')}
     ${conPlan ? fila('prioridades', 'estrella', 'Músculos prioridad') : ''}
     ${fila('cuidados', 'curita', 'Cuidados', 'Molestias, indicaciones y suplementos')}

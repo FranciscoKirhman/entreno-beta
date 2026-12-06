@@ -10,6 +10,7 @@ import { propuestaChatHtml, confirmarCambioChat } from './propuesta-chat.js';
 import { E, R, guardar, esc, $, ctxNucleo, cambiarPlan, hoy, avisar, IMAGENES, indice, recordarReemplazo } from './comun.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
 import * as nube from './nube.js';
+import { abrirEntrar } from './cuenta-ui.js';
 import { sesionesPorRevisar, diaCorto } from '../nucleo/sin-registro.js';
 import { sesionDe, sumarDias, diaSemana } from '../nucleo/agenda.js';
 import { calendarioAsistencia } from '../nucleo/calendario-asistencia.js';
@@ -18,7 +19,7 @@ import { lista } from './musculos.js';
 import { borradorNuevo } from '../nucleo/dia-pasado.js';
 import { icono } from './iconos.js';
 import { semanaPorRevisar, mensajeRevision } from '../nucleo/revision-semanal.js';
-import { nombreAsistente, imagenAsistente, asistenteActual } from './cuestionario.js';
+import { nombreAsistente, imagenAsistente, asistenteActual, elegirAsistente } from './cuestionario.js';
 import { abrirHerramientas } from './herramientas-coach.js';
 import { abrirHoja } from './hoja.js';
 import { minutosDe } from './ritmo.js';
@@ -134,7 +135,7 @@ export function vistaCoach(ir, mensajeInicial) {
   const quien = nombreAsistente(), adjunto = borrador.archivo || borrador.leyendo;
   $('app').innerHTML = `<div id="vista-coach" style="--coach-mini:url('${srcPose('explica')}')">
     ${cabeceraHtml()}
-    ${E.chatModo === 'plan' ? `<div class="modo-plan"><span>${icono('calendario', 'icono icono-chico')} Afinando tu plan</span><button type="button" class="enlace" id="salir-modo-plan">Volver al chat</button></div>` : ''}
+    ${E.chatModo === 'plan' ? `<div class="modo-plan"><span>${icono('calendario', 'icono icono-chico')} ${desdePlan === 'explicar' ? 'Tu plan explicado' : 'Afinando tu plan'}</span><button type="button" class="enlace" id="salir-modo-plan">Volver al chat</button></div>` : ''}
     ${sensacionHtml()}
     ${E.chat.length ? '' : holaHtml()}
     <div class="chat" id="chat" aria-live="polite">${listaHtml()}</div>
@@ -154,6 +155,7 @@ export function vistaCoach(ir, mensajeInicial) {
     </div>
   </div>`;
   $('perfil-chat')?.addEventListener('click', () => ir('perfil'));
+  $('entrar-chat')?.addEventListener('click', () => abrirEntrar(ir));
   // El visor se carga al tocar el anillo: app/historias.js usa app/resumen.js, que importa este archivo.
   $('coach-historia')?.addEventListener('click', ev => { const b = ev.currentTarget; import('./historias.js').then(m => m.abrirPrimera({ volver: b, alCerrar: () => { if (vigente()) vistaCoach(ir, { respuesta: true }); } })); });
   revisarEstadoChat(ir);
@@ -212,7 +214,8 @@ export function vistaCoach(ir, mensajeInicial) {
     ir, volver: ev.currentTarget,
     alCambiar: r => { if (!vigente()) return; E.mensaje = null; lineaCambio(r.texto); guardar(); actualizarChat(ir, { respuesta: true, seguir: true }); },
     alDolor: nube.conectado() && navigator.onLine !== false ? texto => enviar(texto, ir) : null, // sin señal, las reglas
-    planChat: modo => vistaCoach(ir, { plan: modo }),
+    // Sin cuenta la IA no responde: explicar abre el plan explicado y afinar, los ajustes del plan (informe del usuario nuevo).
+    planChat: modo => (iaSinCuenta() ? (modo === 'explicar' ? ir('plan') : ir('miplan', { panel: 'ajustes' })) : vistaCoach(ir, { plan: modo })),
     adjuntar: () => $('archivo-chat').click(),
     pegarPlan: () => { const m = $('mensaje'); m.placeholder = 'Pega aquí tu plan y envíalo'; m.focus(); },
   });
@@ -377,6 +380,9 @@ function cabeceraHtml() {
 /** Una historia de la semana, el mes o el año que todavía no se vio: un anillo en la cara del coach, como Instagram. */
 const historiaNueva = () => historiasDeHoy({ sesiones: E.sesiones || [], plan: E.plan, hoy: hoy() }).some(x => !E.historiasVistas?.[idHistoria(x)]);
 /** Con el chat vacío: saludo según la hora, lo que toca hoy en una línea y botones para actuar. */
+/** Hay servidor pero nadie entró: el chat con IA no puede responder (sin servidor, en modo local, no se avisa). */
+const iaSinCuenta = () => nube.hay() && !nube.usuarioId();
+
 function holaHtml() {
   const h = new Date().getHours(), saludo = h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
   const conPlan = Array.isArray(E.plan?.dias) && !E.plan.bloqueado;
@@ -388,7 +394,8 @@ function holaHtml() {
   const acciones = !E.plan ? '<button type="button" class="boton primario" id="perfil-chat">Completar mi perfil</button>'
     : dia ? '<button type="button" class="boton primario" data-coach-ir="hoy">Empezar</button><button type="button" class="boton" data-coach-ir="semana">Ver la semana</button>'
     : conPlan ? '<button type="button" class="boton" data-coach-ir="semana">Ver la semana</button>' : '';
-  const nota = sinSenal() ? '<p class="pequeno">Sin señal: lo que escribas queda en espera y las herramientas del ＋ funcionan igual.</p>' : '';
+  const nota = iaSinCuenta() ? '<div class="coach-sin-cuenta"><p class="pequeno">Para conversar con el coach con IA necesitas tu cuenta. Las herramientas del ＋ funcionan igual.</p><button type="button" class="boton" id="entrar-chat">Entrar o crear cuenta</button></div>'
+    : sinSenal() ? '<p class="pequeno">Sin señal: lo que escribas queda en espera y las herramientas del ＋ funcionan igual.</p>' : '';
   return `<section class="coach-hola">${imagenAsistente(sinSenal() ? 'sin_senal' : 'saludo', 'asistente-grande')}<h2>${saludo}</h2><p>${esc(linea)}</p>${nota}<div class="coach-acciones">${acciones}</div></section>`;
 }
 /** ⋯: lo que se usa poco y no debe estar a mano (borrar, el permiso de la IA). */
@@ -403,7 +410,12 @@ function menuCoach(ir, volver) {
     ],
     alElegir: v => {
       if (v === 'afinar' || v === 'explicar') return vistaCoach(ir, { plan: v });
-      if (v === 'asistente') return ir('perfil');
+      // Se elige aquí mismo y se vuelve al chat con el coach nuevo (informe del usuario nuevo: llevaba a Perfil).
+      if (v === 'asistente') return abrirHoja({
+        titulo: 'Cambiar de coach', volver, nota: 'Cambiarlo no cambia tu plan.',
+        contenido: elegirAsistente().replaceAll('data-asistente=', 'data-elegir='), opciones: [],
+        alElegir: id => { E.asistente = id; guardar(); vistaCoach(ir); avisar(`Ahora te acompaña ${nombreAsistente()}.`); },
+      });
       if (v === 'ia') return revocarIA(ir);
       if (v === 'borrar') {
         if (E.chat.some(m => m.pendiente) || E.chat.some(m => decisiones.has(m))) return avisar('Espera a que termine esta consulta o decisión antes de borrar la conversación.');
@@ -1028,7 +1040,7 @@ async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
   const enVista = () => Boolean($('vista-coach')?.isConnected);
   // El chat es siempre con IA: las reglas de Entreno son una herramienta de la IA en el servidor. Sin cuenta o sin
   // señal no hay coach; se explica qué falta.
-  const r = { requiere_ia: true, texto: !nube.hay() || !nube.usuarioId() ? 'El coach con IA necesita tu cuenta: entra en Perfil, Ajustes, Cuenta.' : 'No hay conexión: el coach con IA responde cuando vuelva la señal. Lo que escribiste queda aquí.' };
+  const r = { requiere_ia: true, texto: !nube.hay() || !nube.usuarioId() ? 'El coach con IA necesita tu cuenta: toca Entrar arriba o ve a Perfil, Ajustes, Cuenta.' : 'No hay conexión: el coach con IA responde cuando vuelva la señal. Lo que escribiste queda aquí.' };
   if (nube.conectado() && sinSenal()) {
     // Sin señal: queda en espera en el chat y sale solo al volver la conexión (procesarColaCoach).
     persona.porEnviar = true;
