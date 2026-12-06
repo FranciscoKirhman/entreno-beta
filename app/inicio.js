@@ -2,10 +2,9 @@
 // vacía), y después puede crear su cuenta. Quien ya tiene plan elige al abrir la app, una vez al día, entre la sesión
 // planificada y una sesión vacía.
 import { C, E, R, guardar, esc, $, hoy, fechaCorta, modoEjemplo } from './comun.js';
-import { dice, nombreAsistente } from './cuestionario.js';
 import { hayImagen, miniatura } from './imagenes.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
-import { cuentaNuevaHtml, enlazarCuentaNueva } from './cuenta-ui.js';
+import { cuentaNuevaHtml, enlazarCuentaNueva, sinCuenta } from './cuenta-ui.js';
 import { entrarEnOrden } from './movimiento.js';
 import { planLibre, eleccionDeHoy } from '../nucleo/plan-libre.js';
 import { minutosDe } from './ritmo.js';
@@ -36,21 +35,25 @@ function entrenarSinPlan(ir, volver) {
   ir('hoy', { sesion: true });
 }
 
-/** Para quien llega: armar el plan o entrenar sin plan; después, la cuenta. */
+/**
+ * Para quien llega: primero entrar a la cuenta que ya tiene (Google o correo), después empezar como nuevo (armar el
+ * plan) o entrenar sin plan. Antes la cuenta iba al final, bajo las dos opciones y el saludo del coach, y quien ya tenía
+ * cuenta no la veía (Francisco, 6 de diciembre de 2026: "un usuario nuevo, un usuario que ya existe y un login simple
+ * por Google ... en la primera página").
+ */
 export function vistaBienvenida(ir, { abrirEjemplo }) {
-  const sigue = respondio(), portada = 'img/pantallas/inicio.webp';
+  const sigue = respondio(), portada = 'img/pantallas/inicio.webp', entrar = sinCuenta();
   $('app').innerHTML = `<div id="vista-inicio">
     ${hayImagen(portada) ? `<img class="inicio-portada" src="${portada}" alt="" width="1024" height="683" decoding="async">` : ''}
     <h1>Tu compañero de entrenamiento</h1>
-    ${dice('saludo', sigue ? `¡Hola de nuevo! Soy ${nombreAsistente()}. Seguimos donde quedamos.` : `¡Hola! Soy ${nombreAsistente()}. ¿Cómo quieres partir?`)}
+    ${entrar ? cuentaNuevaHtml({ titulo: 'Ya tengo cuenta', texto: 'Entra y se cargan tu plan y tus sesiones en este teléfono.', correo: 'Entrar con mi correo' }) : ''}
     ${nube.conectado() && !E.plan ? `<section class="tarjeta"><h3>Recuperar mi entrenamiento</h3><p class="pequeno">Entraste como ${esc(nube.correo())}, pero esta cuenta todavía no tiene un plan. Los datos de otro teléfono o del tablero anterior necesitan trasladarse a ella.</p><button type="button" class="boton" id="recuperar-datos">Recuperar mis datos</button></section>` : ''}
+    ${entrar ? '<h2 class="inicio-sub">Soy nuevo</h2>' : ''}
     <div class="opciones-inicio">
       ${opcion('empezar', sigue ? 'Seguir armando mi plan' : 'Armar mi plan', 'Unas preguntas cortas y te armo un plan para tu semana, con el porqué de cada ejercicio.', sigue ? 'Seguir con el cuestionario' : 'Empezar el cuestionario')}
       ${opcion('sin-plan', 'Entrenar sin plan', 'Empiezas una sesión vacía y eliges tus ejercicios desde el banco. El plan lo armas cuando quieras.', 'Empezar sesión vacía')}
     </div>
-    ${cuentaNuevaHtml({ titulo: '¿Ya tienes cuenta?', texto: 'Entra para traer tu plan y tus sesiones a este teléfono.' })}
     <p class="pequeno inicio-otros"><button type="button" class="enlace" id="ejemplo">Ver un ejemplo</button><button type="button" class="enlace" id="a-respaldo">Restaurar un respaldo</button></p>
-    <p class="suave pequeno">${esc(C.intro)}</p>
   </div>`;
   $('empezar').onclick = () => ir('cuestionario');
   $('sin-plan').onclick = ev => entrenarSinPlan(ir, ev.currentTarget);
@@ -58,7 +61,7 @@ export function vistaBienvenida(ir, { abrirEjemplo }) {
   $('a-respaldo').onclick = () => ir('mas');
   $('recuperar-datos')?.addEventListener('click', () => ir('mas'));
   enlazarCuentaNueva(ir);
-  entrarEnOrden([document.querySelector('#vista-inicio .inicio-portada'), ...document.querySelectorAll('#vista-inicio .opcion-inicio'), document.querySelector('#vista-inicio .cuenta-nueva')]);
+  entrarEnOrden([document.querySelector('#vista-inicio .inicio-portada'), document.querySelector('#vista-inicio .cuenta-nueva'), ...document.querySelectorAll('#vista-inicio .opcion-inicio')]);
 }
 
 /**

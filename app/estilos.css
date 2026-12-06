@@ -137,6 +137,10 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--fill);bor
 .nav-inferior svg circle{fill:currentColor;stroke:none}
 .nav-inferior button[aria-current="true"]{color:var(--accent);font-weight:600;background:var(--fill)}
 .demo.sin-senal{color:var(--warning);background:var(--warning-soft)}
+/* Sin cuenta abierta: un botón claro para entrar, en todas las pantallas. */
+.demo.entrar{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:8px 14px;font-size:14px;color:var(--accent-ink);background:var(--accent);cursor:pointer}
+.demo.entrar .icono{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;flex:none}
+.demo.entrar:active{filter:brightness(.92)}
 /* La barra del bloque en lugar del correo (Francisco, 5 de diciembre de 2026): semana y qué toca arriba, un tramo por
    semana abajo. El de hoy se llena día a día; la descarga va rayada en azul para verla venir. */
 .barra:has(.meso){padding-right:48px;padding-left:12px}
@@ -889,6 +893,7 @@ span.ej-semana{cursor:default}
 .opcion-accion{margin-top:6px;color:var(--accent);font-weight:600}
 .opcion-minis{display:flex;gap:6px;margin-bottom:4px}
 .inicio-otros{display:flex;flex-wrap:wrap;gap:4px 18px}
+.inicio-sub{margin:22px 0 0;font:600 17px/1.3 var(--f-titulo)}
 .cuenta-proveedores{display:grid;gap:8px;margin:8px 0}
 .cuenta-proveedores:empty{display:none}
 .cuenta-nueva .boton{width:100%}

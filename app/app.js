@@ -45,6 +45,8 @@ import { dejarPendiente, subirPendientes } from './cola.js';
 import { completarCierres } from './cierre-sesion.js';
 import { anotarSinc, pintarCampana, configurarCampana } from './campana.js';
 import * as nube from './nube.js';
+import { sinCuenta, abrirEntrar } from './cuenta-ui.js';
+import { icono } from './iconos.js';
 import { CONFIG } from './config.js';
 import { sinSenalHtml } from './estados-visuales.js';
 import { entrarVista, entrarPose, dibujarGraficos } from './movimiento.js';
@@ -345,9 +347,24 @@ function mesocicloHtml() {
     <span class="meso-tramos" role="progressbar" aria-label="${esc(`${texto}${s.detalle ? `, ${s.detalle}` : ''}`)}" aria-valuemin="1" aria-valuemax="${s.semanas}" aria-valuenow="${s.semana}">${tramos}</span>`;
 }
 
-/** Encabezado: sin señal (lo anotado se guarda igual), el ejemplo, o la barra del bloque; sin bloque, el correo. */
+/**
+ * Encabezado: sin señal (lo anotado se guarda igual), el ejemplo, el botón para entrar si no hay cuenta abierta, o la
+ * barra del bloque; sin bloque, el correo. Entrar va antes que la barra: el 5 de diciembre de 2026 la barra tapó el
+ * "Sin cuenta" de antes y Paloma, fuera de su cuenta, no encontraba cómo volver a entrar.
+ */
 function pintarModo() {
   const m = $('modo');
+  const entrar = !modoEjemplo && navigator.onLine && sinCuenta();
+  m.classList.toggle('entrar', entrar);
+  if (entrar) {
+    const html = `${icono('persona')}<span>Entrar a tu cuenta</span>`;
+    if (m.dataset.html !== html) { m.innerHTML = html; m.dataset.html = html; }
+    m.classList.remove('meso', 'sin-senal');
+    m.onclick = () => abrirEntrar(ir);
+    m.setAttribute('role', 'button'); m.tabIndex = 0; m.hidden = false;
+    m.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); m.click(); } };
+    return;
+  }
   const meso = !modoEjemplo && navigator.onLine ? mesocicloHtml() : null;
   m.classList.toggle('meso', Boolean(meso));
   if (meso) {
@@ -437,6 +454,8 @@ async function iniciarEnSegundoPlano() {
     guardar(); repintarSinMover(); return;
   }
   if (E !== alIniciar) return;
+  // Recién ahora se sabe si hay una cuenta abierta: el encabezado se pinta de nuevo (el botón Entrar o la barra).
+  pintarModo();
   // Si no se pudo verificar la cuenta sin señal, se conserva su copia local. No cambia a otro perfil.
   if (iniciado) { delete E.errorAccesoCuenta; activarCuenta(nube.usuarioId()); await avisarRecuperado(); }
   if (nube.conectado()) {
