@@ -13,7 +13,7 @@ export function calendarioHtml({ arrastrable = false } = {}) {
   const seleccionado = c.dias.find(x => x.fecha === elegida);
   return `<section class="cal-asistencia" aria-labelledby="cal-titulo">
     <div class="cal-cab"><button type="button" class="boton-icono" data-cal-mes="-1" aria-label="Mes anterior">‹</button><h2 id="cal-titulo">${esc(tituloMes(mes))}</h2><button type="button" class="boton-icono" data-cal-mes="1" aria-label="Mes siguiente">›</button></div>
-    <p class="pequeno suave">Toca un día naranjo para avisar que no irás.${arrastrable ? ' Mantenlo apretado y arrástralo para cambiarlo de día.' : ''} Los días rojos necesitan tu confirmación.</p>
+    <p class="pequeno suave">${arrastrable ? 'Toca una sesión para moverla o avisar que no irás.' : 'Toca un día naranjo para avisar que no irás.'} Los días rojos necesitan tu confirmación.</p>
     <div class="cal-grid" role="group" aria-label="Calendario de asistencia">
       ${['L', 'M', 'Mi', 'J', 'V', 'S', 'D'].map(d => `<span class="cal-letra" aria-hidden="true">${d}</span>`).join('')}
       ${Array.from({ length: c.espacios }, () => '<span aria-hidden="true"></span>').join('')}
@@ -92,10 +92,17 @@ function enlazarArrastre(alSoltar) {
     addEventListener('pointermove', alMover); addEventListener('pointerup', alSubir);
   });
 }
-export function enlazarCalendario(repintar, { alSoltar = null } = {}) {
+/** Saltar una sesión futura: queda avisada en el calendario y no mueve nada. */
+export function avisarQueNoVoy(fecha, repintar) {
+  const r = cambiarAsistencia(E.marcasPlan || {}, fecha, 'no_voy', { hoy: hoy(), confirmado: false, tienePlan: true });
+  if (r.error) return avisar(r.error);
+  E.marcasPlan = r.marcas; elegida = fecha; datoCambiado('calendario_asistencia'); repintar();
+}
+/** alTocar(fecha, celda): en Semana, tocar una sesión por hacer abre sus opciones en vez del detalle de asistencia. */
+export function enlazarCalendario(repintar, { alSoltar = null, alTocar = null } = {}) {
   if (alSoltar) enlazarArrastre(alSoltar);
   document.querySelectorAll('[data-cal-mes]').forEach(b => b.onclick = () => { const f = new Date(`${mes}-01T12:00:00Z`); f.setUTCMonth(f.getUTCMonth() + Number(b.dataset.calMes)); mes = f.toISOString().slice(0, 7); elegida = null; repintar(); });
-  document.querySelectorAll('[data-cal-fecha]').forEach(b => b.onclick = () => { elegida = b.dataset.calFecha; repintar(); document.querySelector(`[data-cal-fecha="${elegida}"]`)?.focus(); });
+  document.querySelectorAll('[data-cal-fecha]').forEach(b => b.onclick = () => { if (alTocar && b.dataset.calArrastrable != null) return alTocar(b.dataset.calFecha, b); elegida = b.dataset.calFecha; repintar(); document.querySelector(`[data-cal-fecha="${elegida}"]`)?.focus(); });
   document.querySelectorAll('[data-cal-accion]').forEach(b => b.onclick = () => {
     const fecha = b.dataset.calDia;
     const c = calendarioAsistencia(E.plan, E.sesiones, { hoy: hoy(), mes: fecha.slice(0, 7), marcas: E.marcasPlan || {} });

@@ -13,7 +13,6 @@ import { evaluarDia, ajustarSesion, TEXTO_RECOMENDACION } from '../nucleo/bienes
 import { cicloActivo, estadoCiclo, registrarInicio, NOMBRE_FASE, SINTOMAS } from '../nucleo/ciclo-menstrual.js';
 import { discosPorLado, discosDisponibles, BARRAS_KG, BARRAS_LB } from '../nucleo/discos.js';
 import { checklist } from '../nucleo/suplementos.js';
-import { enlaceVideo } from '../nucleo/explicar.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { incrementoPara, cargaSugerida, registrosParaCarga, prescripcion, repsObjetivo, lugaresDe, conDosMancuernas, deMaquina, delMismoLugar } from '../nucleo/motor-plan.js';
 import { prioridadEsfuerzo, consejoSerie } from '../nucleo/series.js';
@@ -1387,9 +1386,10 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
       : prev ? (seg ? ((prev.duracion_seg ?? prev.reps) != null ? `${prev.duracion_seg ?? prev.reps} s` : '')
       : dist ? `${prev.carga_kg != null ? `${coma(enUnidad(prev.carga_kg))} × ` : ''}${prev.distancia_m != null ? `${prev.distancia_m} m` : ''}`
       : `${prev.carga_kg != null ? `${coma(enUnidad(prev.carga_kg))} × ` : ''}${prev.reps ?? ''}`) : '';
-    // Debajo, el esfuerzo de esa vez, como Hevy ("@ 9 rpe").
+    // Debajo, cuántas repeticiones sobraron esa vez, en palabras ("@ 7,5 rpe" no lo entendía un usuario nuevo).
     const rpePrev = prev && !seg && !dist ? prev.rpe ?? (prev.rir != null ? 10 - prev.rir : null) : null;
-    const esfPrev = rpePrev != null && conEsfuerzo ? `@ ${textoEsfuerzo(deRpe(rpePrev, modoEsfuerzo(R())), modoEsfuerzo(R()))} ${modoEsfuerzo(R()) === 'rir' ? 'rir' : 'rpe'}` : '';
+    const sobraron = rpePrev != null ? Math.floor(10 - rpePrev) : null;
+    const esfPrev = sobraron != null && conEsfuerzo ? (rpePrev >= 10 ? 'al fallo' : sobraron === 1 ? 'sobró 1' : sobraron < 1 ? 'al límite' : `sobraron ${sobraron}`) : '';
     // Lo de hace más de 4 semanas lleva su fecha: "Anterior" puede ser de meses atrás.
     const cuando = antes ? fechaAnterior(previas?.fecha, f) : '';
     const antesHtml = `${esc(antes)}${esfPrev ? `<small class="antes-esf">${esc(esfPrev)}</small>` : ''}${cuando ? `<small class="antes-esf">${esc(cuando)}</small>` : ''}`;
@@ -1420,7 +1420,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     <div class="ej-cab">
       ${ej ? `<button type="button" class="ej-abrir" data-ficha="${e.ejercicio_id}" aria-label="${esc(nombre)}: cómo se hace y por qué">${miniatura(e.ejercicio_id)}</button>` : `<span class="miniatura vacia"></span>`}
       <div class="ej-textos"><span class="nombre">${g ? `<span class="chip-ss">${etiquetaSuperserie(g)}</span>` : ''}${esc(nombre)}</span>
-        <span class="ej-sub num">${esc(cardio ? `${e.series} × ${minCardio(e, e.reps_min)}${e.reps_max !== e.reps_min ? ` a ${minCardio(e, e.reps_max)}` : ''} min` : `${e.series} × ${e.reps_min}${e.reps_max !== e.reps_min ? ` a ${e.reps_max}` : ''}${sufijo(e)}${dist ? '' : ` · RIR ${e.rir}`}${queEs && e.carga_kg ? ` · ${peso(e.carga_kg)} de ${queEs}` : ''}`)}</span>
+        <span class="ej-sub num">${esc(cardio ? `${e.series} × ${minCardio(e, e.reps_min)}${e.reps_max !== e.reps_min ? ` a ${minCardio(e, e.reps_max)}` : ''} min` : `${e.series} × ${e.reps_min}${e.reps_max !== e.reps_min ? ` a ${e.reps_max}` : ''}${sufijo(e)}${dist ? '' : e.rir > 0 ? ` · deja ${coma(e.rir)} en reserva` : ' · al fallo'}${queEs && e.carga_kg ? ` · ${peso(e.carga_kg)} de ${queEs}` : ''}`)}</span>
         ${ej ? '' : '<span class="chip">Indicado por tu profesional</span>'}
         ${ej && E.notasFijas?.[e.ejercicio_id] ? `<button type="button" class="nota-fija" data-nota-fija="${id}" aria-label="Nota fija: ${esc(E.notasFijas[e.ejercicio_id])}. Editar">${icono('lapiz', 'icono icono-chico')}<span>${esc(E.notasFijas[e.ejercicio_id])}</span></button>` : ''}</div>
       <button type="button" class="boton-icono menu-ej" data-mas="${id}" aria-label="Más opciones de ${esc(nombre)}">${icono('puntos')}</button>
@@ -1569,11 +1569,12 @@ function enlazar(ir, dia) {
       titulo: dia.foco, volver: b,
       opciones: [
         { valor: 'ajustar', icono: icono('ajustes'), nombre: 'Ajustar hoy' },
-        { valor: 'detalles', icono: icono('info'), nombre: 'Detalles de la sesión' },
-        ...(puedeElegirLugar(lugaresDe(R())) ? [{ valor: 'lugar', icono: icono('casa'), nombre: `Lugar: ${lugarDe(dia)?.nombre || ''}` }] : []),
         ...(dia.ejercicios.length > 1 ? [{ valor: 'ordenar', icono: icono('cambiar'), nombre: 'Ordenar ejercicios' }] : []),
+        ...(puedeElegirLugar(lugaresDe(R())) ? [{ valor: 'lugar', icono: icono('casa'), nombre: `Lugar: ${lugarDe(dia)?.nombre || ''}` }] : []),
         { valor: 'calculadoras', icono: icono('medidor'), nombre: 'Calculadoras' },
         ...(corriendo ? [{ valor: 'pausa', icono: icono('reloj'), nombre: enPausa(f) ? 'Reanudar la sesión' : 'Pausar la sesión' }] : []),
+        { valor: 'detalles', icono: icono('info'), nombre: 'Detalles de la sesión' },
+        ...(corriendo ? [{ valor: 'descartar', icono: icono('basurero'), clase: 'quitar', nombre: 'Descartar sesión', peligro: true }] : []),
       ],
       alElegir: v => {
         if (v === 'pausa') { cambiarPausa(f); return repintar(); }
@@ -1814,6 +1815,7 @@ function enlazar(ir, dia) {
     const i = Number(b.dataset.i);
     abrirHoja({
       titulo: 'Tipo de serie', volver: b,
+      nota: 'La C es calentamiento: prepara el músculo y no cuenta como serie. Los números son tus series de trabajo.',
       opciones: [
         ...Object.entries(TIPOS_SERIE).map(([valor, x]) => ({ valor, letra: x.letra || '1', clase: `tipo-${valor}`, nombre: x.nombre, ayuda: x.ayuda })),
         ...(e.ejercicio_id ? [{ valor: 'superserie', letra: 'S', clase: 'tipo-superserie', nombre: grupos(dia.ejercicios)[k] ? `Superserie ${grupos(dia.ejercicios)[k].letra}` : 'Superserie',
@@ -2230,40 +2232,50 @@ function enlazar(ir, dia) {
     const g = grupos(dia.ejercicios)[k];
     const desc = g ? descansoVuelta(dia.ejercicios, g) : descansoDe(e, k);
     const lesiones = (R().lesiones || []).filter(l => l.activa !== false).map(l => l.region);
-    // Trece opciones juntas no se leen: van en cinco grupos cortos (el ejercicio como en Hevy, sus series, cómo se
-    // hace, tus notas y, al final, lo que quita), cada uno con lo más usado primero.
+    // Trece opciones juntas no se leen (informe del usuario nuevo, 6 dic 2026): tres grupos cortos. Las notas y lo que
+    // quita el ejercicio van en una opción cada uno; los videos están en Cómo se hace.
     abrirHoja({
       titulo: nombreDe(e), volver: b,
       opciones: [
-        ...(dia.ejercicios.length > 1 ? [{ grupo: 1, valor: 'ordenar', icono: icono('ajustes'), nombre: 'Ordenar ejercicios' }] : []),
+        ...(ej ? [{ grupo: 1, valor: 'historial', icono: icono('grafico'), nombre: 'Ver historial' }] : []),
         ...(ej ? [{ grupo: 1, valor: 'cambiar', icono: icono('cambiar'), nombre: 'Reemplazar ejercicio' }] : []),
-        ...(ej ? [{ grupo: 1, valor: 'superserie', icono: icono('cadena'), nombre: g ? `Superserie ${g.letra}: cambiar o sacar` : 'Agregar a superserie' }] : []),
-        { grupo: 2, valor: 'calentar', icono: icono('fuego'), clase: 'tipo-calentamiento', nombre: 'Agregar series de calentamiento' },
+        ...(ej ? [{ grupo: 1, valor: 'ficha', icono: icono('libro'), nombre: 'Cómo se hace' }] : []),
         { grupo: 2, valor: 'descanso', icono: icono('reloj'), nombre: `Descanso: ${mmss(desc)}${g ? ' (al terminar la vuelta)' : ''}` },
-        ...(ej && ajuste('discos') && ej.equipamiento.some(q => q === 'barra_rack' || q === 'smith') ? [{ grupo: 2, valor: 'discos', icono: icono('pesa'), nombre: 'Calculadora de discos' }] : []),
-        ...(ej ? [{ grupo: 3, valor: 'ficha', icono: icono('libro'), nombre: 'Cómo se hace y por qué' }] : []),
-        ...(ej ? [{ grupo: 3, valor: 'video', icono: icono('video'), nombre: 'Ver videos de técnica' }] : []),
-        ...(ej && porReps(e) ? [{ grupo: 3, valor: 'prioriza', icono: icono('objetivo'), nombre: 'Si no me salen las repeticiones' }] : []),
-        { grupo: 3, valor: 'preguntar', icono: icono('chat'), nombre: `Preguntar a ${nombreAsistente()}` },
-        { grupo: 4, valor: 'como', icono: icono('lapiz'), nombre: 'Cómo te fue' },
-        ...(ej ? [{ grupo: 4, valor: 'nota-fija', icono: icono('lapiz'), nombre: E.notasFijas?.[e.ejercicio_id] ? 'Editar mi nota (aparece siempre)' : 'Nota para mí (aparece siempre)' }] : []),
-        { grupo: 5, valor: 'quitar-hoy', icono: icono('basurero'), nombre: 'Quitar de esta sesión', peligro: true },
-        ...(ej ? [{ grupo: 5, valor: 'nunca', icono: icono('cerrar'), clase: 'quitar', nombre: 'No volver a hacer este ejercicio', peligro: true }] : []),
+        ...(ej && ajuste('discos') && ej.equipamiento.some(q => q === 'barra_rack' || q === 'smith') ? [{ grupo: 2, valor: 'discos', icono: icono('pesa'), nombre: 'Discos por lado' }] : []),
+        { grupo: 2, valor: 'notas', icono: icono('lapiz'), nombre: 'Notas' },
+        { grupo: 2, valor: 'mas', icono: icono('mas'), nombre: 'Más', detalle: 'Calentamiento, superserie, coach' },
+        { grupo: 3, valor: 'quitar', icono: icono('basurero'), nombre: 'Quitar ejercicio', peligro: true },
       ],
-      alElegir: v => {
-        if (v === 'ficha') ir('ejercicio', { id: e.ejercicio_id, desde: 'hoy' });
+      alElegir: function elegir(v) {
+        if (v === 'mas') abrirHoja({ titulo: nombreDe(e), volver: b, opciones: [
+          { valor: 'calentar', icono: icono('fuego'), clase: 'tipo-calentamiento', nombre: 'Agregar series de calentamiento' },
+          ...(ej ? [{ valor: 'superserie', icono: icono('cadena'), nombre: g ? `Superserie ${g.letra}: cambiar o sacar` : 'Agregar a superserie' }] : []),
+          ...(ej && porReps(e) ? [{ valor: 'prioriza', icono: icono('objetivo'), nombre: 'Si no me salen las repeticiones' }] : []),
+          { valor: 'preguntar', icono: icono('chat'), nombre: `Preguntar a ${nombreAsistente()}` },
+        ], alElegir: elegir });
+        else if (v === 'ficha') ir('ejercicio', { id: e.ejercicio_id, desde: 'hoy', pestana: 'como' });
+        else if (v === 'historial') ir('ejercicio', { id: e.ejercicio_id, desde: 'hoy', pestana: 'historial' });
         else if (v === 'cambiar') reemplazar(e, b);
         else if (v === 'calentar') agregarFila(id, true);
         else if (v === 'discos') calculadoraDiscos(e, k, b);
-        else if (v === 'nota-fija') editarNotaFija(e, b);
-        else if (v === 'como') abrirComoTeFue(e, id, b);
+        else if (v === 'notas') {
+          if (!ej) return abrirComoTeFue(e, id, b);
+          abrirHoja({ titulo: 'Notas', volver: b, opciones: [
+            { valor: 'como', icono: icono('lapiz'), nombre: 'Cómo te fue hoy', detalle: 'Queda en esta sesión' },
+            { valor: 'fija', icono: icono('lapiz'), nombre: E.notasFijas?.[e.ejercicio_id] ? 'Editar mi nota fija' : 'Nota fija', detalle: 'Aparece siempre que hagas este ejercicio' },
+          ], alElegir: x => (x === 'fija' ? editarNotaFija(e, b) : abrirComoTeFue(e, id, b)) });
+        }
         else if (v === 'superserie') superserie(id, b);
         else if (v === 'prioriza') abrirHoja({ titulo: 'Si no te salen las repeticiones', nota: prioridadEsfuerzo(e, ej, D(), lesiones).texto, volver: b, opciones: [{ valor: 'ok', icono: icono('visto'), clase: 'confirmar', nombre: 'Entendido' }], alElegir: () => {} });
-        else if (v === 'video') window.open(enlaceVideo(ej), '_blank', 'noopener');
         else if (v === 'preguntar') ir('coach', { ejercicio: e.ejercicio_id, nombre: nombreDe(e) });
-        else if (v === 'ordenar') ordenarSesion({ volver: b, alCambiar: repintar });
-        else if (v === 'quitar-hoy') proponerEdicion({ tipo: 'quitar', ejercicio: id }, { volver: b, alCambiar: repintar });
-        else if (v === 'nunca') noVolver(e, b);
+        else if (v === 'quitar') {
+          const soloHoy = () => proponerEdicion({ tipo: 'quitar', ejercicio: id }, { volver: b, alCambiar: repintar });
+          if (!ej) return soloHoy();
+          abrirHoja({ titulo: `Quitar ${nombreDe(e)}`, volver: b, opciones: [
+            { valor: 'hoy', icono: icono('basurero'), nombre: 'Solo de esta sesión' },
+            { valor: 'nunca', icono: icono('cerrar'), clase: 'quitar', nombre: 'No volver a hacerlo', detalle: 'Lo cambio por otro desde hoy', peligro: true },
+          ], alElegir: x => (x === 'nunca' ? noVolver(e, b) : soloHoy()) });
+        }
         else if (v === 'descanso') abrirDescanso(id, b);
       },
     });

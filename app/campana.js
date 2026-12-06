@@ -74,7 +74,7 @@ export function pintarCampana() {
     barra.append(b);
   }
   // Sin plan todavía la campana no tiene nada que contar (informe del usuario nuevo); los avisos de sincronización sí.
-  b.hidden = !E.avisosSinc?.length && (!nube.conectado() || !E.plan);
+  b.hidden = E.vista === 'inicio' || !E.avisosSinc?.length && (!nube.conectado() || !E.plan);
   const punto = sinLeer();
   b.querySelector('.campana-punto').hidden = !punto;
   b.setAttribute('aria-label', punto ? 'Avisos, hay algo por revisar' : 'Avisos');

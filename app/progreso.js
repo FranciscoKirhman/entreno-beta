@@ -387,9 +387,9 @@ export async function vistaProgreso(ir, extra) {
       : `<button type="button" class="volver" id="p-a-miplan" data-vuelve-a="${desdePerfil ? 'mas' : 'miplan'}">${icono('flecha', 'icono flecha-atras')} ${desdePerfil ? 'Perfil' : 'Mi plan'}</button>`}
     <h1>${sec ? TITULO_SECCION[sec] : 'Progreso'}</h1>
     ${bienvenidaProgreso()}
-    ${calendarioHtml()}
     ${graficoSemanasHtml()}
     ${tableroProgresoHtml()}
+    ${calendarioHtml()}
     <section class="tarjeta tarjeta-entrenamientos">
       <h3>Entrenamientos</h3>
       ${historialHtml()}

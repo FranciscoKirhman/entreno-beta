@@ -11,7 +11,7 @@ import { ritmoHoy } from './ritmo.js';
 //      diciembre de 2026: "los menús son un despelote, hay cosas repetidas"). Progreso está en Perfil.
 // Nada cambia el plan sin que la persona lo vea antes (AGENTS.md, regla 10): las prioridades muestran cómo queda y el
 // siguiente ciclo guarda un borrador que se aplica al armar el bloque (nucleo/ciclo-siguiente.js).
-import { E, R, D, C, guardar, esc, $, hoy, indice, fechaCorta, cambiarPlan, avisar, mostrarMensaje, peso } from './comun.js';
+import { E, R, D, C, guardar, esc, $, hoy, indice, fechaCorta, cambiarPlan, avisar, mostrarMensaje, peso, ctxNucleo } from './comun.js';
 import { semanaPorMusculo } from '../nucleo/volumen-semana.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { NOMBRE_MUSCULO, mayuscula } from './musculos.js';
@@ -31,6 +31,8 @@ import { borradorCiclo, respuestasDelCiclo, guardarEnBorrador, guardarCambioEjer
 import { suplementosHtml, indicacionesHtml, notasEntrenadorHtml, enlazarCuidados } from './cuidados.js';
 import { abrirCambiosPlan, hayCambiosPlan } from './cambios-plan.js';
 import { abrirHoja } from './hoja.js';
+import { seguir } from './cambios-ui.js';
+import { aplicarOpcion } from '../nucleo/coach.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { sinMovimiento, destacar } from './movimiento.js';
@@ -285,6 +287,15 @@ function enlazarEjercicios(repintar) {
     const id = b.dataset.agregarEvitar; buscarEvitar = '';
     guardarRespuestas({ ...R(), favoritos: (R().favoritos || []).filter(x => x !== id) });
     cambiar('prohibidos', xs => [...new Set([...xs, id])], `${nombreEj(id)} no aparece en tus planes nuevos.`, id);
+    // Si está en lo que queda del plan, se ofrece cambiarlo ya: elegir el reemplazo es la confirmación.
+    const hechas = new Set(E.sesiones.map(s => s.fecha));
+    const dia = E.plan?.dias?.find(d => d.fecha >= hoy() && !hechas.has(d.fecha) && d.ejercicios.some(e => e.ejercicio_id === id));
+    if (!dia) return;
+    const alt = aplicarOpcion({ tipo: 'elegir_alternativa', fecha: dia.fecha, ejercicio: id }, ctxNucleo());
+    if (!alt.opciones?.length) return;
+    seguir({ titulo: '¿Lo cambio también en tu plan actual?', texto: `${nombreEj(id)} está en tus próximas sesiones. Elige qué hacer en su lugar, o cierra para dejarlo hasta el siguiente ciclo.`,
+      opciones: alt.opciones.filter(o => o.accion?.tipo === 'reemplazar_hoy').map(o => ({ etiqueta: o.etiqueta, accion: { tipo: 'confirmar', accion: { ...o.accion, alcance: 'adelante' } } })) },
+      { titulo: 'Cambiar en tu plan', alCambiar: repintar });
   });
   };
   enlazarAgregar();
@@ -311,7 +322,7 @@ function ajustesHtml() {
   return `<h2 class="titulo-seccion">Qué entrenas</h2>
   <div class="mp-lista">
     ${fila('objetivo', 'objetivo', 'Objetivo')}
-    ${fila('tiempo', 'reloj', 'Tu semana', esc(`${d.dias_meta} días · ${d.duracion_min} min`))}
+    ${fila('tiempo', 'reloj', 'Días y duración', esc(`${d.dias_meta} días · ${d.duracion_min} min`))}
     ${fila('lugar', 'casa', 'Lugar y equipo')}
     ${conPlan ? fila('prioridades', 'estrella', 'Músculos prioridad') : ''}
     ${fila('cuidados', 'curita', 'Cuidados', 'Molestias, indicaciones y suplementos')}

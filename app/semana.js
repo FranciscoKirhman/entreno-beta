@@ -1,12 +1,12 @@
 // Vista Semana: el plan por semanas, mover o faltar a un día, y agendar según el calendario de Google (.ics).
-import { calendarioHtml, enlazarCalendario } from './calendario-asistencia.js';
+import { calendarioHtml, enlazarCalendario, avisarQueNoVoy } from './calendario-asistencia.js';
 import { E, guardar, R, D, esc, $, fechaCorta, presc, cambiarPlan, hoy, indice, mostrarMensaje, sesionVista, mostrarSemana, avisar } from './comun.js';
 import { ordenarOpcionales } from '../nucleo/opcionales.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { NOMBRE_MUSCULO, lista } from './musculos.js';
-import { moverSesion, intercambiar, marcarFaltada, reagendarConCalendario, sesionDe, nombreDia } from '../nucleo/agenda.js';
-import { soltarSesion } from '../nucleo/arrastre-semana.js';
+import { reagendarConCalendario, sesionDe } from '../nucleo/agenda.js';
 import { abrirHoja } from './hoja.js';
+import { proponer, proponerMover, elegirDiaPara } from './cambios-ui.js';
 import { leerIcs } from '../nucleo/ics.js';
 import { minutosDe } from './ritmo.js';
 import { avisoCheckin } from './checkin.js';
@@ -70,7 +70,7 @@ export function vistaSemana(ir) {
   const dias = p.dias.filter(x => x.semana === E.semana);
   const resumen = resumenSemana(p.dias, E.semana);
   const reg = estadoDelPlan(p, E.sesiones, { hoy: f, marcas: E.marcasPlan || {} });
-  const diasSemana = resumen.dias;
+  const diasSemana = resumen.dias, hechas = new Set(E.sesiones.map(s => s.fecha));
   // La nota "elige un peso" se repite en cada ejercicio: en el plan se dice una vez, arriba.
   const eligePeso = dias.some(x => x.ejercicios.some(e => /^Elige un peso/.test(e.nota || '')));
   $('app').innerHTML = `<div id="vista-semana">
@@ -88,13 +88,7 @@ export function vistaSemana(ir) {
     ${dias.map(x => `<section class="tarjeta dia${x.fecha === f ? ' es-hoy' : ''}" id="dia-${x.fecha}">
       <h3>${esc(fechaCorta(x.fecha))}${x.hora ? ` · ${esc(x.hora)}` : ''} · ${esc(x.foco)} ${x.fecha === f ? '<span class="chip hoy">Hoy</span>' : ''}${chipEstado(x, reg)} <span class="chip num">~${minutosDe(x)} min</span></h3>
       <ul class="ejercicios">${x.ejercicios.map((e, k, todos) => { const g = grupos(todos)[k]; return `<li class="con-mini${g ? ` en-superserie ss-${g.letra}` : ''}">${indice.porId.has(e.ejercicio_id) ? `<button type="button" class="ej-semana" data-ficha="${e.ejercicio_id}">${miniatura(e.ejercicio_id, 'miniatura chica')}` : '<span class="ej-semana"><span class="miniatura chica vacia" aria-hidden="true"></span>'}<span class="nombre">${g ? `<span class="chip-ss">${etiquetaSuperserie(g)}</span>` : ''}${esc(e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || '')}</span>${indice.porId.has(e.ejercicio_id) ? '</button>' : '</span>'}<span class="presc">${esc(presc(e))}</span>${e.nota && !/^Elige un peso/.test(e.nota) ? `<span class="detalle">${esc(e.nota)}</span>` : ''}</li>`; }).join('')}</ul>
-      <details class="extra"><summary>Mover, intercambiar o marcar que faltaste</summary>
-        <div class="panel">
-          <label class="pequeno">Mover a <input type="date" data-mover="${x.fecha}" value="${x.fecha}"></label>
-          <div class="fila-botones"><button type="button" class="boton" data-aplicar-mover="${x.fecha}">Mover</button><button type="button" class="boton" data-falte="${x.fecha}">Falté este día</button></div>
-          <button type="button" class="enlace" data-coach-dia="${x.fecha}">${icono('chat', 'icono icono-chico')} Que ${esc(nombreAsistente())} me proponga dónde moverla</button>
-        </div>
-      </details>
+      ${hechas.has(x.fecha) ? '' : `<button type="button" class="boton" data-dia-opciones="${x.fecha}" aria-haspopup="dialog">Mover o faltar</button>`}
     </section>`).join('')}
     <section class="tarjeta">
       <h3>Agendar con mi calendario</h3>
@@ -106,44 +100,35 @@ export function vistaSemana(ir) {
     </section>
   </div>`;
   const raiz = $('vista-semana');
-  // Semana arrastrable: soltar una sesión en otro día muestra cómo quedaría, con sus avisos, y pide el sí.
-  enlazarCalendario(() => vistaSemana(ir), { alSoltar: (de, a, celda) => {
-    const hechas = new Set(E.sesiones.map(s => s.fecha));
-    const r = soltarSesion(E.plan, de, a, { hoy: hoy(), noPuedo: R().dias_no_puedo || [], hechas });
-    if (!r.ok) { if (r.error) avisar(r.error, 'ojo'); return; }
+  const alMover = () => vistaSemana(ir);
+  // Tocar un día con sesión por hacer, o su botón: mover, faltar o pedirle ayuda al coach (informe del usuario nuevo).
+  const opcionesDelDia = (fecha, volver) => {
+    const d = sesionDe(E.plan, fecha);
+    if (!d) return;
     abrirHoja({
-      titulo: r.tipo === 'intercambiar' ? '¿Intercambiar las sesiones?' : '¿Mover la sesión?', volver: celda,
-      nota: `${r.texto}${r.avisos.length ? ` Ojo: ${r.avisos.join(' ')}` : ''}`,
-      opciones: [{ valor: 'si', icono: icono('visto'), nombre: r.tipo === 'intercambiar' ? 'Intercambiar' : 'Mover' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejar como está' }],
-      alElegir: async v => {
-        if (v !== 'si') return;
-        await cambiarPlan(r.plan, `Listo: ${r.texto}`, nube);
-        vistaSemana(ir);
+      titulo: d.foco, nota: fechaCorta(fecha), volver,
+      opciones: [
+        { valor: 'mover', icono: icono('calendario'), nombre: 'Mover a otro día', detalle: 'A un día libre o cambiándola con otra' },
+        { valor: 'falte', icono: icono('cambiar'), nombre: fecha < hoy() ? 'Falté: reacomodar la semana' : 'Reacomodar la semana', detalle: 'Te muestro cómo queda antes de cambiar algo' },
+        ...(fecha < hoy() ? [] : [{ valor: 'no-voy', icono: icono('cerrar'), nombre: 'No voy a ir', detalle: 'La salto, sin mover nada' }]),
+        { valor: 'coach', icono: icono('chat'), nombre: `Preguntarle a ${nombreAsistente()}` },
+      ],
+      alElegir: v => {
+        if (v === 'mover') return elegirDiaPara(fecha, { volver, alCambiar: alMover });
+        if (v === 'no-voy') return avisarQueNoVoy(fecha, alMover);
+        if (v === 'coach') return ir('coach', `Quiero mover ${d.foco} del ${fechaCorta(fecha)}. ¿Dónde la pongo?`);
+        proponer({ tipo: 'falte', fecha }, { titulo: d.foco, volver, alCambiar: () => vistaSemana(ir) });
       },
     });
-  } });
+  };
+  enlazarCalendario(() => vistaSemana(ir), { alSoltar: (de, a, celda) => proponerMover(de, a, { volver: celda, alCambiar: alMover }), alTocar: opcionesDelDia });
+  raiz.querySelectorAll('[data-dia-opciones]').forEach(b => b.onclick = () => opcionesDelDia(b.dataset.diaOpciones, b));
   enlazarTemporada(() => vistaSemana(ir));
   $('ver-plan').onclick = () => ir('plan');
   $('semana-volver').onclick = () => ir('miplan');
   raiz.querySelectorAll('[data-ir-checkin]').forEach(b => b.onclick = () => ir('checkin', b.dataset.irCheckin));
   raiz.querySelectorAll('[data-ficha]').forEach(b => b.onclick = () => ir('ejercicio', { id: b.dataset.ficha, desde: 'semana' }));
   raiz.querySelectorAll('[data-semana]').forEach(b => b.onclick = () => { mostrarSemana(Number(b.dataset.semana)); guardar(); vistaSemana(ir); });
-  raiz.querySelectorAll('[data-aplicar-mover]').forEach(b => b.onclick = async () => {
-    const de = b.dataset.aplicarMover, a = raiz.querySelector(`[data-mover="${de}"]`).value;
-    if (!a || a === de) return;
-    const r = sesionDe(E.plan, a) ? intercambiar(E.plan, de, a) : moverSesion(E.plan, de, a, { noPuedo: R().dias_no_puedo || [] });
-    if (!r.ok) { E.mensaje = r.error; guardar(); return vistaSemana(ir); }
-    await cambiarPlan(r.plan, `Listo: ${nombreDia(de)} ${Number(de.slice(8))} → ${nombreDia(a)} ${Number(a.slice(8))}.${r.avisos.length ? ' Ojo: ' + r.avisos.join(' ') : ''}`, nube);
-    vistaSemana(ir);
-  });
-  // El Coach con la semana a la vista: la IA propone opciones y nada cambia sin aceptarlo.
-  raiz.querySelectorAll('[data-coach-dia]').forEach(b => b.onclick = () => { const d = sesionDe(E.plan, b.dataset.coachDia); ir('coach', `Quiero mover ${d?.foco || 'la sesión'} del ${fechaCorta(b.dataset.coachDia)}. ¿Dónde la pongo?`); });
-  raiz.querySelectorAll('[data-falte]').forEach(b => b.onclick = async () => {
-    const r = marcarFaltada(E.plan, b.dataset.falte, { hoy: hoy(), noPuedo: R().dias_no_puedo || [] });
-    if (!r.ok) { E.mensaje = r.error; guardar(); return vistaSemana(ir); }
-    await cambiarPlan(r.plan, `Semana reacomodada.${r.cambios.map(c => ` ${c.foco}: ${nombreDia(c.de)} → ${nombreDia(c.a)}.`).join('')}${r.avisos.length ? ' ' + r.avisos.join(' ') : ''}`, nube);
-    vistaSemana(ir);
-  });
   $('ics').onchange = async ev => {
     const archivo = ev.target.files[0];
     if (!archivo) return;

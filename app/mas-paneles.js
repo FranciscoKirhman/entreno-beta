@@ -40,6 +40,12 @@ function recogerBorradores(raiz, estado) {
 }
 
 /** Antes de volver a pintar por una preferencia o una sincronización. */
+/** Tocar la pestaña Perfil abre su portada aunque haya quedado abierta una pantalla de Ajustes. */
+export function cerrarPanelMas() {
+  const estado = vistas.get(E);
+  if (estado) { estado.panel = null; estado.foco = null; }
+}
+
 export function estadoVistaMas() {
   const estado = vistas.get(E);
   if (!estado) return null;
@@ -107,7 +113,7 @@ export function organizarMas({ estado: anterior = null, ir = null, repintar = nu
     fila('recordatorios', 'Recordatorios', 'reloj') + fila('pantalla', 'Pantalla y unidades', 'ajustes') +
     fila('respaldo', 'Respaldo y datos', 'bajar', 'Descargar, restaurar o borrar') + fila('conexiones', 'Conexiones', 'cadena', 'Hevy, ChatGPT y Claude') +
     (grupos.has('instalar') ? fila('instalar', 'Instalar en el teléfono', 'casa') : '') +
-    (grupos.has('prueba') ? fila('prueba', 'Versión de prueba', 'ajustes') : '') + '</div>';
+    '</div>' + (grupos.has('prueba') ? '<button type="button" class="enlace pequeno" id="mas-abrir-prueba" data-mas-abrir="prueba">Versión de prueba</button>' : '');
   grupos.set('ajustes', ajustes); paneles.append(ajustes);
 
   // El perfil, como el de Hevy: quién eres, tus cifras y el gráfico de las últimas semanas, que lleva a Progreso.

@@ -46,7 +46,7 @@ export function imagenAsistente(pose, clase = 'asistente-dice', id = asistenteAc
 /** El asistente dice algo: su dibujo y un globo con el texto. */
 export const dice = (pose, texto) => `<div class="dice">${imagenAsistente(pose)}<p class="globo">${esc(texto)}</p></div>`;
 /** Botones para elegir asistente (cuestionario y perfil). */
-export const elegirAsistente = () => `<div class="grid-asistentes" role="group" aria-label="Asistentes">${ASISTENTES_VISTA.map(([id, nombre]) => `<button type="button" class="tarjeta-asistente" data-asistente="${id}" aria-pressed="${E.asistente === id}">${imagenAsistente(null, 'asistente-elegir', id)}<span>${esc(nombre)}</span></button>`).join('')}</div>`;
+export const elegirAsistente = () => `<div class="grid-asistentes" role="group" aria-label="Asistentes">${ASISTENTES_VISTA.map(([id, nombre]) => `<button type="button" class="tarjeta-asistente" data-asistente="${id}" aria-pressed="${asistenteActual() === id}">${imagenAsistente(null, 'asistente-elegir', id)}<span>${esc(nombre)}</span></button>`).join('')}</div>`;
 
 export const NIVEL_VISTA = {
   principiante: { nombre: 'Principiante' },
@@ -118,7 +118,7 @@ function pasoSemana(r) {
   const dur = pregunta('duracion_min').opciones;
   const no = r.dias_no_puedo || [];
   return {
-    titulo: 'Tu semana', sub: 'Si no eliges, partimos con 3 días de 60 minutos.',
+    titulo: 'Días y duración', sub: 'Si no eliges, partimos con 3 días de 60 minutos.',
     html: `<p class="enunciado">¿Cuántos días quieres entrenar?</p>
     <div class="numeros">${[2, 3, 4, 5, 6].map(n => `<button type="button" class="numero-opcion" data-set="dias_meta" data-v="${n}" data-num aria-pressed="${Number(r.dias_meta) === n}">${n}</button>`).join('')}</div>
     <p class="enunciado">¿Cuánto dura cada sesión?</p>
@@ -611,7 +611,7 @@ export function vistaSeccion(ir) {
     R()[pid] = [...lista, { nombre: `Lugar ${lista.length + 1}`, tipo: 'gimnasio_basico', equipamiento: [] }];
     guardar(); repintar();
   });
-  const salir = () => { delete E.seccionDesde; guardar(); ir(volverA); };
+  const salir = () => { delete E.seccionDesde; guardar(); ir(volverA, volverA === 'miplan' ? { panel: 'ajustes' } : undefined); };
   f.addEventListener('submit', e => { e.preventDefault(); if (validarSeccion(ps)) salir(); });
   $('a-perfil').onclick = salir;
 }

@@ -317,7 +317,7 @@ body.con-descanso main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 170
 .fila-unidad{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
 .segmentos{display:inline-flex;padding:2px;border:0;border-radius:10px;background:var(--fill)}
 .segmentos button{min-width:72px;min-height:40px;border:0;border-radius:9px;background:none;font-weight:500;cursor:pointer}
-.segmentos button[aria-pressed="true"]{background:var(--segmento);color:var(--accent);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.segmentos button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
 
 /* Conexiones con otras apps */
 .conexiones{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}

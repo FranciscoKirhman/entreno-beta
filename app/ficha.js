@@ -167,7 +167,7 @@ function enElPlan(id) {
 }
 
 const MAQUINAS = ['prensa', 'extension_cuadriceps', 'curl_femoral', 'hip_thrust_maquina', 'abductora', 'kickback_maquina', 'jalon', 'smith', 'poleas', 'maquinas'];
-export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undefined } = {}) {
+export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undefined, pestana = null } = {}) {
   const ej = indice.porId.get(id);
   if (!ej) return ir(desde);
   const f = hoy();
@@ -188,6 +188,7 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
   const kg = x => `${coma(enUnidad(x))} ${u}`;
   const seg = p?.e?.unidad === 'seg' || ej.unidad === 'seg';
   if (fichaAnterior !== id) { pestanaFicha = 'resumen'; fichaAnterior = id; }
+  if (pestana) pestanaFicha = pestana; // "Ver historial" del ⋮ abre directo en Historial
 
   $('app').innerHTML = `<div id="vista-ficha">
     <button type="button" class="volver" id="volver"${antes ? '' : ` data-vuelve-a="${esc(desde)}"`}>${icono('flecha', 'icono flecha-atras')} ${esc(VOLVER[desde] || 'Atrás')}</button>

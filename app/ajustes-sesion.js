@@ -1,7 +1,7 @@
 // Ajustes de la sesión, como "Workout Settings" de Hevy: arriba las filas con su valor (descanso por defecto, valores
 // anteriores) y debajo los interruptores, cada uno con su explicación. Se guardan en E.ajustesSesion y en la cuenta;
 // unidades y tema siguen en Perfil.
-import { E, R, esc, guardar } from './comun.js';
+import { E, R, D, esc, guardar } from './comun.js';
 import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
 import { actualizarPantalla, encendidaDisponible } from './pantalla.js';
@@ -16,7 +16,9 @@ const ESQUEMAS = { auto: 'Automática (2 o 3 series)', corto: '2 series: 50% y 7
 const largo = seg => (seg ? [Math.floor(seg / 60) && `${Math.floor(seg / 60)} min`, seg % 60 && `${seg % 60} s`].filter(Boolean).join(' ') : 'Apagado');
 
 /** Lo elegido, con sus valores por defecto (todo encendido, como viene Hevy; "anterior" de la misma sesión del plan). */
-export const ajuste = clave => ({ esquemaCal: 'auto', calentamientoStats: false, esfuerzo: true, avisoRecord: true, sonido: true, superserieSigue: true, discos: true, cronoFila: true, descanso: 90, anterior: 'rutina', estiloCierre: 'animada', ...(E.ajustesSesion || {}) })[clave];
+/** Esfuerzo (RPE o RIR): a quien empieza y nunca lo anotó no se le muestra; se enciende en Ajustes de la sesión. */
+const esfuerzoVisible = () => D()?.nivel !== 'principiante' || E.sesiones.some(s => s.series?.some(x => x.rir != null || x.rpe != null));
+export const ajuste = clave => ({ esquemaCal: 'auto', calentamientoStats: false, esfuerzo: clave === 'esfuerzo' && esfuerzoVisible(), avisoRecord: true, sonido: true, superserieSigue: true, discos: true, cronoFila: true, descanso: 90, anterior: 'rutina', estiloCierre: 'animada', ...(E.ajustesSesion || {}) })[clave];
 const poner = (clave, valor) => { (E.ajustesSesion ||= {})[clave] = valor; datoCambiado('ajustes_sesion'); };
 
 const fila = (id, texto, valor) => `<button type="button" class="ajuste-fila" data-ajuste-fila="${id}"><span>${texto}</span><span class="ajuste-valor">${esc(valor)}</span>${icono('flecha', 'icono ajuste-flecha')}</button>`;

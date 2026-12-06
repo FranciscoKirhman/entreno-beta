@@ -1,14 +1,15 @@
 // Cambios al plan desde Hoy y desde la ficha de un ejercicio, sin pasar por el chat: la misma lógica del entrenador
 // (nucleo/coach.js), en hojas que suben desde abajo. Siempre se muestra cómo quedaría y se pregunta antes de cambiar.
 // También "Ajustar hoy", que comparten Hoy y la hoja ＋ del Coach.
-import { E, C, hoy, ctxNucleo, cambiarPlan, avisar, recordarReemplazo } from './comun.js';
-import { sesionDe, sesionesParaHoy, nombreSimple } from '../nucleo/agenda.js';
+import { E, R, C, hoy, ctxNucleo, cambiarPlan, avisar, recordarReemplazo } from './comun.js';
+import { sesionDe, sesionesParaHoy, nombreSimple, sumarDias } from '../nucleo/agenda.js';
 import { abrirTiempo } from './tiempo-ui.js';
 import { nombreAsistente } from './cuestionario.js';
 import { srcArticulacion } from './articulaciones.js';
 import { responder, aplicarOpcion } from '../nucleo/coach.js';
 import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
+import { soltarSesion } from '../nucleo/arrastre-semana.js';
 import { srcMiniatura } from './imagenes.js';
 import * as nube from './nube.js';
 
@@ -100,6 +101,37 @@ export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } =
       if (aviso) { avisar(aviso); alCambiar?.(); }
     },
   });
+}
+
+/** Mover la sesión del día `de` al día `a` (o intercambiarlas): muestra cómo quedaría, con sus avisos, y pide el sí. */
+export function proponerMover(de, a, { volver = null, alCambiar } = {}) {
+  const r = soltarSesion(E.plan, de, a, { hoy: hoy(), noPuedo: R().dias_no_puedo || [], hechas: new Set(E.sesiones.map(s => s.fecha)) });
+  if (!r.ok) { if (r.error) avisar(r.error, 'ojo'); return; }
+  abrirHoja({
+    titulo: r.tipo === 'intercambiar' ? '¿Intercambiar las sesiones?' : '¿Mover la sesión?', volver,
+    nota: `${r.texto}${r.avisos.length ? ` Ojo: ${r.avisos.join(' ')}` : ''}`,
+    opciones: [{ valor: 'si', icono: icono('visto'), nombre: r.tipo === 'intercambiar' ? 'Intercambiar' : 'Mover' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejar como está' }],
+    alElegir: async v => {
+      if (v !== 'si') return;
+      const aviso = await cambiarPlan(r.plan, `Listo: ${r.texto}`, nube);
+      if (aviso) avisar(aviso);
+      alCambiar?.();
+    },
+  });
+}
+
+/** "Mover a otro día": los próximos 7 días, libres o con la sesión que cambiaría de lugar. Los días marcados como que casi
+ *  nunca puede se avisan, pero no se bloquean. La sesión nunca se pierde. */
+export function elegirDiaPara(de, { volver = null, alCambiar } = {}) {
+  const desde = hoy(), noPuedo = R().dias_no_puedo || [], hechas = new Set(E.sesiones.map(s => s.fecha));
+  const opciones = Array.from({ length: 8 }, (_, i) => sumarDias(desde, i))
+    .filter(a => soltarSesion(E.plan, de, a, { hoy: desde, noPuedo, hechas }).ok)
+    .map(a => {
+      const s = sesionDe(E.plan, a), marcado = noPuedo.includes(new Date(`${a}T12:00:00Z`).getUTCDay());
+      return { valor: a, icono: icono(s ? 'cambiar' : 'calendario'), nombre: `${mayuscula(fechaEnPalabras(a))}${a === desde ? ' (hoy)' : ''}`, detalle: `${s ? `${s.foco}: se intercambian` : 'Libre'}${marcado ? '. Marcaste que casi nunca puedes' : ''}` };
+    });
+  if (!opciones.length) return avisar('No hay otro día disponible en la próxima semana.');
+  abrirHoja({ titulo: '¿A qué día la muevo?', volver, opciones, alElegir: a => proponerMover(de, a, { volver, alCambiar }) });
 }
 
 const articulo = z => (z === 'lumbar' ? 'la zona lumbar' : `${['muneca', 'cadera', 'rodilla'].includes(z) ? 'la' : 'el'} ${C.zonas.articulaciones.find(x => x[0] === z)[1].toLowerCase()}`);

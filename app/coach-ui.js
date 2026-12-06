@@ -1035,12 +1035,12 @@ async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
   persona.consulta ||= typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`;
   const modo = existente?.modo || (E.chatModo === 'plan' ? 'plan' : 'chat');
   // Como en Mensajes: al enviar, el campo queda vacío de inmediato. Si la consulta falla, lo escrito vuelve al campo.
-  const vaciado = !existente && nube.conectado() && borrador.texto.trim() === texto.trim() && Boolean(texto.trim());
+  const vaciado = !existente && (nube.conectado() || iaSinCuenta()) && borrador.texto.trim() === texto.trim() && Boolean(texto.trim());
   if (vaciado) { borrador.texto = E.borradorChat = ''; const campo = $('mensaje'); if (campo?.isConnected) { campo.value = ''; crecer(campo); } }
   const enVista = () => Boolean($('vista-coach')?.isConnected);
   // El chat es siempre con IA: las reglas de Entreno son una herramienta de la IA en el servidor. Sin cuenta o sin
   // señal no hay coach; se explica qué falta.
-  const r = { requiere_ia: true, texto: !nube.hay() || !nube.usuarioId() ? 'El coach con IA necesita tu cuenta: toca Entrar arriba o ve a Perfil, Ajustes, Cuenta.' : 'No hay conexión: el coach con IA responde cuando vuelva la señal. Lo que escribiste queda aquí.' };
+  const r = { requiere_ia: true, texto: !nube.hay() || !nube.usuarioId() ? 'El coach con IA necesita tu cuenta: entra en Perfil, Ajustes, Cuenta. Tu plan explicado se abre sin cuenta en ＋, Explícame mi plan.' : 'No hay conexión: el coach con IA responde cuando vuelva la señal. Lo que escribiste queda aquí.' };
   if (nube.conectado() && sinSenal()) {
     // Sin señal: queda en espera en el chat y sale solo al volver la conexión (procesarColaCoach).
     persona.porEnviar = true;
@@ -1105,7 +1105,7 @@ async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
   if (completada && !existente) {
     if (borrador.texto.trim() === texto.trim()) borrador.texto = E.borradorChat = '';
     if (archivo && borrador.archivo === archivo) borrador.archivo = null;
-  } else if (vaciado && !persona.porEnviar && !borrador.texto) borrador.texto = E.borradorChat = texto;
+  } else if (vaciado && !iaSinCuenta() && !persona.porEnviar && !borrador.texto) borrador.texto = E.borradorChat = texto;
   guardar(); avisoChat();
   if (enVista()) actualizarChat(ir, { respuesta: true });
   return completada;

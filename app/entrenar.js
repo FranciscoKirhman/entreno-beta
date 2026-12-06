@@ -9,7 +9,7 @@ import { descansoHtml } from './estados-visuales.js';
 import { estadoHoy, empezarHoy } from './hoy.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { elegirCardio, ponerCardioHabitual } from './cardio-ui.js';
-import { proponer, elegirSesionDeHoy, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
+import { proponer, elegirDiaPara, elegirSesionDeHoy, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
 import { abrirTiempo, minutosDeBoton, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { sufijo } from '../nucleo/unidades.js';
 import { sesionDe } from '../nucleo/agenda.js';
@@ -171,8 +171,8 @@ export function vistaEntrenar(ir) {
   $('hoy-ajustar-tiempo')?.addEventListener('click', ev => abrirTiempo({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir),
     cambiar: id => ir('banco', { desde: 'hoy', despues: null, reemplazar: { id, fecha: hoy() } }) }));
   $('hoy-otra-sesion')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ alCambiar: () => { empezarHoy(); ir('hoy', { sesion: true }); } }) }));
-  // Hoy no puedo: muestra cómo quedaría la semana y pregunta antes de mover (informe del usuario nuevo: no la encontraba).
-  $('hoy-mover')?.addEventListener('click', ev => proponer({ tipo: 'falte', fecha: hoy() }, { titulo: 'Mover a otro día', volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));
+  // La persona elige el día: antes marcaba una falta y la sesión podía quedar fuera de la semana.
+  $('hoy-mover')?.addEventListener('click', ev => elegirDiaPara(hoy(), { volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));
   $('hoy-deshacer')?.addEventListener('click', () => deshacerCambioDeHoy(() => vistaEntrenar(ir)));
   // Las historias de la semana, el mes y el año (app/historias.js): al cerrar, el anillo deja de estar nuevo.
   raiz.querySelectorAll('[data-historia]').forEach(b => b.onclick = () => abrirPorId(b.dataset.historia, { volver: b, alCerrar: () => vistaEntrenar(ir) }));

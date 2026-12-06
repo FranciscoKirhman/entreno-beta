@@ -18,7 +18,7 @@ body.en-sesion #nav{display:none!important}
 
 /* ── Cabecera de la sesión: minimizar, nombre, reloj y Terminar; debajo duración, volumen y series ── */
 .cab-sesion{position:sticky;top:0;z-index:8;margin:calc(-12px - env(safe-area-inset-top,0px)) -16px 6px;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 0;
-  background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+  background:var(--bg)}
 body:has(.barra :is(#modo, #campana):not([hidden])) .cab-sesion{top:calc(env(safe-area-inset-top,0px) + 38px);margin-top:0}
 .cab-sesion{display:flex;flex-direction:column;border-bottom:.5px solid var(--line)}
 .cab-sesion-fila{display:grid;grid-template-columns:44px minmax(0,1fr) 44px auto;align-items:center;gap:8px;min-height:48px;padding-bottom:6px}
@@ -101,7 +101,7 @@ body:has(.barra :is(#modo, #campana):not([hidden])) .cab-sesion{top:calc(env(saf
 #vista-hoy .serie.hecha .check{background:var(--good);color:#fff}
 #vista-hoy .serie.hecha .check .visto-serie{stroke:#fff}
 #vista-hoy .serie .antes{display:flex;flex-direction:column;align-items:center;justify-content:center;background:none;border:0;padding:0;color:var(--ink-muted);font:inherit;font-size:14px;line-height:1.25;cursor:default}
-.antes-esf{font-size:13px;color:var(--ink-muted)}
+.antes-esf{font-size:11px;letter-spacing:-.01em;color:var(--ink-muted)}
 #vista-hoy button.antes{cursor:pointer}
 #vista-hoy button.antes:active{color:var(--accent)}
 /* Tipos de serie con su color, como Hevy: C amarillo, F rojo, D azul. */
@@ -552,7 +552,7 @@ body.en-sesion main:has(#vista-rutina){padding-bottom:calc(env(safe-area-inset-b
 .fila-acento{flex-wrap:wrap}
 
 /* El nombre de la sesión abre su menú (Ajustar hoy, detalles, ordenar, ajustes) */
-.cab-sesion-menu{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:40px;padding:0 6px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer}
+.cab-sesion-menu{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:40px;padding:0 10px;border:0;border-radius:12px;background:var(--fill);color:inherit;font:inherit;cursor:pointer}
 .cab-sesion-menu > span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cab-sesion-chevron{flex:0 0 14px;width:14px;height:14px;fill:none;stroke:var(--ink-muted);stroke-width:2.6;stroke-linecap:round;rotate:90deg}
 .cab-sesion-menu:active{background:var(--fill)}

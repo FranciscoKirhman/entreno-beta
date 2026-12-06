@@ -30,6 +30,7 @@ import { vistaProgreso } from './progreso.js';
 import { vistaMiPlan, configurarMiPlan } from './mi-plan.js';
 import { borradorCiclo, aplicarBorrador } from '../nucleo/ciclo-siguiente.js';
 import { vistaMas } from './mas.js';
+import { cerrarPanelMas } from './mas-paneles.js';
 import { vistaEntrenador } from './entrenador.js';
 import { vistaBanco } from './banco.js';
 import { vistaCheckin } from './checkin.js';
@@ -287,7 +288,7 @@ function ir(vista, extra) {
   extraActual = vista === 'coach' && (typeof extra === 'string' || extra?.plan) ? null : extra;
   E.vista = vista; guardar();
   $('nav').hidden = !E.plan || E.plan.bloqueado;
-  const pestana = ['ejercicio', 'resumen'].includes(vista) ? PESTANA[extra?.desde] || extra?.desde || 'hoy' : vista === 'seccion' && E.seccionDesde === 'miplan' ? 'miplan' : PESTANA[vista] || vista;
+  const pestana = ['ejercicio', 'resumen'].includes(vista) ? PESTANA[extra?.desde] || extra?.desde || 'hoy' : vista === 'seccion' && E.seccionDesde === 'miplan' ? 'miplan' : vista === 'progreso' && extra?.desde === 'perfil' ? 'mas' : PESTANA[vista] || vista;
   document.querySelectorAll('#nav [data-ir]').forEach(b => b.setAttribute('aria-current', String(b.dataset.ir === pestana)));
   if (E.plan && !E.plan.bloqueado) { proponerDescargaSiToca(); proponerSemanaAMediasSiToca(); proponerTiempoSiToca(); }
   marcarNovedadCoach();
@@ -332,7 +333,7 @@ function ir(vista, extra) {
 }
 // Tocar una pestaña abre su portada (en Progreso, sin la subpantalla que quedó abierta), como Hevy.
 // Con una sesión en curso, tocar Entrenar vuelve a ella.
-$('nav').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (!b) return; if (b.dataset.ir === 'miplan') elegirSeccionProgreso(null); if (b.dataset.ir === 'entrenar' && sesionEnCurso()) return ir('hoy', { sesion: true }); ir(b.dataset.ir); });
+$('nav').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (!b) return; if (b.dataset.ir === 'miplan') elegirSeccionProgreso(null); if (b.dataset.ir === 'mas') cerrarPanelMas(); if (b.dataset.ir === 'entrenar' && sesionEnCurso()) return ir('hoy', { sesion: true }); ir(b.dataset.ir); });
 
 /** La barra del bloque (Francisco, 5 de diciembre de 2026): semana, qué toca y un tramo por semana; el de hoy se llena
  *  día a día y la descarga va rayada. null si no hay bloque en curso. */
@@ -421,6 +422,8 @@ if (usaExtras(E)) await asegurarExtras(); else setTimeout(asegurarExtras, 3000);
 // La app restaura su propia posición después de dibujar, sin una segunda corrección del navegador.
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 retornoInicial = retornoGuardado(E.pantallaGuardada, E, hoy());
+// Sin plan y en Perfil (salió a buscar el código a su correo): vuelve a Cuenta, lista para ponerlo, no a un Perfil vacío.
+if (!E.plan && (retornoInicial?.vista || E.vista) === 'mas') retornoInicial = { vista: 'mas', extra: { panel: 'cuenta' } };
 // Con plan, la primera vez del día se elige entre la sesión planificada y una vacía (salvo a mitad del cuestionario).
 ir(!retornoInicial && !['cuestionario', 'perfil', 'seccion'].includes(E.vista) && eleccionPendiente() ? 'eleccion'
   : retornoInicial?.vista || (['cuestionario', 'hoy', 'semana', 'coach', 'progreso', 'miplan', 'mas', 'checkin', 'plan', 'perfil', 'seccion'].includes(E.vista) && (E.plan || E.vista !== 'mas') ? E.vista : (E.plan ? 'hoy' : 'inicio')), retornoInicial?.extra);
