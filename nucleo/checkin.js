@@ -3,6 +3,7 @@
 import { nivelAlcanza, tieneEquipo, cargaZonaBloqueada } from './catalogo.js';
 import { duracionEstimada } from './motor-plan.js';
 import { masReserva } from './esfuerzo.js';
+import { esEspecifica } from './orden-banco.js';
 
 /**
  * Señales de alarma en las respuestas de un check-in.
@@ -46,7 +47,7 @@ export function alternativas(ejercicioId, { indice, equipamiento, bloqueadas = n
   return indice.ejercicios
     .filter(e => e.patron === base.patron && e.id !== base.id && !e.propio && !e.extra && !excluir.includes(e.id)
       && tieneEquipo(e, equipamiento) && !cargaZonaBloqueada(e, bloqueadas) && nivelAlcanza(nivel, e.nivel_minimo))
-    .sort((a, b) => a.preferencia - b.preferencia
+    .sort((a, b) => Number(esEspecifica(a)) - Number(esEspecifica(b)) || a.preferencia - b.preferencia // las máquinas específicas, al final
       || b.musculos_primarios.filter(m => base.musculos_primarios.includes(m)).length - a.musculos_primarios.filter(m => base.musculos_primarios.includes(m)).length)
     .slice(0, 3);
 }

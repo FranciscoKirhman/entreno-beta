@@ -6,6 +6,7 @@ import { modoEsfuerzo, escalaDe, textoEsfuerzo } from '../nucleo/esfuerzo.js';
 import { prescripcion } from '../nucleo/motor-plan.js';
 import { sesionDe, sumarDias } from '../nucleo/agenda.js';
 import { buscarEjercicios } from '../nucleo/editar-sesion.js';
+import { usosDe } from '../nucleo/orden-banco.js';
 import { borradorNuevo, borradorDeSesion, nuevaSerie, problemaBorrador, sesionDelBorrador } from '../nucleo/dia-pasado.js';
 import { subirACuenta } from './cola.js';
 import { miniatura } from './imagenes.js';
@@ -152,7 +153,7 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
   // Buscador: los ejercicios del banco, sin los que ya están.
   const resultados = () => {
     const ya = new Set(b.ejercicios.map(e => e.ejercicio_id));
-    const xs = buscar.trim() ? buscarEjercicios(indice, { texto: buscar }).filter(e => !ya.has(e.id)).slice(0, 8) : [];
+    const xs = buscar.trim() ? buscarEjercicios(indice, { texto: buscar, usos: usosDe(E.sesiones), favoritos: E.respuestas?.favoritos }).filter(e => !ya.has(e.id)).slice(0, 8) : [];
     $('p-resultados').innerHTML = xs.map(e => `<li><button type="button" class="fila-ejercicio" data-agregar-ej="${e.id}">${miniatura(e.id)}<span><span class="nombre">${esc(e.nombre)}</span></span>${icono('mas', 'icono chevron')}</button></li>`).join('');
     $('p-resultados').querySelectorAll('[data-agregar-ej]').forEach(x => x.onclick = () => {
       const ej = indice.porId.get(x.dataset.agregarEj);

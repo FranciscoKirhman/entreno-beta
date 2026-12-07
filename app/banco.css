@@ -19,6 +19,12 @@
 .banco-buscador .banco-lupa{position:absolute;left:10px;width:18px;height:18px;color:var(--ink-muted);pointer-events:none}
 .banco-buscador input{width:100%;min-height:40px;margin:0;padding:8px 12px 8px 36px;border:0;border-radius:12px;background:var(--fill);color:var(--ink);font-size:17px}
 .banco-buscador input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* Con qué se hace: polea, mancuernas, con ayuda, con lastre… Los siete en dos filas; tocar de nuevo lo quita. */
+.banco-tipos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.banco-tipos:empty{display:none}
+.banco-tipo{flex:0 0 auto;min-height:44px;padding:0 12px;border:0;border-radius:999px;background:var(--fill);color:var(--ink);font:600 14px/1.2 var(--f-texto);white-space:nowrap;cursor:pointer}
+.banco-tipo[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.banco-tipo:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .banco-filtros{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
 .banco-filtro{position:relative;display:inline-flex;align-items:center;gap:4px;min-height:36px;max-width:100%;padding:0 12px;border-radius:999px;background:var(--surface);color:var(--ink);font-size:14px;font-weight:600;line-height:1.2;cursor:pointer}
 .banco-filtro>span{color:var(--ink-muted);font-weight:500}
@@ -47,7 +53,7 @@
    estilo de cada una, app/banco.js). Buscando, los resultados quedan bajo el buscador, sobre el teclado: sin accesos,
    recomendaciones, las dos casillas ni el título de la lista (sus filtros siguen valiendo). */
 .banco-letra{content-visibility:auto}
-#vista-banco.buscando :is(.banco-accesos,.banco-recomendaciones,.banco-filtro-casilla,.banco-titulo-lista){display:none}
+#vista-banco.filtrando :is(.banco-accesos,.banco-recomendaciones,.banco-titulo-lista),#vista-banco.buscando .banco-filtro-casilla{display:none}
 .banco-grupo{list-style:none;margin:0 0 6px;padding:0;border-radius:18px;background:var(--surface);overflow:hidden}
 .banco-item{display:flex;align-items:center;gap:4px;padding:0 6px 0 12px}
 .banco-item+.banco-item{border-top:1px solid var(--line)}
@@ -67,7 +73,7 @@
 /* Reemplazar (app/banco.js): sin accesos, recomendaciones, recientes ni "Solo los que no están hoy" (siempre aplica).
    Arriba "Trabajan lo mismo"; en cada fila que comparte un músculo principal, la línea en color lo dice. */
 #vista-banco.reemplazando :is(.banco-accesos,.banco-recomendaciones,#banco-recientes,.banco-filtro-fuera){display:none}
-#vista-banco.reemplazando.buscando #banco-titulo-todos:not([hidden]){display:block}
+#vista-banco.reemplazando.filtrando #banco-titulo-todos:not([hidden]){display:block}
 #vista-banco.reemplazando.buscando .banco-reemplazo-de{display:none}
 .banco-cab-espacio{visibility:hidden}
 .banco-reemplazo-de{margin:0 4px 12px;font-size:15px;line-height:1.35;color:var(--ink-muted)}

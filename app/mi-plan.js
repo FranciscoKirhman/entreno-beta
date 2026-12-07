@@ -25,6 +25,8 @@ import { derivar } from '../nucleo/derivar.js';
 import { sumarDias } from '../nucleo/agenda.js';
 import { semanaAbierta, estaAbierta } from '../nucleo/semanas-mi-plan.js';
 import { normalizar } from '../nucleo/catalogo.js';
+import { buscarEjercicios } from '../nucleo/editar-sesion.js';
+import { usosDe } from '../nucleo/orden-banco.js';
 import { planATexto } from '../nucleo/importar-plan.js';
 import { listaReemplazos, quitarReemplazo } from '../nucleo/reemplazos-fijos.js';
 import { borradorCiclo, respuestasDelCiclo, guardarEnBorrador, guardarCambioEjercicio, cambioPrioridades, anotarCambio, semanasDesde } from '../nucleo/ciclo-siguiente.js';
@@ -264,7 +266,7 @@ function ejerciciosHtml() {
 /** Hasta 6 ejercicios del banco que contienen lo escrito y no están ya en la lista. */
 function resultadosHtml(valor, lista, accion) {
   const t = normalizar(valor || '');
-  const res = t.length < 2 ? [] : indice.ejercicios.filter(e => !lista.includes(e.id) && normalizar(e.nombre).includes(t)).slice(0, 6);
+  const res = t.length < 2 ? [] : buscarEjercicios(indice, { texto: t, usos: usosDe(E.sesiones) }).filter(e => !lista.includes(e.id)).slice(0, 6);
   return res.map(e => `<li><span>${esc(e.nombre)}</span><button type="button" class="enlace" data-${accion}="${esc(e.id)}">Agregar</button></li>`).join('')
     || (t.length >= 2 ? '<li class="pequeno suave">No encontré ese ejercicio.</li>' : '');
 }

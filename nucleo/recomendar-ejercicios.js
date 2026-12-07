@@ -1,5 +1,6 @@
 import { motivoNoAgregar, editarSesion } from './editar-sesion.js';
 import { esDeTrabajoGuardada } from './registro.js';
+import { esEspecifica, masComun } from './orden-banco.js';
 
 const TORSO = new Set(['pecho', 'espalda', 'hombro', 'biceps', 'triceps']);
 const PIERNA = new Set(['cuadriceps', 'femoral', 'gluteo', 'aductor_abductor', 'pantorrilla']);
@@ -38,12 +39,13 @@ export function recomendarEjercicios(ctx, { candidatos = ctx.indice.ejercicios, 
       puntos += r.rotacion === 'variar' ? 2 : Math.min(10, fechas.length * 2);
       razones.push({ tipo: 'historial', texto: `Lo registraste en ${fechas.length} ${fechas.length === 1 ? 'día' : 'días'}; la última vez fue el ${fechas.at(-1)}.`, ultima: fechas.at(-1), dias: fechas.length });
     }
+    if (esEspecifica(e) && !fechas.length && !favoritos.has(e.id)) puntos -= 10; // primero lo común
     const seriesHoy = actuales.filter(x => x.catalogo.musculos_primarios.some(m => e.musculos_primarios.includes(m))).reduce((s, x) => s + x.series, 0);
     puntos -= Math.max(0, seriesHoy - 5) * 4;
     if (d.objetivo === 'ganar_fuerza' && e.tipo === 'compuesto') puntos += 12;
     if (!razones.length) razones.push({ tipo: 'perfil', texto: `Una opción compatible con tu nivel y equipo para ${OBJETIVOS[d.objetivo] || 'tu objetivo'}.` });
     return { ejercicio: e, puntos, razones };
-  }).sort((a, b) => b.puntos - a.puntos || a.ejercicio.id.localeCompare(b.ejercicio.id));
+  }).sort((a, b) => b.puntos - a.puntos || masComun(a.ejercicio, b.ejercicio) || a.ejercicio.id.localeCompare(b.ejercicio.id));
   const salida = [], elegidos = new Set(), movimientos = new Set();
   const agregar = candidato => {
     const propuesta = editarSesion({ tipo: 'agregar', ejercicio: candidato.ejercicio.id }, ctx);

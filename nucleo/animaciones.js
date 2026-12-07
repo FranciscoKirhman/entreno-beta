@@ -447,7 +447,7 @@ export function flexion({ manos = 0, rodillas = false } = {}) {
 }
 
 /** Fondos en paralelas: el cuerpo baja entre las barras hasta que el brazo queda horizontal. */
-export function fondos({ inclinacion = 18, asistido = false, lastre = false } = {}) {
+export function fondos({ inclinacion = 18, asistido = false, banda = false, lastre = false } = {}) {
   return {
     fases: RITMOS.bajaSube,
     pose(s, m) {
@@ -456,6 +456,7 @@ export function fondos({ inclinacion = 18, asistido = false, lastre = false } = 
       const cadera = D(hombro, m.tronco, 180 + inclinacion), rodilla = D(cadera, m.muslo, 165), tobillo = D(rodilla, m.pierna, 255);
       const equipo = [{ tipo: 'paralela', centro: mas(mano, 0, -0.02), capa: 'frente' }];
       if (asistido) equipo.push({ tipo: 'rodillo', centro: mas(rodilla, 0, -0.07), r: 0.05, capa: 'fondo' }, { tipo: 'poste', x: rodilla.x, y2: rodilla.y - 0.07, capa: 'fondo' });
+      if (banda) equipo.push({ tipo: 'banda', puntos: [mano, mas(rodilla, 0.04, -0.03), mas(mano, 0.06, 0)], capa: 'fondo' });
       if (lastre) equipo.push({ tipo: 'disco', centro: mas(cadera, 0.03, -0.3), r: 0.13, capa: 'frente' });
       return { ...pieDeLaPierna(m, rodilla, tobillo, 30), rodilla, cadera, hombro, ...brazoIK(m, hombro, mano, { x: -1, y: 0.1 }), equipo, ...cabeza(m, hombro, inclinacion * 0.6) };
     },
@@ -1495,6 +1496,7 @@ const MAPA = {
   pantorrilla_sentado: () => pantorrillaSentado(),
   press_banca_smith: () => pressBanco({ smith: true }),
   press_inclinado_smith: () => pressBanco({ inclinacion: 32, smith: true }),
+  fondos_banda: () => fondos({ banda: true }), fondos_triceps_lastre: () => fondos({ inclinacion: 4, lastre: true }),
   fondos_triceps_asistidos: () => fondos({ inclinacion: 4, asistido: true }),
   press_banca_cerrado: () => pressBanco(),
   triceps_isolateral_maquina: () => triceps({ tipo: 'maquina' }),

@@ -13,6 +13,7 @@ const REVISADOS = [
   ['extra_0748', 'press_banca_smith', 'Press de banca en Smith'],
   ['extra_0757', 'press_inclinado_smith', 'Press de banca inclinado en Smith'],
   ['extra_0019', 'fondos_triceps_asistidos', 'Fondo de tríceps asistido de rodillas'],
+  ['extra_1755', 'fondos_triceps_lastre', 'Fondos de tríceps con lastre'],
   ['extra_0030', 'press_banca_cerrado', 'Press de banca agarre cerrado con barra'],
   ['extra_0584', 'elevaciones_laterales_maquina', 'Elevación lateral en máquina'],
   ['extra_0245', 'jalon_supino', 'Jalón supino en polea'],

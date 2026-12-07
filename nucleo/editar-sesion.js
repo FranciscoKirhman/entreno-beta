@@ -8,15 +8,24 @@ import { validarCambio } from './validador.js';
 import { grupos, ordenSinPartirSuperseries } from './superseries.js';
 import { seriesRetiradas } from './series-retiradas.js';
 import { calentamientoDeSesion } from './calentamiento-sesion.js';
+import { ordenarBanco, textoMusculo, tienePalabra, tipoDeCarga } from './orden-banco.js';
 
-export function buscarEjercicios(indice, { texto = '', musculo = '', equipo = '', nombresMusculos = {}, nombresEquipos = {} } = {}) {
+/**
+ * Busca en el banco. Con texto, en el orden de nucleo/orden-banco.js (lo común primero); sin texto, por letra.
+ * tipo: con qué se carga (TIPOS_CARGA). usos, favoritos y disponible: ver agruparBanco.
+ */
+export function buscarEjercicios(indice, { texto = '', musculo = '', equipo = '', tipo = '', nombresMusculos = {}, nombresEquipos = {}, usos, favoritos, disponible } = {}) {
   const palabras = normalizar(texto).split(' ').filter(Boolean);
-  return indice.ejercicios.filter(e => {
-    const contenido = normalizar([e.nombre, e.nombre_hevy, ...(e.alias || []), ...e.musculos_primarios, ...e.musculos_secundarios, ...e.equipamiento,
-      ...[...e.musculos_primarios, ...e.musculos_secundarios].map(m => nombresMusculos[m] || ''), ...e.equipamiento.map(q => nombresEquipos[q] || '')].join(' '));
-    return palabras.every(p => contenido.includes(p) || (p.length > 4 && p.endsWith('s') && contenido.includes(p.slice(0, -1)))) && (!musculo || [...e.musculos_primarios, ...e.musculos_secundarios].includes(musculo))
-      && (!equipo || e.equipamiento.includes(equipo));
-  }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const xs = indice.ejercicios.filter(e => {
+    if ((musculo && ![...e.musculos_primarios, ...e.musculos_secundarios].includes(musculo)) || (equipo && !e.equipamiento.includes(equipo)) || (tipo && tipoDeCarga(e) !== tipo)) return false;
+    if (!palabras.length) return true;
+    // Del equipo cuenta su nombre, no los ejemplos entre paréntesis: con "Otras máquinas guiadas (press de pecho, remo,
+    // pec deck, hack, dominadas asistidas)", buscar "dominadas" traía todas las máquinas y partía por Abdominal en máquina.
+    const contenido = normalizar([e.nombre, e.nombre_hevy, ...(e.alias || []), ...e.equipamiento, ...e.equipamiento.map(q => (nombresEquipos[q] || '').replace(/\(.*?\)/g, ' ')),
+      ...[...e.musculos_primarios, ...e.musculos_secundarios].flatMap(m => [m, textoMusculo(m, nombresMusculos)])].join(' '));
+    return palabras.every(p => tienePalabra(contenido, p));
+  });
+  return palabras.length ? ordenarBanco(xs, { texto, nombresMusculos, usos, favoritos, disponible }) : xs.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 
 export function motivoNoAgregar(ej, ctx) {
