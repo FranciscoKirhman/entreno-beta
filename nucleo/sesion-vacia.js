@@ -1,6 +1,6 @@
 import { validarCambio } from './validador.js';
 import { seriesRetiradas } from './series-retiradas.js';
-import { registroCardio } from './cardio.js';
+import { registroCardio, cardioDelDia } from './cardio.js';
 
 // Cambia solo la selección de hoy. Los registros realizados siguen perteneciendo a la persona.
 export function prepararSesionVacia(ctx) {
@@ -30,13 +30,13 @@ export function prepararSesionVacia(ctx) {
     if (cubiertos.has(id) || anterior?.ejercicios.some(e => e.ejercicio_id === id && registro[hoy]?.[id])) continue;
     (conservar[id] ||= { ejercicio: { ejercicio_id: s.ejercicio_id, nombre: s.ejercicio_nombre }, series: [] }).series.push(structuredClone(s));
   }
-  const cardio = registroCardio(anterior?.cardio, ctx.cardioHecho?.[hoy]);
+  // El cardio marcado hoy sigue en su marca, que manda sobre el plan (cardioDelDia): aquí no se copia, para no duplicarlo.
+  const marca = ctx.cardioHecho?.[hoy], cardio = registroCardio(cardioDelDia(anterior?.cardio, marca), marca);
   if (cardio) {
     for (const [id, entrada] of Object.entries(conservar)) {
       entrada.series = entrada.series.filter(s => !(s.duracion_seg && !s.reps && s.ejercicio_nombre === cardio.ejercicio_nombre));
       if (!entrada.series.length) delete conservar[id];
     }
-    conservar[`cardio:${cardio.ejercicio_nombre}`] = { ejercicio: { nombre: cardio.ejercicio_nombre }, series: [cardio] };
   }
   return { plan: nuevo, conservar, cantidad: 0, minutos: 0 };
 }

@@ -1,7 +1,7 @@
 import { E, $, R, ctxNucleo, cambiarPlan, avisar, recordarCardioFijo, hoy, guardar } from './comun.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { minutosDe } from './ritmo.js';
-import { CARDIOS, CARDIO_MAX_MINUTOS, motivoNoCardio, editarCardio, cardioHabitual } from '../nucleo/cardio.js';
+import { CARDIOS, CARDIO_MAX_MINUTOS, motivoNoCardio, editarCardio, cardioHabitual, marcaAlCambiar } from '../nucleo/cardio.js';
 import { abrirHoja } from './hoja.js';
 import { hayImagen } from './imagenes.js';
 import { icono } from './iconos.js';
@@ -62,6 +62,9 @@ function confirmar(accion, alCambiar) {
       if (JSON.stringify(actual.plan) !== JSON.stringify(previa.plan)) return confirmar(accion, alCambiar);
       const mensaje = elegida.alcance === 'adelante' ? (elegida.id === null ? 'Cardio quitado desde hoy.' : 'Cardio fijado desde hoy, siempre.')
         : elegida.id === null ? 'Cardio quitado de hoy.' : 'Cardio actualizado para hoy.';
+      // Si ya estaba marcado como hecho, cambiarlo corrige lo que se hizo: antes la marca se perdía y no se guardaba.
+      const f = hoy();
+      if (E.cardioHecho?.[f]?.hecho) { const m = marcaAlCambiar(E.cardioHecho[f], elegida); if (m) E.cardioHecho[f] = m; else delete E.cardioHecho[f]; }
       const aviso = await cambiarPlan(actual.plan, mensaje, nube);
       if (aviso) avisar(aviso);
       else if ('cardioFijo' in actual) recordarCardioFijo(actual.cardioFijo, nube);
@@ -84,7 +87,9 @@ export async function ponerCardioHabitual() {
   E.cardioDefecto ||= {};
   if (E.cardioDefecto[f] === d.foco) return false;
   const yaHecha = (E.sesiones || []).some(s => s.fecha === f && !s.origen);
-  if (d.cardio || yaHecha || E.cardioHecho?.[f]?.hecho) { E.cardioDefecto = { [f]: d.foco }; guardar(); return false; }
+  // Si el cardio ya va como un ejercicio de la sesión, no se suma otro.
+  const comoEjercicio = d.ejercicios.some(e => CARDIOS.some(c => c.id === e.ejercicio_id));
+  if (d.cardio || comoEjercicio || yaHecha || E.cardioHecho?.[f]?.hecho) { E.cardioDefecto = { [f]: d.foco }; guardar(); return false; }
   const h = cardioHabitualHoy();
   if (!h) return false;
   E.cardioDefecto = { [f]: d.foco }; guardar();

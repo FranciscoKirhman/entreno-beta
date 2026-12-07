@@ -60,6 +60,7 @@ import { NOMBRE_MUSCULO, lista, mayuscula, imagenesMusculos } from './musculos.j
 import { seguir, abrirAjustarHoy } from './cambios-ui.js';
 import { abrirTiempo, etiquetaTiempo, firmaDe, volverAlPlan, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { abrirCalculadoras } from './herramientas-coach.js';
+import { preguntaCardio } from './cardio-guardar-ui.js';
 import { celebrarPremio, cuentaCardio, cuentaPasos, premiosCardioHtml, recordCardioHoy } from './premios-ui.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
 import { nombreAsistente, asistenteActual, imagenAsistente } from './cuestionario.js';
@@ -91,7 +92,7 @@ import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { ilustracionesCalentamiento } from '../nucleo/imagenes-calentamiento.js';
 import { IMAGENES, TECNICA } from './comun.js';
 import { elegirCardio } from './cardio-ui.js';
-import { CARDIOS, registroCardio, esEscalera, cardioDeTexto, sinRitmo } from '../nucleo/cardio.js';
+import { CARDIOS, registroCardio, esEscalera, cardioDeTexto, cardioDelDia, sinRitmo } from '../nucleo/cardio.js';
 import { metaCardio } from '../nucleo/progreso-cardio.js';
 import { hayImagen, srcMiniatura } from './imagenes.js';
 import { abrirAjustesSesion, ajuste } from './ajustes-sesion.js';
@@ -942,6 +943,9 @@ function filaCardioPlan(texto, marca, totalPlan, escalera) {
     .flatMap(s => s.series || []).find(x => (c?.id && x.ejercicio_id === c.id) || (!x.ejercicio_id && x.ejercicio_nombre === (c?.nombre || 'Cardio')));
   const distPrev = previa ? (escalera ? previa.reps ?? null : previa.distancia_m != null ? previa.distancia_m / 1000 : null) : null;
   const antes = previa ? [distPrev != null ? (escalera ? `${distPrev}` : `${coma(distPrev)} km`) : '', relojTexto(previa.duracion_seg)].filter(Boolean).join(' en ') : '';
+  // Los km o pisos de la vez anterior solo van en gris si hoy es el mismo tiempo: 15 minutos con los km de 10 sería un
+  // registro falso (7 de diciembre de 2026).
+  const mismoTiempo = Boolean(previa) && (!totalPlan || Math.abs(totalPlan - previa.duracion_seg) <= 60);
   const dist = escalera ? marca.pisos : marca.distancia_km, hecho = Boolean(marca.hecho);
   // La meta de hoy (nucleo/progreso-cardio.js): con el tiempo del plan, un poco más que el ritmo de las 2 últimas veces.
   const meta = c?.id ? metaCardio(E.sesiones.filter(s => s.fecha < f).flatMap(s => (s.series || []).map(x => ({ ...x, fecha: s.fecha }))), c.id, totalPlan) : null;
@@ -950,13 +954,13 @@ function filaCardioPlan(texto, marca, totalPlan, escalera) {
       <div class="serie cardio tipo-normal${hecho ? ' hecha' : ''}">
         <span class="tipo-serie" aria-hidden="true">1</span>
         <span class="antes num">${esc(antes)}</span>
-        <input type="text" inputmode="${escalera ? 'numeric' : 'decimal'}" autocomplete="off" id="cardio-dist" value="${esc(dist != null ? coma(dist) : '')}" placeholder="${esc(distPrev != null ? coma(distPrev) : '')}" aria-label="${escalera ? 'Pisos' : 'Kilómetros'}">
+        <input type="text" inputmode="${escalera ? 'numeric' : 'decimal'}" autocomplete="off" id="cardio-dist" value="${esc(dist != null ? coma(dist) : '')}" placeholder="${esc(distPrev != null && mismoTiempo ? coma(distPrev) : '')}" data-seg="${previa?.duracion_seg || ''}" aria-label="${escalera ? 'Pisos' : 'Kilómetros'}">
         <input type="text" inputmode="numeric" autocomplete="off" id="cardio-tiempo" data-tiempo value="${esc(marca.minutos ? relojTexto(Math.round(marca.minutos * 60)) : '')}" placeholder="${esc(relojTexto(totalPlan || previa?.duracion_seg || null))}" aria-label="Tiempo, en minutos y segundos">
         <button type="button" class="check" id="cardio-hecho" aria-pressed="${hecho}" aria-label="Cardio hecho">${hecho ? icono('visto', 'visto-serie') : ''}</button>
       </div>
     </div>
     ${meta && !hecho ? `<p class="pequeno meta-cardio"><strong>${meta.sube ? 'Para subir tu ritmo' : 'Para mantener tu ritmo'}:</strong> ${esc(meta.texto)}. ${meta.sube ? 'Es un 3% más que tus 2 últimas veces.' : 'Es más tiempo que tus 2 últimas veces: con el mismo ritmo ya es mejor.'}</p>` : ''}
-    <p class="pequeno suave">${previa ? 'En gris, lo de la vez anterior: marcar sin escribir guarda eso.' : 'Anota el tiempo real; marcar sin escribir guarda el tiempo del plan.'}</p>`;
+    <p class="pequeno suave">${mismoTiempo ? 'En gris, lo de la vez anterior: marcar sin escribir guarda eso.' : 'Anota el tiempo real; marcar sin escribir guarda el tiempo del plan.'}</p>`;
 }
 
 function cardioHtml(texto) {
@@ -1078,7 +1082,7 @@ function propuestaTiempo(dia, f) {
   const hechas = hechasDelDia(E.registro?.[f]), empezada = Object.values(hechas).some(h => h.empezado);
   // Ya con varias series hechas, la sesión sigue como va: el ajuste es para el comienzo.
   if (Object.values(hechas).reduce((a, h) => a + h.trabajo, 0) > 3) return null;
-  const marca = E.cardioHecho?.[f], cardioHecho = Boolean(marca?.hecho && marca.texto === dia.cardio);
+  const marca = E.cardioHecho?.[f], cardioHecho = Boolean(marca?.hecho);
   const ritmo = factorRitmo();
   const base = { ejercicios: structuredClone(dia.ejercicios), cardio: dia.cardio ?? null, calentamiento: dia.calentamiento };
   const transcurridos = empezada ? Math.round((Date.now() - (inicioDe(f) || Date.now())) / 6e4) : 0;
@@ -1140,7 +1144,7 @@ function vivaDe(dia, f) {
   // Lo que falta y no son pesas (cardio como ejercicio o al final, core): también ocupa el tiempo que queda.
   const noPesas = e => ['cardio', 'core', 'movilidad'].includes(indice.porId.get(e.ejercicio_id)?.tipo);
   const marcaCardio = E.cardioHecho?.[f];
-  const restoMin = minutosRestantes({ ejercicios: dia.ejercicios.filter(noPesas), cardio: dia.cardio }, hechasDelDia(E.registro[f] || {}), Boolean(marcaCardio?.hecho && marcaCardio.texto === dia.cardio), factorRitmo());
+  const restoMin = minutosRestantes({ ejercicios: dia.ejercicios.filter(noPesas), cardio: dia.cardio }, hechasDelDia(E.registro[f] || {}), Boolean(marcaCardio?.hecho), factorRitmo());
   const v = sesionViva({ ...dia, ejercicios: dia.ejercicios.map(e => enSuMaquina(e, dia, f)) }, E.registro[f] || {}, { notas, porId: indice.porId, minutos: avance(dia).cifras.minutos, disponibles, restoMin,
     prioridad: R().musculos_prioridad || [], candidato, alternativa, incrementoDe: ej => incrementoPara(ej, lugar),
     cambioPorNota: (id, texto) => ejercicioDeNota(texto, indice, id) });
@@ -1240,7 +1244,7 @@ function sesionHoy(dia) {
   ${dia.ejercicios.length || soloCardioHoy(dia) ? '' : `<div class="sesion-vacia-estado">${icono('pesa')}<h2>Comienza</h2><p class="suave">Agrega un ejercicio para empezar tu sesión</p></div>`}
   <ol class="ejercicios-hoy">${dia.ejercicios.map((e, k) => ejercicioHoy(e, k, f, e.ejercicio_id ? anteriorEj(e.ejercicio_id, f, dia.foco, dia) : null, notas[idDe(e, k)] || {}, dia)).join('')}</ol>
   ${vivaHtml(vivaActual, null)}
-  ${cardioHtml(dia.cardio)}
+  ${cardioHtml(cardioDelDia(dia.cardio, E.cardioHecho?.[f]))}
   ${filaPasosHtml(dia, f, 'est')}
   ${progreso.total && progreso.hechas === progreso.total ? sesionCompletaHtml({ guardada }) : ''}
   <div class="fin-sesion">
@@ -1644,27 +1648,30 @@ function enlazar(ir, dia) {
   });
   const repintar = () => vistaHoyMantener(ir);
   const celebrarPasos = tipo => celebrarPremio({ tipo, antes: cuentaPasos(tipo, false, f), despues: cuentaPasos(tipo, true, f) });
+  // Lo hecho manda sobre el plan (nucleo/cardio.js).
+  const cardioHoy = () => cardioDelDia(dia.cardio, E.cardioHecho?.[f]);
   const marcaCardioActual = () => {
     E.cardioHecho ||= {};
-    if (E.cardioHecho[f]?.texto !== dia.cardio) E.cardioHecho[f] = { texto: dia.cardio, hecho: false };
+    const texto = cardioHoy();
+    if (E.cardioHecho[f]?.texto !== texto) E.cardioHecho[f] = { texto, hecho: false };
     return E.cardioHecho[f];
   };
   // Cardio del plan como fila de Hevy: el visto marca o desmarca; sin nada escrito, usa los valores en gris.
   $('cardio-hecho')?.addEventListener('click', () => {
-    const m = marcaCardioActual(), escalera = esEscalera(dia.cardio);
-    const antes = m.hecho ? null : cuentaCardio(null, f, dia.cardio);
+    const m = marcaCardioActual(), escalera = esEscalera(m.texto);
+    const antes = m.hecho ? null : cuentaCardio(null, f, m.texto);
     if (!m.hecho) {
       const dist = $('cardio-dist'), tiempo = $('cardio-tiempo');
       if (!m.minutos && tiempo?.placeholder) { const r = leerReloj(tiempo.placeholder); if (r.seg) m.minutos = r.seg / 60; }
-      if (escalera ? m.pisos == null : m.distancia_km == null) { const v = numero(dist?.placeholder || ''); if (v != null) { if (escalera) m.pisos = v; else m.distancia_km = v; } }
+      if ((escalera ? m.pisos == null : m.distancia_km == null) && Math.abs((m.minutos || 0) * 60 - Number(dist?.dataset.seg || 0)) <= 60) { const v = numero(dist?.placeholder || ''); if (v != null) { if (escalera) m.pisos = v; else m.distancia_km = v; } }
     }
     m.hecho = !m.hecho;
     guardar(); repintar();
     // Cada cardio se celebra: los minutos de la semana, la racha y los hitos nuevos (app/premios-ui.js).
-    if (m.hecho) celebrarPremio({ tipo: 'cardio', antes, despues: cuentaCardio(m, f), extra: recordCardioHoy(dia.cardio, m, f) });
+    if (m.hecho) celebrarPremio({ tipo: 'cardio', antes, despues: cuentaCardio(m, f), extra: recordCardioHoy(m.texto, m, f) });
   });
   // Las mediciones se pueden anotar antes de marcar hecho y se conservan al desmarcar.
-  $('cardio-dist')?.addEventListener('input', ev => { const m = marcaCardioActual(), v = numero(ev.target.value); if (esEscalera(dia.cardio)) m.pisos = v == null ? null : Math.round(v); else m.distancia_km = v; guardarPronto(); });
+  $('cardio-dist')?.addEventListener('input', ev => { const m = marcaCardioActual(), v = numero(ev.target.value); if (esEscalera(m.texto)) m.pisos = v == null ? null : Math.round(v); else m.distancia_km = v; guardarPronto(); });
   $('cardio-tiempo')?.addEventListener('input', ev => { const r = leerReloj(ev.target.value); if (ev.target.value !== r.texto) ev.target.value = r.texto; marcaCardioActual().minutos = r.seg ? r.seg / 60 : null; guardarPronto(); });
   for (const id of ['cardio-dist', 'cardio-tiempo']) $(id)?.addEventListener('focus', ev => { const t = ev.target; if (t.value) setTimeout(() => t.setSelectionRange(0, t.value.length), 0); });
   // 0:90 queda como 1:30 al salir del campo, como Hevy.
@@ -2629,14 +2636,15 @@ function enlazar(ir, dia) {
         notas.push({ fecha: f, ejercicio_id: e.ejercicio_id, respuestas, nota: nota || null, para_entrenador: Boolean(para_entrenador) });
       }
     });
+    const cardio = registroCardio(cardioHoy(), E.cardioHecho?.[f]);
     for (const [id, retirado] of Object.entries(E.retirados?.[f] || {})) {
+      if (cardio && id === `cardio:${cardio.ejercicio_nombre}`) continue; // copia de versiones anteriores: ya va en la marca
       if (dia.ejercicios.some(e => e.ejercicio_id === id)) continue;
       series.push(...retirado.series.map(s => ({ ...s, orden: orden++ })));
       const n = E.notas[f]?.[id];
       const marca = admiteUnBrazo(indice.porId.get(id)) ? MARCA_TOTAL : null;
       if (n || marca) { const { nota, para_entrenador, ...respuestas } = { ...n, ...marca }; notas.push({ fecha: f, ejercicio_id: id, respuestas, nota: nota || null, para_entrenador: Boolean(para_entrenador) }); }
     }
-    const cardio = registroCardio(dia.cardio, E.cardioHecho?.[f]);
     if (cardio) series.push({ ...cardio, orden: orden++ });
     if (!series.length) { avisar('Marca al menos una serie como hecha.'); return; }
     // El id es del teléfono y se mantiene al guardar de nuevo: así la cuenta la reemplaza en vez de duplicarla.
@@ -2696,7 +2704,7 @@ function enlazar(ir, dia) {
   // Terminar, como en Hevy: antes de guardar, una pantalla con el título, las cifras, cómo te fue y lo que no se marcó.
   raiz.querySelectorAll('[data-terminar]').forEach(b => b.onclick = () => {
     const a = avance(dia), anterior = E.sesiones.find(s => s.fecha === f && !s.origen);
-    const sinMarcar = a.total - a.hechas, cardioHecho = Boolean(registroCardio(dia.cardio, E.cardioHecho?.[f]));
+    const sinMarcar = a.total - a.hechas, cardioHecho = Boolean(registroCardio(cardioHoy(), E.cardioHecho?.[f]));
     if (!a.hechas && !cardioHecho) { avisar('Marca al menos una serie como hecha.'); return; }
     // Sin pausas y, si guardas mucho después de la última serie, hasta poco después de ella (nucleo/duracion-sesion.js).
     const minutos = anterior ? anterior.duracion_min : inicioDe(f) ? minutosDe(f) : null;
@@ -2705,6 +2713,8 @@ function enlazar(ir, dia) {
     // Hora de inicio y duración, editables como en "Save Workout" de Hevy.
     const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     const duracion = { hora: anterior?.hora || (inicioDe(f) ? hhmm(inicioDe(f)) : null), minutos };
+    // Con el cardio de hoy sin marcar se pregunta ahí mismo: antes se guardaba la sesión sin él y sin decir nada.
+    const cardioSesion = preguntaCardio({ texto: cardioHecho ? null : dia.cardio, marca: E.cardioHecho?.[f], sesiones: E.sesiones });
     abrirHoja({
       titulo: anterior ? 'Guardar de nuevo' : 'Guardar sesión', volver: b,
       contenido: `<div class="guardar-sesion">
@@ -2714,6 +2724,7 @@ function enlazar(ir, dia) {
           <span><small>Series</small><strong class="num">${a.hechas}</strong></span>
         </div>
         ${sinMarcar > 0 ? `<p class="aviso ojo pequeno">${sinMarcar === 1 ? 'Queda 1 serie sin marcar' : `Quedan ${sinMarcar} series sin marcar`}: la sesión se guarda igual, ${a.hechas === 0 ? 'con el cardio' : a.hechas === 1 ? 'con la serie marcada' : `con las ${a.hechas} series marcadas`}. ${sinMarcar === 1 ? 'Si la hiciste, vuelve y márcala.' : 'Si hiciste alguna, vuelve y márcala.'}</p>` : ''}
+        ${cardioSesion.html}
         <p class="pequeno suave guardar-cuando">${icono('calendario', 'icono icono-chico')} ${esc(mayuscula(cuando))}</p>
         ${camposDuracionHtml(duracion)}
         <div class="guardar-sensacion"><span class="pequeno suave">¿Cómo se sintió?</span><div class="segmentos" role="radiogroup" aria-label="¿Cómo se sintió?">${SENSACIONES.map(([v, t]) => `<button type="button" role="radio" data-sensacion="${v}" aria-checked="${v === sensacion}">${t}</button>`).join('')}</div></div>
@@ -2727,12 +2738,16 @@ function enlazar(ir, dia) {
       alElegir: v => {
         if (v === 'guardar') {
           if (duracion.minutos != null && errorDuracion(duracion.minutos)) { avisar(errorDuracion(duracion.minutos)); return; }
+          const { marca, error } = cardioSesion.leer();
+          if (error) { avisar(error); return; }
+          if (marca) (E.cardioHecho ||= {})[f] = marca;
           terminarSesion({ titulo: titulo.trim() || dia.foco, comentario: comentario.trim(), sensacion, minutos: duracion.minutos, horaInicio: duracion.hora });
         }
         else if (v === 'descartar') descartarSesion({ volver: b, alDescartar: () => ir('entrenar') });
       },
     });
     enlazarCamposDuracion(duracion);
+    cardioSesion.enlazar();
     $('guardar-titulo')?.addEventListener('input', ev => { titulo = ev.target.value; });
     $('guardar-comentario')?.addEventListener('input', ev => { comentario = ev.target.value; });
     document.querySelectorAll('#hoja [data-sensacion]').forEach(x => x.onclick = () => {

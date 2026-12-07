@@ -171,7 +171,7 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
   const baseC = base.cardio ? base : { ...base, cardio: dia.cardio || cardioHabitualHoy()?.texto || 'Caminata inclinada 20 minutos.' };
   const hechas = hechasDelDia(E.registro?.[f]);
   const marca = E.cardioHecho?.[f];
-  const cardioHecho = Boolean(marca?.hecho && marca.texto === dia.cardio);
+  const cardioHecho = Boolean(marca?.hecho);
   const enCurso = Object.values(hechas).some(h => h.empezado);
   // Los minutos van a tu ritmo (app/ritmo.js); con más tiempo entran accesorios, hasta el máximo razonable.
   const ritmo = factorRitmo();
@@ -400,7 +400,7 @@ export function etiquetaTiempo(dia) {
   const marca = E.cardioHecho?.[f];
   const enCurso = Object.values(hechas).some(h => h.empezado);
   const ritmo = factorRitmo();
-  const min = enCurso ? minutosRestantes(dia, hechas, Boolean(marca?.hecho && marca.texto === dia.cardio), ritmo) : duracionReal(dia, ritmo) ?? duracionSesion(dia);
+  const min = enCurso ? minutosRestantes(dia, hechas, Boolean(marca?.hecho), ritmo) : duracionReal(dia, ritmo) ?? duracionSesion(dia);
   const g = E.tiempoHoy?.[f];
   const sinLimite = g && g.firma === firmaDe(dia) && g.minutos === null;
   if (sinLimite) return 'Sin límite de tiempo';

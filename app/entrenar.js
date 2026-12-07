@@ -14,6 +14,7 @@ import { abrirTiempo, minutosDeBoton, ajustableHoy, soloCardioHoy } from './tiem
 import { sufijo } from '../nucleo/unidades.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { minutosDe } from './ritmo.js';
+import { cardioDelDia } from '../nucleo/cardio.js';
 import { miniatura } from './imagenes.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
@@ -74,7 +75,7 @@ const dosisDe = e => `${e.series} × ${e.reps_min}${e.reps_max !== e.reps_min ? 
  * encontrar, y Cambiar sesión, para hacer hoy otra sin pasar por el chat. Ver un ejercicio no inicia la sesión.
  */
 function hoyHtml(s) {
-  const d = s.dia;
+  const d = s.dia, cardio = cardioDelDia(d?.cardio, E.cardioHecho?.[s.f]);
   if (!d) return descansoHtml(s.proxima, { compacta: true });
   if (s.hechaEnHevy) return `${s.registradoHtml}<button type="button" class="boton" data-ir-sesion>Ver la sesión del plan</button>`;
   // Hoy en solo cardio (Ajustar tiempo, sin pesas): se ve el cardio y se puede volver a ajustar.
@@ -96,7 +97,7 @@ function hoyHtml(s) {
       ${!s.enCurso ? `<button type="button" class="boton hoy-mover" id="hoy-mover" aria-haspopup="dialog">${icono('flecha')}<span>Mover a otro día</span></button>` : ''}
     </div>` : ''}
     ${hay || soloCardio ? `<ol class="hoy-entrenar-lista">${d.ejercicios.map(e => `<li><button type="button" data-ir-sesion="${esc(e.ejercicio_id || '')}" aria-label="${esc(`Ver ${nombreEj(e)} en la sesión de hoy`)}">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<span><strong>${esc(nombreEj(e))}</strong><small class="num">${esc(dosisDe(e))}</small></span></button></li>`).join('')}
-      ${d.cardio ? `<li class="hoy-entrenar-cardio pequeno suave">${esc(d.cardio)}</li>` : ''}</ol>` : ''}
+      ${cardio ? `<li class="hoy-entrenar-cardio pequeno suave">${esc(cardio)}</li>` : ''}</ol>` : ''}
   </section>`;
 }
 

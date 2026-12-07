@@ -36,6 +36,30 @@ export function registroCardio(texto, marca) {
     ...(c?.id === 'escaladora' ? { reps: Number(marca.pisos) > 0 ? Math.round(Number(marca.pisos)) : null } : km > 0 ? { distancia_m: Math.round(km * 1000) } : {}) };
 }
 
+/** El cardio que vale hoy: lo que la persona marcó como hecho manda sobre lo que diga el plan, que puede cambiar después
+ *  (una propuesta, otro teléfono, la copia de la cuenta). Antes, si el texto del plan cambiaba, lo hecho no se guardaba
+ *  (Francisco, 7 de diciembre de 2026: "no hice escaladora, hice caminata inclinada"). */
+export const cardioDelDia = (texto, marca) => (marca?.hecho && marca.texto) || texto || null;
+
+/** La marca de hoy después de elegir otro cardio en el banco. Ya hecho, cambiarlo corrige lo que se hizo: sigue hecho,
+ *  con los minutos nuevos, y los km o pisos solo quedan si es la misma actividad. Quitarlo borra la marca. */
+export function marcaAlCambiar(marca, { id, minutos }) {
+  if (!marca?.hecho) return marca ?? null;
+  const c = CARDIOS.find(x => x.id === id);
+  if (!c) return null;
+  return { ...(cardioDeTexto(marca.texto)?.id === id ? marca : {}), texto: textoCardio(c, minutos), hecho: true, minutos };
+}
+
+/** El cardio que quedó guardado en una sesión, en simple: "Caminata inclinada 10 min, 0,68 km". '' si no hay. */
+export function cardioGuardado(sesion) {
+  const cual = s => CARDIOS.find(c => (s.ejercicio_id ? c.id === s.ejercicio_id : c.nombre === s.ejercicio_nombre));
+  return (sesion?.series || []).filter(s => Number(s.duracion_seg) > 0 && cual(s)).map(s => {
+    const c = cual(s), km = Number(s.distancia_m) / 1000;
+    const cuanto = c.id === 'escaladora' ? (s.reps ? `, ${s.reps} pisos` : '') : km > 0 ? `, ${km.toLocaleString('es-CL', { maximumFractionDigits: 2 })} km` : '';
+    return `${c.nombre} ${Math.max(1, Math.round(s.duracion_seg / 60))} min${cuanto}`;
+  }).join(' · ');
+}
+
 export function motivoNoCardio(cardio, ctx) {
   if (!ctx.plan?.dias?.length || ctx.plan.bloqueado) return 'Primero arma tu plan.';
   if (!cardio) return 'Esa opción no está en el banco.';
@@ -51,7 +75,7 @@ export function motivoNoCardio(cardio, ctx) {
 
 // El ritmo (suave o moderado) no cambiaba nada en el plan y era un paso más antes de hacer cardio (Francisco, 4 de
 // diciembre de 2026: "nunca ha sido importante... no entiendo por qué existe"). El texto dice la actividad y los minutos.
-const textoCardio = (c, minutos) => `${c.nombre} ${minutos} minutos.`;
+export const textoCardio = (c, minutos) => `${c.nombre} ${minutos} minutos.`;
 export const CARDIO_MAX_MINUTOS = 600; // sin tope en la práctica (Francisco, 5 de diciembre de 2026: "podrían ser ilimitados"); 10 horas evita un error de tipeo
 
 /**
@@ -97,9 +121,10 @@ export function editarCardio({ id, minutos, alcance = 'hoy' }, ctx) {
 export const sinRitmo = texto => String(texto || '').replace(/,?\s*(?:(?:a|con) )?(?:un )?ritmo (?:suave|moderado|c[oó]modo|tranquilo)(?: a moderado)?/gi, '').replace(/\s*Reducido para respetar tu tiempo\.?/gi, '').replace(/\s+\./g, '.').trim();
 
 /**
- * El cardio de siempre de la persona: el que más sesiones tiene en los últimos 60 días (si empatan, el más reciente) y
- * sus minutos de siempre (la mediana de las últimas 3 veces, de a 5, entre 10 y 60). null si no hace cardio.
+ * El cardio de siempre de la persona: el último que hizo en los últimos 60 días (si ese día hizo dos, el que más hace) y
+ * los minutos de esa vez (de a 5, entre 10 y 60). null si no hace cardio.
  * Para dárselo por defecto cuando el plan no trae (Francisco, 5 de diciembre de 2026: "sigue sin darme cardio por default").
+ * Antes ganaba el más repetido y le volvía a poner la escaladora al día siguiente de hacer caminata (7 de diciembre).
  */
 export function cardioHabitual(sesiones = [], hoy, { disponible = () => true } = {}) {
   const desde = new Date(`${hoy}T12:00:00Z`); desde.setUTCDate(desde.getUTCDate() - 60);
@@ -112,11 +137,10 @@ export function cardioHabitual(sesiones = [], hoy, { disponible = () => true } =
       const d = Number(x.duracion_seg) || 0;
       if (c && d > 0 && d <= 4 * 3600) seg.set(c.id, (seg.get(c.id) || 0) + d);
     }
-    for (const [id, d] of seg) { const v = por.get(id) || { id, veces: 0, ultima: '', minutos: [] }; v.veces++; v.ultima = s.fecha; v.minutos.push(d / 60); por.set(id, v); }
+    for (const [id, d] of seg) { const v = por.get(id) || { id, veces: 0, ultima: '', minutos: 0 }; v.veces++; v.ultima = s.fecha; v.minutos = d / 60; por.set(id, v); }
   }
-  const mejor = [...por.values()].filter(v => disponible(CARDIOS.find(c => c.id === v.id))).sort((a, b) => b.veces - a.veces || b.ultima.localeCompare(a.ultima))[0];
+  const mejor = [...por.values()].filter(v => disponible(CARDIOS.find(c => c.id === v.id))).sort((a, b) => b.ultima.localeCompare(a.ultima) || b.veces - a.veces)[0];
   if (!mejor) return null;
-  const ult = mejor.minutos.slice(-3).sort((a, b) => a - b), mediana = ult[Math.floor(ult.length / 2)];
-  const minutos = Math.min(60, Math.max(10, Math.round(mediana / 5) * 5));
+  const minutos = Math.min(60, Math.max(10, Math.round(mejor.minutos / 5) * 5));
   return { id: mejor.id, nombre: CARDIOS.find(c => c.id === mejor.id).nombre, minutos, texto: textoCardio(CARDIOS.find(c => c.id === mejor.id), minutos) };
 }

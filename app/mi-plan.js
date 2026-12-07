@@ -21,6 +21,7 @@ import { bloqueSiguienteDisponible } from '../nucleo/bloque-siguiente.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { generarPlan, volumenSemanal, NOMBRE_ZONA } from '../nucleo/motor-plan.js';
 import { minutosDe } from './ritmo.js';
+import { cardioGuardado } from '../nucleo/cardio.js';
 import { derivar } from '../nucleo/derivar.js';
 import { sumarDias } from '../nucleo/agenda.js';
 import { semanaAbierta, estaAbierta } from '../nucleo/semanas-mi-plan.js';
@@ -183,9 +184,11 @@ function sesionHtml(d, estado, pasada) {
   const accion = pasada ? (estado?.sesion?.id ? `<button type="button" class="enlace" data-mp-resumen="${esc(estado.sesion.id)}">Ver lo que hiciste</button>` : '')
     : esHoy ? '<button type="button" class="enlace" data-mp-hoy>Ir a la sesión</button>' : '';
   const ejercicios = (d.ejercicios || []).map(e => `<li><span>${esc(e.nombre || nombreEj(e.ejercicio_id))}</span><span class="num">${esc(dosis(e))}</span></li>`).join('');
+  // En una sesión ya hecha va el cardio que se guardó, no el que traía el plan (Francisco, 7 de diciembre de 2026).
+  const cardio = hecha && estado?.sesion ? cardioGuardado(estado.sesion) : d.cardio;
   return `<details class="mp-sesion${esHoy ? ' hoy' : ''}" data-mp-dia="${esc(d.fecha)}" data-mp-clave="${esc(`${d.semana ?? ''}|${d.plantilla || d.foco || ''}`)}"${!pasada && d.fecha === destinoPlan ? ' open' : ''}>
     <summary><span class="mp-fecha">${esc(diaCorto(d.fecha))}</span><span class="mp-foco">${esc(d.foco)}</span>${chip ? `<span class="chip mp-chip ${clase}">${esc(chip)}</span>` : ''}</summary>
-    <div class="mp-detalle">${ejercicios ? `<ul class="mp-ejs">${ejercicios}</ul>` : ''}${d.cardio ? `<p class="pequeno">${esc(d.cardio)}</p>` : ''}
+    <div class="mp-detalle">${ejercicios ? `<ul class="mp-ejs">${ejercicios}</ul>` : ''}${cardio ? `<p class="pequeno">${esc(cardio)}</p>` : ''}
       <p class="pequeno suave mp-pie"><span>~${minutosDe(d)} min</span>${accion}</p></div>
   </details>`;
 }

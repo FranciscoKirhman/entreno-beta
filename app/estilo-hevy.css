@@ -383,6 +383,11 @@ button.historial-ficha-cab{cursor:pointer}
 .guardar-sensacion .segmentos{display:flex}
 .guardar-sensacion [role="radio"]{flex:1;min-height:44px}
 .guardar-sensacion [role="radio"][aria-checked="true"]{background:var(--accent);color:var(--accent-ink)}
+.guardar-cardio-datos{display:flex;gap:10px;align-items:center}
+.guardar-cardio-datos[hidden],.guardar-cardio-datos [hidden]{display:none}
+.guardar-cardio-datos select{flex:1;min-width:0;min-height:44px}
+.guardar-sesion .guardar-cardio-datos label{display:flex;flex-direction:row;gap:6px;align-items:center}
+.guardar-sesion .guardar-cardio-datos input{width:72px;min-height:44px;text-align:center}
 .sensacion-resumen{margin:0 0 8px}
 .esfuerzo-progreso .segmentos{display:flex;margin:6px 0 12px}
 .esfuerzo-progreso .segmentos button{flex:1}
