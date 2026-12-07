@@ -1,7 +1,8 @@
-// Respuesta al toque y foco de la sesión (docs/56-principios-ux.md). Tres cosas, todas sin tocar la lógica:
+// Respuesta al toque y foco de la sesión (docs/56-principios-ux.md). Cuatro cosas, todas sin tocar la lógica:
 // 1. Lo que se toca se aplasta un poco bajo el dedo y, al soltar, se estira y vuelve (se siente antes de que pase algo).
 // 2. En una sesión empezada, la serie que sigue queda marcada: un solo lugar donde mirar.
 // 3. Al marcar una serie, las cifras de arriba que cambiaron dan un pulso corto (acción secundaria).
+// 4. Mide la barra de arriba, para que las cabeceras pegadas no la tapen.
 // Con "reducir movimiento" no hay movimiento; la serie que sigue se marca igual, porque es color y no movimiento.
 import { sinMovimiento } from './movimiento.js';
 
@@ -112,6 +113,12 @@ if (typeof document !== 'undefined') {
   document.addEventListener('pointerdown', alTocar, { passive: true });
   for (const fin of ['pointerup', 'pointercancel', 'dragstart']) document.addEventListener(fin, soltar, { passive: true });
   addEventListener('blur', soltar);
+  // Alto real de la barra de arriba (0 si no se ve): las cabeceras se pegan justo debajo. Suponer 38 px la dejaba cortada
+  // cuando el bloque ocupa dos líneas o la letra del teléfono es grande.
+  const barra = document.querySelector('.barra');
+  if (barra && typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => document.documentElement.style.setProperty('--barra-alto', `${barra.offsetHeight}px`)).observe(barra, { box: 'border-box' });
+  }
   const app = document.getElementById('app');
   if (app && typeof MutationObserver === 'function') {
     // Al próximo cuadro; y por reloj si la pantalla no está dibujando (pestaña en segundo plano), para no quedar pegado.

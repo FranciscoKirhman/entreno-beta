@@ -26,7 +26,7 @@
 }
 
 /* Zonas de toque de 44 px sin cambiar el tamaño que se ve. */
-.campana,.coach-enviar,.coach-plus,button.coach-avatar{position:relative}
+.coach-enviar,.coach-plus,button.coach-avatar{position:relative} /* la campana ya es absolute: relative le quitaba ancho a la barra del bloque */
 .campana::after{content:"";position:absolute;inset:-7px}
 .coach-enviar::after{content:"";position:absolute;inset:-6px}
 .coach-plus::after,button.coach-avatar::after{content:"";position:absolute;inset:-2px}

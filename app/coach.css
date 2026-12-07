@@ -21,9 +21,9 @@
 .coach-cabecera .coach-mas{position:relative}
 .coach-cabecera .coach-mas::after{content:'';position:absolute;inset:-4px}
 #vista-coach .coach-cabecera button{min-height:36px;min-width:36px}
-/* Con la barra de arriba a la vista (cuenta o ejemplo, app/estilos.css: .barra, 34 px más el notch), la cabecera se
+/* Con la barra de arriba a la vista (cuenta o ejemplo, app/estilos.css: .barra; su alto real es --barra-alto), la cabecera se
    pega justo debajo: así la barra no tapa la cara del coach al desplazar, y el margen del notch no se repite. */
-body:has(.barra #modo:not([hidden])) .coach-cabecera{top:calc(env(safe-area-inset-top,0px) + 34px);padding-top:6px}
+body:has(.barra #modo:not([hidden])) .coach-cabecera{top:var(--barra-alto,calc(env(safe-area-inset-top,0px) + 34px));padding-top:6px}
 
 /* Saludo: la pose del coach, "Buenas tardes" y lo de hoy en una línea, con botones para actuar. */
 .coach-hola{display:grid;justify-items:center;text-align:center;gap:6px;padding:8px 8px 14px}
@@ -125,7 +125,7 @@ body.con-mini-sesion #vista-coach .coach-abajo{bottom:calc(var(--coach-redaccion
    El alto mínimo es la pantalla menos lo que main reserva arriba y abajo (app/estilos.css). */
 #vista-coach{display:flex;flex-direction:column;min-height:calc(100svh - env(safe-area-inset-top,0px) - 12px - var(--coach-redaccion-alto,100px) - var(--coach-menu-distancia,78px) - 20px)}
 #vista-coach>*{flex-shrink:0}
-body:has(.barra #modo:not([hidden])) #vista-coach{min-height:calc(100svh - env(safe-area-inset-top,0px) - 46px - var(--coach-redaccion-alto,100px) - var(--coach-menu-distancia,78px) - 20px)}
+body:has(.barra #modo:not([hidden])) #vista-coach{min-height:calc(100svh - var(--barra-alto,calc(env(safe-area-inset-top,0px) + 34px)) - 12px - var(--coach-redaccion-alto,100px) - var(--coach-menu-distancia,78px) - 20px)}
 #vista-coach>.chat{margin-top:auto}
 
 /* Con el teclado abierto (app/coach-ui.js, prepararRedaccion): el chat ocupa justo la zona visible sobre el teclado y
