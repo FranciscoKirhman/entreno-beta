@@ -23,6 +23,7 @@ import { recordsPorSesion } from '../nucleo/records.js';
 import { esAsistido } from '../nucleo/catalogo.js';
 import { volumenTexto } from './comun.js';
 import { filaHistoriasHtml, abrirPorId } from './historias.js';
+import { propuestasHtml, enlazarPropuestas } from './propuestas-ui.js';
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const nombreDia = iso => DIAS[new Date(iso + 'T12:00:00Z').getUTCDay()];
@@ -137,6 +138,7 @@ export function vistaEntrenar(ir) {
   $('app').innerHTML = `<div id="vista-entrenar">
     <h1 class="sr-only">Entrenar</h1>
     <span class="sobretitulo">${esc(fecha)}</span>
+    ${s.enCurso ? '' : propuestasHtml()}
     ${hoyHtml(s)}
     ${filaHistoriasHtml()}
     <div class="entrenar-herramientas"><button type="button" class="boton" id="abrir-rutinas" aria-expanded="${rutinasAbiertas}" aria-controls="rutinas-panel">Rutinas</button><button type="button" class="boton" id="sesion-vacia">Sesión vacía</button></div>
@@ -159,6 +161,7 @@ export function vistaEntrenar(ir) {
     ${feedHtml(feed)}
   </div>`;
   const raiz = $('vista-entrenar');
+  if (!s.enCurso) enlazarPropuestas(raiz, () => vistaEntrenar(ir));
   enlazarFeed(raiz, ir, () => vistaEntrenar(ir), feed);
   $('abrir-rutinas').onclick = ev => {
     rutinasAbiertas = !rutinasAbiertas;

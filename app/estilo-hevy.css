@@ -924,3 +924,9 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 .maquina-fila .maquina-ej{margin:0}
 .maquina-ingles{font-size:13px;color:var(--ink-muted)}
 .ficha-ingles{margin:-4px 0 8px}
+
+/* Cambios por aceptar, arriba en Entrenar (app/propuestas-ui.js) */
+.por-aceptar{border:1.5px solid var(--accent)}
+.por-aceptar .propuesta-chat{margin-top:0}
+.por-aceptar .propuesta-estado{margin:0;font-size:18px}
+.por-aceptar .fila-botones{margin-top:12px}
