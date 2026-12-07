@@ -87,12 +87,13 @@ export function conPropiosGuardados(plan, guardado) {
   return juntar(plan, new Map(guardado.dias.map(d => [d.fecha, d.ejercicios])));
 }
 
-/** Series y notas para la cuenta: las de un ejercicio propio van sin id, con su nombre. */
-export const sinIdPropio = xs => (xs || []).map(x => (esPropio(x.ejercicio_id) ? { ...x, ejercicio_id: null } : x));
+/** Series y notas para la cuenta: las de un ejercicio propio van sin id, con su nombre; la nota lleva el id en sus respuestas. */
+export const sinIdPropio = xs => (xs || []).map(x => (esPropio(x.ejercicio_id) ? { ...x, ejercicio_id: null, ...(x.respuestas ? { respuestas: { ...x.respuestas, ejercicio: x.ejercicio_id } } : {}) } : x));
 
 /** Al bajar las sesiones: las series sin id cuyo nombre es el de un ejercicio propio (o uno del banco ampliado que ya se revisó) recuperan su id.
  *  Además, lo anotado por lado en las isolaterales pasa a total (nucleo/brazos.js). */
 export function idsPropios(sesiones, propios = []) {
   const porNombre = new Map([...REVISADOS_POR_NOMBRE, ...propios].map(p => [normalizar(p.nombre), p.id]));
-  return sesiones.map(s => sesionEnTotal({ ...s, series: (s.series || []).map(x => (!x.ejercicio_id && porNombre.has(normalizar(x.ejercicio_nombre)) ? { ...x, ejercicio_id: porNombre.get(normalizar(x.ejercicio_nombre)) } : x)) }));
+  const suyo = n => (!n.ejercicio_id && esPropio(n.respuestas?.ejercicio) ? { ...n, ejercicio_id: n.respuestas.ejercicio } : n);
+  return sesiones.map(s => sesionEnTotal({ ...s, ...(s.notas ? { notas: s.notas.map(suyo) } : {}), series: (s.series || []).map(x => (!x.ejercicio_id && porNombre.has(normalizar(x.ejercicio_nombre)) ? { ...x, ejercicio_id: porNombre.get(normalizar(x.ejercicio_nombre)) } : x)) }));
 }

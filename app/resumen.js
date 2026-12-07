@@ -1,6 +1,8 @@
 // Resumen de una sesión, como el de Hevy al guardar: se abre solo al terminar y desde el historial. Cuánto levantaste,
 // los récords, lo que dice el coach con IA (qué salió bien y qué cuidar, leyendo la sesión contra el plan y la vez
 // anterior), cada ejercicio y compartir. El comentario es la respuesta del chat a la sesión (app/coach-ui.js).
+import { dependeDeMaquina, comoEnSesion, parecenOtraMaquina, maquinaEn, nombreMaquina } from '../nucleo/maquinas.js';
+import { guardarMaquina, nuevaMaquina, nombresMaquinas, maquinas } from './maquinas-ui.js';
 import { textoCardio } from '../nucleo/unidades.js';
 import { textoRecordCardio } from '../nucleo/progreso-cardio.js';
 import { E, esc, $, indice, hoy, fechaCorta, peso, volumenTexto, seriesTexto, avisar, IMAGENES, guardar } from './comun.js';
@@ -76,8 +78,11 @@ function textoSeries(xs) {
   return seg ? tiempo(seg) : `${xs.length} ${xs.length === 1 ? 'serie' : 'series'}`;
 }
 
+/** Con más de una máquina, el récord es de esa: " en Máquina 2". */
+const enCual = (sesion, id) => (id && maquinas(id).length > 1 ? ` en ${nombreMaquina(maquinaEn(sesion, id), nombresMaquinas(id))}` : '');
 /** Con un brazo, lo de cada brazo: "30 kg × 8 por brazo" (se guarda el total, nucleo/brazos.js). */
-const textoHoy = (sesion, g) => (unBrazoEn(sesion, g.ejercicio_id) ? `${textoSeries(g.series.map(x => ({ ...x, carga_kg: kgVisto(x.carga_kg, 'uno') })))} por brazo` : textoSeries(g.series));
+const textoHoy = (sesion, g) => `${maquinaEn(sesion, g.ejercicio_id) > 1 ? `${nombreMaquina(maquinaEn(sesion, g.ejercicio_id), nombresMaquinas(g.ejercicio_id))}: ` : ''}${textoDeHoy(sesion, g)}`;
+const textoDeHoy = (sesion, g) => (unBrazoEn(sesion, g.ejercicio_id) ? `${textoSeries(g.series.map(x => ({ ...x, carga_kg: kgVisto(x.carga_kg, 'uno') })))} por brazo` : textoSeries(g.series));
 
 /** La sesión en texto para pegarla en ChatGPT, Claude o Gemini. Sin nombre, correo, peso corporal ni datos de salud. */
 function textoParaIA({ sesion, r, dia, foco }) {
@@ -101,7 +106,7 @@ function textoParaIA({ sesion, r, dia, foco }) {
  *  (por ejemplo, una de Hevy en la mañana y otra en la app en la tarde). */
 function historialAntes(sesion) {
   const otras = E.sesiones.filter(s => s !== sesion && (s.fecha < sesion.fecha || (s.fecha === sesion.fecha && (s.hora || '') < (sesion.hora || '99:99'))));
-  return seriesAnotadas(sinUnBrazo(otras), {}); // los récords son de dos brazos
+  return seriesAnotadas(comoEnSesion(sinUnBrazo(otras), sesion), {}); // los récords son de dos brazos y de la misma máquina
 }
 
 /** "Es tu sesión número 25", como la felicitación de Hevy: cuenta las sesiones guardadas hasta esta. */
@@ -205,7 +210,10 @@ function descansosHtml(sesion) {
  */
 function correccionesHtml(sesion) {
   const xs = correccionesDeSesion(sesion, indice, { eraLastre: E.eraLastre?.[sesion.id] });
-  if (!xs.length) return '';
+  // El peso cambió mucho de una vez a otra en una máquina: puede ser otra máquina (nucleo/maquinas.js).
+  const descarga = E.plan?.dias?.some(d => d.fecha === sesion.fecha && d.semana != null && d.semana === E.plan.semana_descarga);
+  const otras = descarga || sesion.origen ? [] : parecenOtraMaquina(sesion, E.sesiones, { mismas: [...(E.mismaMaquina?.[sesion.id] || []), ...xs.map(c => c.de)], sirve: id => dependeDeMaquina(indice.porId.get(id)) && indice.porId.get(id).tipo !== 'cardio' });
+  if (!xs.length && !otras.length) return '';
   return `<section class="tarjeta correccion-registro"><h3>¿Corregimos el registro?</h3>${xs.map(c => {
     const n = (sesion.series || []).filter(x => x.ejercicio_id === c.de).length;
     if (c.kg) return `<div class="correccion-item"><p>En <b>${esc(nombreEj(c.de))}</b> anotaste hasta ${esc(peso(c.kg))}. ¿Era la ayuda de la máquina?</p>
@@ -213,7 +221,10 @@ function correccionesHtml(sesion) {
       <button type="button" class="boton" data-era-lastre="${esc(c.de)}">No, era peso agregado</button></div>`;
     return `<div class="correccion-item"><p>Tu nota en <b>${esc(nombreEj(c.de))}</b> dice «${esc(c.nota)}», pero ${n === 1 ? 'la serie quedó guardada' : `las ${n} series quedaron guardadas`} como ${esc(nombreEj(c.de))}.</p>
       <button type="button" class="boton primario" data-corregir-de="${esc(c.de)}" data-corregir-a="${esc(c.a.id)}">Pasar ${n === 1 ? 'la serie' : 'las series'} a ${esc(c.a.nombre)}</button></div>`;
-  }).join('')}</section>`;
+  }).join('')}${otras.map(o => `<div class="correccion-item"><p><b>${esc(nombreEj(o.id))}</b>: ${esc(peso(o.ahora))} hoy y ${esc(peso(o.antes))} el ${esc(fechaCorta(o.fecha))}. ¿Era otra máquina?</p>
+      ${maquinas(o.id).filter(n => n !== maquinaEn(sesion, o.id)).map((n, i) => `<button type="button" class="boton${i ? '' : ' primario'}" data-era-maquina="${esc(o.id)}" data-n="${n}">Sí, ${esc(nombreMaquina(n, nombresMaquinas(o.id)))}</button>`).join('')}
+      <button type="button" class="boton${maquinas(o.id).length > 1 ? '' : ' primario'}" data-era-maquina="${esc(o.id)}">Sí, ${maquinas(o.id).length > 1 ? 'una nueva' : 'otra máquina'}</button>
+      <button type="button" class="boton" data-misma-maquina="${esc(o.id)}">No, la misma</button></div>`).join('')}</section>`;
 }
 
 async function corregirRegistro(sesion, de, a) {
@@ -252,7 +263,7 @@ export function vistaResumen(ir, { id, desde = null } = {}) {
     ${correccionesHtml(sesion)}
     ${descansosHtml(sesion)}
     ${(() => { const t = intensidades((sesion.series || []).filter(x => x.tipo !== 'calentamiento' && x.ejercicio_id)); return Object.keys(t.porMusculo).length ? `<section class="tarjeta cuerpo-resumen"><h3>Lo que entrenaste</h3>${cuerpoHtml(t.intensidad, { tamano: 'grande', etiqueta: 'Lo que entrenaste' })}</section>` : ''; })()}
-    ${n ? `<section class="tarjeta"><h3>Récords</h3><ul class="lista-resumen record">${r.records.map(x => `<li>${insignia(x.tipo)} ${esc(nombreEj(x.ejercicio_id))}: ${esc(textoRecord(x))}</li>`).join('')}</ul></section>` : ''}
+    ${n ? `<section class="tarjeta"><h3>Récords</h3><ul class="lista-resumen record">${r.records.map(x => `<li>${insignia(x.tipo)} ${esc(nombreEj(x.ejercicio_id))}${esc(enCual(sesion, x.ejercicio_id))}: ${esc(textoRecord(x))}</li>`).join('')}</ul></section>` : ''}
     <section class="tarjeta" id="coach-dice" aria-live="polite">${comentarioCoachHtml(sesion)}</section>
     ${(() => { const html = ajustesHtml(sesion); return html ? `<section class="tarjeta" id="ajustes-proxima" aria-live="polite">${html}</section>` : ''; })()}
     <section class="tarjeta" id="cada-ejercicio"><h3>Cada ejercicio</h3>${cadaEjercicioHtml(r, sesion)}</section>
@@ -310,6 +321,18 @@ export function vistaResumen(ir, { id, desde = null } = {}) {
   // Como el botón de Hevy para ChatGPT y Claude: el texto se copia y la persona lo pega en su IA (la app no lo envía).
   $('vista-resumen').querySelectorAll('[data-era-lastre]').forEach(b => b.onclick = () => {
     E.eraLastre = { ...(E.eraLastre || {}), [sesion.id]: [...(E.eraLastre?.[sesion.id] || []), b.dataset.eraLastre] };
+    guardar(); vistaResumen(ir, { id: sesion.id, desde });
+  });
+  $('vista-resumen').querySelectorAll('[data-era-maquina]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const id = b.dataset.eraMaquina, n = Number(b.dataset.n) || nuevaMaquina(id);
+    await guardarMaquina(sesion, id, n);
+    const aviso = await deshacerEjercicioDeSesion(E.sesiones.find(s => s.id === sesion.id), id);
+    avisar(`Listo: quedó en ${nombreMaquina(n, nombresMaquinas(id))}, con sus propios pesos.${aviso ? ` ${aviso}` : ''}`);
+    vistaResumen(ir, { id: sesion.id, desde });
+  });
+  $('vista-resumen').querySelectorAll('[data-misma-maquina]').forEach(b => b.onclick = () => {
+    E.mismaMaquina = { ...(E.mismaMaquina || {}), [sesion.id]: [...(E.mismaMaquina?.[sesion.id] || []), b.dataset.mismaMaquina] };
     guardar(); vistaResumen(ir, { id: sesion.id, desde });
   });
   $('vista-resumen').querySelectorAll('[data-corregir-de]').forEach(b => b.onclick = async () => {

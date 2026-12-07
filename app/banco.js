@@ -7,6 +7,7 @@ import { abrirHoja, cerrarHoja } from './hoja.js';
 import { crearPropio, TIPOS_PROPIO } from '../nucleo/propios.js';
 import { buscarEjercicios, motivoNoAgregar } from '../nucleo/editar-sesion.js';
 import { normalizar } from '../nucleo/catalogo.js';
+import { nombreIngles } from '../nucleo/maquinas.js';
 import { miniatura } from './imagenes.js';
 import { NOMBRE_MUSCULO, mayuscula, nombresMusculos } from './musculos.js';
 import { icono } from './iconos.js';
@@ -85,7 +86,7 @@ export function vistaBanco(ir, entrada = {}) {
     const palabras = normalizar(texto).split(' ').filter(Boolean);
     const calza = n => palabras.every(p => normalizar(n).includes(p));
     const otro = palabras.length && !calza(e.nombre) ? [e.nombre_hevy, ...(e.alias || [])].find(n => n && calza(n)) : null;
-    const otroHtml = otro ? `<small class="banco-otro-nombre">${otro === e.nombre_hevy ? 'En inglés' : 'También'}: ${esc(otro)}</small>` : '';
+    const otroHtml = otro ? `<small class="banco-otro-nombre">${otro === e.nombre_hevy ? 'En inglés' : 'También'}: ${esc(otro)}</small>` : nombreIngles(e) ? `<small class="banco-ingles" lang="en">${esc(nombreIngles(e))}</small>` : '';
     const textoFila = `${miniatura(e.id).replace('<img ', '<img loading="lazy" ')}<span class="banco-item-texto"><strong>${esc(e.nombre)}${e.propio ? ' <span class="chip">Tuyo</span>' : e.extra ? ' <span class="chip chip-sin-revision">Sin revisión</span>' : ''}</strong>${otroHtml}${mismo}<small>${esc(detalle)}</small>${motivo ? `<small class="banco-motivo">${esc(motivo)}</small>` : ''}</span>`;
     // En la sesión, tocar la fila la elige (como Hevy) y la ficha queda en el botón de información.
     if (sesion) return `<li class="banco-item${elegidos.has(e.id) ? ' elegido' : ''}">

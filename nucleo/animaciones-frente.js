@@ -792,7 +792,7 @@ export const FRENTE = {
   elevaciones_laterales: () => elevacionLateral(), elevaciones_laterales_sentado: () => elevacionLateral({ sentadoEnBanco: true }),
   elevaciones_laterales_polea: () => elevacionLateral({ carga: 'polea' }), elevacion_lateral_un_brazo: () => elevacionLateral({ carga: 'polea', unBrazo: true }),
   cruce_poleas: () => cruce(), cruce_poleas_bajo: () => cruce({ bajo: true }),
-  aperturas_maquina: () => aperturas(), aperturas_mancuernas: () => aperturas({ tipo: 'mancuernas' }),
+  aperturas_maquina: () => aperturas(), aperturas_isolateral: () => aperturas(), aperturas_mancuernas: () => aperturas({ tipo: 'mancuernas' }),
   posterior_maquina: () => aperturas({ inversa: true }), posterior_polea: () => aperturas({ tipo: 'polea', inversa: true }),
   separacion_banda: () => separacionBanda(), abductora: () => abductora(), aductora: () => abductora({ aductora: true }),
   abductor_de_pie: () => abduccionDePie(), caminata_lateral_banda: () => caminataLateral(),

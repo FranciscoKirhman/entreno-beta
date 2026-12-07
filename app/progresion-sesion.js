@@ -4,6 +4,7 @@
 // la regla 10 de AGENTS.md, pedida por Francisco el 25 de octubre de 2026. Si se sale del resumen antes, la cuenta
 // sigue; si se cierra la app, se aplica al volver a abrirla.
 import { unBrazoEn } from '../nucleo/brazos.js';
+import { comoEnSesion, deOtraMaquina } from '../nucleo/maquinas.js';
 import { E, R, indice, guardar, cambiarPlan, esc, peso, fechaCorta, hoy, avisar } from './comun.js';
 import { ajustarTrasSesion, deshacerAjustes } from '../nucleo/progresion.js';
 import { historialPorSemana } from '../nucleo/semanal.js';
@@ -62,8 +63,12 @@ function calcular(sesion, plan) {
   const correccion = punteria(comprobaciones([...otras, sesion]), sesion.fecha)?.correccion || 0;
   // El lugar donde de verdad se hizo (la sesión lo guarda): lo de una máquina solo ajusta los días del mismo lugar.
   const lugares = lugaresDe(R()), lugar = lugares.find(x => x.nombre === sesion.lugar) || lugarDe(dia);
-  return ajustarTrasSesion({ plan, fecha: sesion.fecha, series: trabajoAjuste(sesion), indice, lugar, cargasOriginales: cargasOriginales(sesion.fecha),
-    mismoLugar: d => !lugar?.nombre || lugarDeSesion(lugares, d, null)?.nombre === lugar.nombre, historialSemanas: historialPorSemana(otras, sesion.fecha), calidades, correccion });
+  // Con otra máquina que la del peso del plan, ese ejercicio no se toca (nucleo/maquinas.js).
+  const originales = cargasOriginales(sesion.fecha);
+  const ajenos = deOtraMaquina(sesion, otras, Object.fromEntries([...new Set((sesion.series || []).map(s => s.ejercicio_id).filter(Boolean))].map(id => [id, originales[id]
+    ?? (dia?.ejercicios.find(e => e.ejercicio_id === id) || plan.dias.filter(d => d.fecha > sesion.fecha).flatMap(d => d.ejercicios || []).find(e => e.ejercicio_id === id))?.carga_kg])));
+  return ajustarTrasSesion({ plan, fecha: sesion.fecha, series: trabajoAjuste(sesion).filter(s => !ajenos.has(s.ejercicio_id)), indice, lugar, cargasOriginales: originales,
+    mismoLugar: d => !lugar?.nombre || lugarDeSesion(lugares, d, null)?.nombre === lugar.nombre, historialSemanas: historialPorSemana(comoEnSesion(otras, sesion), sesion.fecha), calidades, correccion });
 }
 
 /** El peso que pedía el plan de cada ejercicio antes de que un ajuste en vivo lo cambiara ese día (el primero). */

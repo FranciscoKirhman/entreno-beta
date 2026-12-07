@@ -35,6 +35,8 @@ import { subirACuenta } from './cola.js';
 import { marcarPorCerrar } from './cierre-sesion.js';
 import { iniciarDescanso, detenerDescanso, iniciarTramos, avisoViva } from './descanso.js';
 import { ejercicioDeNota } from '../nucleo/cambio-por-nota.js';
+import { dependeDeMaquina, nombreIngles, enMaquina, ultimaMaquina, nombreMaquina, calzaCon, maquinaEn } from '../nucleo/maquinas.js';
+import { abrirMaquinas, maquinas, nombresMaquinas } from './maquinas-ui.js';
 import { admiteUnBrazo, sinUnBrazo, diciendoTotal, kgVisto, kgTotal, MARCA_TOTAL } from '../nucleo/brazos.js';
 import { porLados, comoUnaSerie, ladoDebil } from '../nucleo/lados.js';
 import { ESCALERAS, NIVEL_INICIAL, nivelDeEscalera, anotarEscalera, pasoDeEscalera } from '../nucleo/escaleras-calentamiento.js';
@@ -407,8 +409,21 @@ function origenCarga(e, c) {
 }
 /** El primer ejercicio de la sesión con series de trabajo por hacer: ahí va la frase del récord al alcance. */
 const esElQueSigue = (dia, f, k) => dia.ejercicios.findIndex((x, j) => filasDe(f, x, j).some(y => !y.hecho && deTrabajo(tipoDe(y)))) === k;
-/** Las series anotadas que sirven para este ejercicio en el lugar de hoy (nucleo/motor-plan.js: delMismoLugar). */
-const seriesAqui = (id, dia, registro = E.registro) => delMismoLugar(seriesAnotadas(E.sesiones, registro), indice.porId.get(id), lugarDe(dia)?.nombre);
+/** La máquina de hoy para un ejercicio (nucleo/maquinas.js): la elegida hoy o la de la última vez. null si no es de máquina. */
+function maquinaHoy(id, dia) {
+  if (!dependeDeMaquina(indice.porId.get(id)) || modoCardio({ ejercicio_id: id })) return null;
+  return E.notas[dia?.fecha]?.[id]?.maquina ?? ultimaMaquina(E.sesiones, id, { hasta: dia?.fecha, lugar: lugarDe(dia)?.nombre });
+}
+/** Las series que sirven hoy para un ejercicio: mismo lugar (nucleo/motor-plan.js: delMismoLugar) y misma máquina. */
+const comparables = (series, id, dia) => enMaquina(delMismoLugar(series, indice.porId.get(id), lugarDe(dia)?.nombre), id, maquinaHoy(id, dia) ?? 1);
+const seriesAqui = (id, dia, registro = E.registro) => comparables(seriesAnotadas(E.sesiones, registro), id, dia);
+/** Con más de una máquina, el peso según lo levantado en la de hoy; {varias: false} si hay una sola. */
+function pesoEnMaquina(e, dia, f) {
+  if (!e.ejercicio_id || maquinaHoy(e.ejercicio_id, dia) == null || maquinas(e.ejercicio_id).length < 2) return { varias: false, kg: null };
+  return { varias: true, kg: cargaSugerida({ e, ej: indice.porId.get(e.ejercicio_id), lugar: lugarDe(dia), registros: registrosParaCarga(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) }) };
+}
+/** El ejercicio con el peso que vale en la máquina de hoy, para los consejos y los ajustes en vivo. */
+const enSuMaquina = (e, dia, f) => (e.carga_kg != null && pesoEnMaquina(e, dia, f).varias ? { ...e, carga_kg: cargaPlanDe(e, dia, f) } : e);
 const deTrabajoFila = x => ['normal', 'fallo'].includes(tipoDe(x));
 /** Lo de la vez anterior sirve para el peso en gris si es de las últimas 8 semanas, o con barra o mancuernas. En una
  *  máquina o polea, lo de hace meses puede ser de otra máquina (nucleo/motor-plan.js: deMaquina): la patada de glúteo
@@ -424,7 +439,7 @@ const fechaAnterior = (fechaPrev, f) => (fechaPrev && fechaPrev < sumarDias(f, -
 // calculado. Se consulta varias veces por dibujo, así que el resultado se guarda mientras no cambien el plan ni el historial.
 const redGuardada = new Map();
 function redDe(e, dia, f) {
-  if (e.carga_kg == null || !e.ejercicio_id) return null;
+  if (e.carga_kg == null || !e.ejercicio_id || pesoEnMaquina(e, dia, f).varias) return null;
   const lugar = lugarDe(dia);
   const clave = [e.ejercicio_id, f, e.carga_kg, e.reps_min, e.reps_max, e.rir, e.unidad, lugar?.nombre, E.sesiones.length].join('|');
   if (!redGuardada.has(clave)) {
@@ -440,6 +455,9 @@ function textoRed(x, modo = null) {
   return `El plan pedía ${n(x.plan)} ${unidadPeso()}${modo === 'uno' ? ' por brazo' : ''} y lo más pesado de tus últimas sesiones fue ${n(x.masPesado)}: parte con ${n(x.kg)}. Si te sobra, sube.`;
 }
 function cargaPlanDe(e, dia, f) {
+  // Con más de una máquina, el peso del plan vale si es de la de hoy. En una recién agregada no se inventa uno.
+  const m = pesoEnMaquina(e, dia, f);
+  if (m.varias) return m.kg != null && e.carga_kg != null && calzaCon(e.carga_kg, m.kg) ? e.carga_kg : m.kg;
   if (e.carga_kg != null && e.ejercicio_id) return redDe(e, dia, f)?.kg ?? e.carga_kg;
   if (e.carga_kg != null || !e.ejercicio_id) return e.carga_kg ?? null;
   return cargaSugerida({ e, ej: indice.porId.get(e.ejercicio_id), lugar: lugarDe(dia),
@@ -469,7 +487,7 @@ function cargaConBrazos(e, dia, f) {
 // misma máquina hace meses, de otro ejercicio del mismo movimiento o de uno parecido. Antes la casilla quedaba vacía.
 const partidaGuardada = new Map();
 function partidaDe(e, dia, f) {
-  if (e.carga_kg != null || !e.ejercicio_id) return null;
+  if (e.carga_kg != null || !e.ejercicio_id || pesoEnMaquina(e, dia, f).varias) return null;
   const lugar = lugarDe(dia);
   const clave = [e.ejercicio_id, f, e.reps_min, e.reps_max, e.rir, e.unidad, lugar?.nombre, E.sesiones.length].join('|');
   if (!partidaGuardada.has(clave)) {
@@ -597,8 +615,8 @@ const nombreDe = e => e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || ''
 /** Lo de la vez anterior, como "Previous Workout Values" de Hevy: de la misma sesión del plan (por defecto, así Torso A
  *  se compara con Torso A) o de cualquiera. Sin una igual antes, cualquiera. */
 function anteriorEj(id, f, foco, dia = null) {
-  // En una máquina, la vez anterior es la del mismo lugar (nucleo/motor-plan.js: delMismoLugar).
-  const aqui = series => delMismoLugar(series, indice.porId.get(id), lugarDe(dia)?.nombre);
+  // La vez anterior es la del mismo lugar y la misma máquina.
+  const aqui = series => comparables(series, id, dia);
   const todas = aqui(seriesAnotadas(E.sesiones, E.registro));
   if (ajuste('anterior') !== 'rutina' || !foco) return anterior(todas, id, f);
   return anterior(aqui(seriesAnotadas(E.sesiones.filter(s => (s.titulo || '') === foco), {})), id, f) || anterior(todas, id, f);
@@ -1123,7 +1141,7 @@ function vivaDe(dia, f) {
   const noPesas = e => ['cardio', 'core', 'movilidad'].includes(indice.porId.get(e.ejercicio_id)?.tipo);
   const marcaCardio = E.cardioHecho?.[f];
   const restoMin = minutosRestantes({ ejercicios: dia.ejercicios.filter(noPesas), cardio: dia.cardio }, hechasDelDia(E.registro[f] || {}), Boolean(marcaCardio?.hecho && marcaCardio.texto === dia.cardio), factorRitmo());
-  const v = sesionViva(dia, E.registro[f] || {}, { notas, porId: indice.porId, minutos: avance(dia).cifras.minutos, disponibles, restoMin,
+  const v = sesionViva({ ...dia, ejercicios: dia.ejercicios.map(e => enSuMaquina(e, dia, f)) }, E.registro[f] || {}, { notas, porId: indice.porId, minutos: avance(dia).cifras.minutos, disponibles, restoMin,
     prioridad: R().musculos_prioridad || [], candidato, alternativa, incrementoDe: ej => incrementoPara(ej, lugar),
     cambioPorNota: (id, texto) => ejercicioDeNota(texto, indice, id) });
   const ya = { ...(E.vivaNo?.[f] || {}), ...(E.vivaHecho?.[f] || {}) };
@@ -1327,6 +1345,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   // Con dos mancuernas, el encabezado dice si va el peso de cada una o el del par (Más, Unidades): así se anota igual.
   const dos = !queEs && conDosMancuernas(ejCat), par = dos && R().mancuernas === 'par';
   // Isolaterales: con dos brazos se ve el total y con uno, lo de cada brazo; se guarda el total (nucleo/brazos.js).
+  const maquina = e.ejercicio_id ? maquinaHoy(e.ejercicio_id, dia) : null;
   const brazos = brazosHoy(f, e, k), visto = kg => kgVisto(kg, brazos);
   // De a un lado por vez (nucleo/lados.js): una columna por lado. El lado 2 copia el lado 1 salvo que se escriba otro.
   const lados = !cardio && !dist && porLados(ejCat, { brazos });
@@ -1443,6 +1462,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     ${comprobacionHtml(e, id, nota, filas)}
     ${paraAquiHtml(e, k, siguiente)}
     ${g && g.pos < g.total ? `<div class="linea-descanso sin-toque linea-ss">${icono('reloj')} <span>${esc(descTexto)}</span><button type="button" class="separar-ss" data-separar-ss="${id}" aria-label="Separar la superserie ${g.letra}">Separar</button></div>` : `<button type="button" class="linea-descanso" data-descanso-ej="${id}">${icono('reloj')} ${esc(descTexto)}</button>`}
+    ${maquina ? `<div class="maquina-fila"><button type="button" class="maquina-ej" data-maquina="${id}">${icono('pesa', 'icono icono-chico')}<span>${esc(nombreMaquina(maquina, nombresMaquinas(e.ejercicio_id)))}</span>${icono('flecha', 'icono icono-chico')}</button>${nombreIngles(ejCat) ? `<span class="maquina-ingles" lang="en">${esc(nombreIngles(ejCat))}</span>` : ''}</div>${maquina > 1 && cargaPlan == null && !previas ? '<p class="consejo">Primera vez en esta máquina: parte liviano.</p>' : ''}` : ''}
     ${brazos ? `<div class="brazos-ej"><div class="segmentos" role="group" aria-label="${esc(`Uno o dos brazos en ${e.nombre || ej?.nombre || ''}`)}">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos="${id}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>${cargaPlan ? `<span class="pequeno suave">${brazos === 'dos' ? `Anota el total: ${coma(enUnidad(cargaPlan))} ${u} son ${coma(enUnidad(cargaPlan / 2))} por brazo` : 'Anota lo de cada brazo. Un lado y después el otro, sin descanso'}</span>` : ''}</div>` : ''}
     <div class="tabla-series${cardio ? ' cardio' : seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${lados ? ' lados' : ''}">
       ${cardio ? `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span><span aria-hidden="true">${cardio === 'pisos' ? 'Pisos' : 'Km'}</span><span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>` : `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span>${seg ? '' : `<span aria-hidden="true">${cabKg}</span>`}${lados ? '<span aria-hidden="true">Lado 1</span><span aria-hidden="true">Lado 2</span>' : `<span aria-hidden="true">${seg ? 'Seg' : dist ? 'Metros' : brazos === 'uno' ? 'Reps c/u' : 'Reps'}</span>`}${seg ? '<span aria-hidden="true"></span>' : dist || !conEsfuerzo ? '' : `<button type="button" class="cab-rir" data-ayuda-rir aria-label="Qué es el ${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}">${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}</button>`}<span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>`}
@@ -1656,6 +1676,7 @@ function enlazar(ir, dia) {
   // Con un brazo, el consejo habla de lo de cada brazo ("sube a 32,5") y lo que deja en gris se guarda en total.
   const consejo = (e, r, lista = [], i = -1) => {
     const modo = brazosHoy(f, e, dia.ejercicios.indexOf(e));
+    e = enSuMaquina(e, dia, f);
     if (modo !== 'uno') return consejoDe(e, r, lista, i);
     const mitad = x => (x?.kg != null ? { ...x, kg: kgVisto(x.kg, modo) } : x);
     const c = consejoDe({ ...e, ...(e.carga_kg != null ? { carga_kg: kgVisto(e.carga_kg, modo) } : {}) }, mitad(r), lista.map(mitad), i, modo);
@@ -2126,7 +2147,7 @@ function enlazar(ir, dia) {
     if (r.hecho && deTrabajo(t) && e.ejercicio_id && !cardio && brazosHoy(f, e, k) !== 'uno') {
       const comoSerie = x => ({ ...camposGuardados(e, comoUnaSerie(x)), rir: x.rir ?? (x.rpe != null ? 10 - x.rpe : null) });
       // Lo anterior incluye otra sesión de hoy ya guardada (por ejemplo, una de Hevy en la mañana).
-      const previas = [...seriesAnotadas(sinUnBrazo(E.sesiones), {}).filter(x => x.ejercicio_id === e.ejercicio_id && x.fecha <= f),
+      const previas = [...enMaquina(seriesAnotadas(sinUnBrazo(E.sesiones), {}), e.ejercicio_id, maquinaHoy(e.ejercicio_id, dia) ?? 1).filter(x => x.ejercicio_id === e.ejercicio_id && x.fecha <= f),
         ...lista.slice(0, i).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(comoSerie)];
       recs = recordsDeSerie(previas, comoSerie(r), { asistido: esAsistido(indice.porId.get(e.ejercicio_id)) });
     }
@@ -2169,6 +2190,12 @@ function enlazar(ir, dia) {
     if (siguienteSS != null && ajuste('superserieSigue')) requestAnimationFrame(() => document.getElementById(`ej-${idDe(dia.ejercicios[siguienteSS], siguienteSS)}`)?.scrollIntoView({ block: 'start', behavior: sinMovimiento() ? 'auto' : 'smooth' }));
   }
   raiz.querySelectorAll('[data-hecho]').forEach(b => b.onclick = () => marcarSerie(b.dataset.hecho, Number(b.dataset.i)));
+  // La máquina de hoy: queda en la nota de hoy y, al guardar, es la de la próxima vez (app/maquinas-ui.js).
+  raiz.querySelectorAll('[data-maquina]').forEach(b => b.onclick = () => {
+    const { e } = ejercicioDe(b.dataset.maquina);
+    abrirMaquinas({ id: e.ejercicio_id, nombre: nombreDe(e), actual: maquinaHoy(e.ejercicio_id, dia), volver: b,
+      elegir: n => { ((E.notas[f] ||= {})[b.dataset.maquina] ||= {}).maquina = n; guardar(); repintar(); } });
+  });
   // Uno o dos brazos: queda en la nota de hoy (viaja con la sesión) y como preferencia para la próxima vez.
   raiz.querySelectorAll('[data-brazos]').forEach(b => b.onclick = () => {
     const { e, k } = ejercicioDe(b.dataset.brazos);
@@ -2586,6 +2613,11 @@ function enlazar(ir, dia) {
       const n = { ...((E.notas[f] || {})[id] || {}) };
       // Un brazo se guarda en la nota del ejercicio, aunque hoy no se haya tocado el interruptor (venía de la vez anterior).
       if (brazosHoy(f, e, k) === 'uno') n.brazos = 'uno';
+      // La máquina también va en la nota, desde la segunda (nucleo/maquinas.js).
+      const maquina = e.ejercicio_id ? maquinaHoy(e.ejercicio_id, dia) : null, suNombre = maquina && nombresMaquinas(e.ejercicio_id)[maquina];
+      delete n.maquina; delete n.maquina_nombre;
+      if (maquina > 1) n.maquina = maquina;
+      if (suNombre) n.maquina_nombre = suNombre;
       if (brazosHoy(f, e, k)) Object.assign(n, MARCA_TOTAL); // el peso va en total, con uno o con dos brazos
       // Por lados: los dos números de cada serie de trabajo (la serie guarda el más débil).
       if (porLados(indice.porId.get(e.ejercicio_id), { brazos: brazosHoy(f, e, k) })) {

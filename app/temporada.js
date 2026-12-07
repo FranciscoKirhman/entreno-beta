@@ -32,7 +32,7 @@ export const fechasEntrenadas = () => [...new Set([
 ])];
 
 /** Historial para el motor: lo anotado en las últimas 8 semanas. */
-export const historialReciente = () => seriesAnotadas(E.sesiones, E.registro, sumarDias(hoy(), -56));
+export const historialReciente = () => seriesAnotadas(E.sesiones, E.registro, sumarDias(hoy(), -56), { maquinaActual: true });
 
 const bienestarRegistros = () => Object.entries(E.bienestar || {}).filter(([, b]) => b?.puntaje != null).map(([fecha, b]) => ({ fecha, puntaje: b.puntaje }));
 const claveNo = p => `${E.plan.inicio}|${p.actual}`;

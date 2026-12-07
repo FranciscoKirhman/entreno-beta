@@ -35,7 +35,7 @@ const SINONIMOS = [
 ];
 const EQUIPO = [
   [/\bbarra\b/, 'barra_rack'], [/\bmancuernas?\b/, 'mancuernas'], [/\bpolea|cable\b/, 'poleas'],
-  [/\bsmith\b/, 'smith'], [/\bmaquina\b/, 'maquinas'], [/\bbanda|elastico\b/, 'bandas'], [/\bkettlebell|pesa rusa\b/, 'kettlebells'],
+  [/\bsmith\b/, 'smith'], [/\bmaquina\b/, 'maquinas'], [/\bmaquina\b/, 'hip_thrust_maquina'], [/\bbanda|elastico\b/, 'bandas'], [/\bkettlebell|pesa rusa\b/, 'kettlebells'],
 ];
 const VACIAS = new Set(['de', 'con', 'en', 'al', 'a', 'la', 'el', 'los', 'las', 'y', 'para', 'por', 'un', 'una']);
 const tokens = s => normalizar(s).split(' ').filter(t => t && !VACIAS.has(t));
@@ -56,6 +56,7 @@ export function reconocer(nombre, indice) {
     p -= Math.max(0, largo - comunes) * 0.04;               // nombres con muchas palabras de más pierden
     if (equipo.length) p += equipo.some(eq => e.equipamiento.includes(eq)) ? 0.15 : -0.15;
     else p -= (e.preferencia - 1) * 0.03;                  // sin equipo dicho, la variante más común
+    p -= e.preferencia * 0.001;                            // entre dos que calzan igual, la más común
     if (p > mejorP) { mejor = e; mejorP = p; }
   }
   return { ejercicio: mejorP >= 0.5 ? mejor : null, sugerido: mejor, puntaje: Math.max(0, Math.min(1, mejorP)) };

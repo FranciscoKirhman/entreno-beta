@@ -911,3 +911,16 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 #vista-hoy .serie .celda-rango input.rango-doble::placeholder{color:transparent}
 #vista-hoy .serie .celda-rango .rango-dos{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;font-size:13px;line-height:1.1;font-weight:500;color:var(--ink-muted);pointer-events:none;font-variant-numeric:tabular-nums}
 #vista-hoy .serie .celda-rango input.rango-doble:placeholder-shown + .rango-dos{display:flex}
+
+/* Máquina 1, 2, 3 (nucleo/maquinas.js) */
+.maquina-ej{display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:2px 0 8px;padding:0 12px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer}
+.maquina-ej svg:last-child{transform:rotate(90deg);opacity:.6}
+.repartir-maquinas{display:grid;margin:8px 0}
+.repartir-maquinas label{display:flex;align-items:center;gap:12px;min-height:48px;font-size:16px}
+.repartir-maquinas input{width:22px;height:22px;accent-color:var(--accent)}
+.repartir-maquinas b{margin-left:auto}
+#nombre-maquina{width:100%;min-height:48px;margin:8px 0;padding:0 12px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);font-size:16px}
+.maquina-fila{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;margin:2px 0 8px}
+.maquina-fila .maquina-ej{margin:0}
+.maquina-ingles{font-size:13px;color:var(--ink-muted)}
+.ficha-ingles{margin:-4px 0 8px}

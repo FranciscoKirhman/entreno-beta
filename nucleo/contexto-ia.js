@@ -3,6 +3,7 @@
 // principales y los ejercicios favoritos o evitados.
 // Va resumido (pocas cifras por tema) para gastar menos y que la IA explique con datos reales, no inventados.
 import { porSesion, ritmo } from './progreso-ejercicio.js';
+import { deMaquinaActual } from './maquinas.js';
 import { resumenParaEntrenador } from './notas.js';
 import { TEXTO_DESCARGA } from './motor-plan.js';
 
@@ -43,7 +44,9 @@ export function contextoIA({ historial = [], sensaciones = {}, checkins = [], no
   const esfuerzo = { series_trabajo: recientes.length, con_esfuerzo_anotado: rpes.length, rpe_promedio: promedio(rpes),
     al_fallo_sin_pedirlo: alFallo.filter(x => !pedido(x)).length, al_fallo_pedido_por_el_plan: alFallo.filter(pedido).length };
   // Tendencia de los 5 ejercicios más hechos con peso: máximo estimado y cuánto cambia por semana.
-  const series = sesiones.filter(s => !esDescarga(s)).flatMap(s => (s.series || []).filter(deTrabajo).map(x => ({ ...x, fecha: fechaDe(s) })));
+  const todas = sesiones.filter(s => !esDescarga(s)).flatMap(s => (s.series || []).filter(deTrabajo).map(x => ({ ...x, fecha: fechaDe(s) })));
+  // Con más de una máquina para el mismo ejercicio, la tendencia es la de la última que usó (nucleo/maquinas.js).
+  const series = deMaquinaActual(todas), variasMaquinas = [...new Set(todas.filter(x => x.maquina > 1).map(x => x.ejercicio_id))];
   const veces = new Map();
   for (const x of series) if (x.ejercicio_id && Number(x.carga_kg) > 0) veces.set(x.ejercicio_id, (veces.get(x.ejercicio_id) || 0) + 1);
   const tendencias = [...veces].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => {
@@ -67,6 +70,7 @@ export function contextoIA({ historial = [], sensaciones = {}, checkins = [], no
     ultimas_sesiones: ultimas,
     ...(notasSesion.length ? { notas_de_sesion: notasSesion } : {}),
     ...(comentariosSesion.length ? { comentarios_de_sesion: comentariosSesion } : {}), esfuerzo_ultimas_2_semanas: esfuerzo, ultimos_checkins: ultimosCheckins, tendencias,
+    ...(variasMaquinas.length ? { usa_mas_de_una_maquina_en: variasMaquinas.slice(0, 10).map(nombre), nota_maquinas: 'El mismo ejercicio en otra máquina pesa distinto: un cambio de kilos entre máquinas no es subir ni bajar de fuerza.' } : {}),
     ejercicios_favoritos: (respuestas.favoritos || []).map(nombre), ejercicios_evitados: (respuestas.prohibidos || []).map(nombre),
     ...(Object.keys(respuestas.reemplazos || {}).length ? { ejercicios_cambiados_para_siempre: Object.entries(respuestas.reemplazos).slice(-15).map(([de, a]) => `${nombre(de)} por ${nombre(a)}`) } : {}),
     ...(respuestas.cardio_fijo?.nombre ? { cardio_fijo_siempre: `${respuestas.cardio_fijo.nombre} ${respuestas.cardio_fijo.minutos} minutos a ritmo ${respuestas.cardio_fijo.ritmo}, suave en los días de pierna` } : {}),

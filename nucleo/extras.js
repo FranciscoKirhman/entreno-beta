@@ -26,6 +26,11 @@ const REVISADOS = [
   ['extra_0247', 'curl_muneca_polea', 'Curl de muñeca en polea'],
   ['extra_0080', 'curl_inverso_barra', 'Curl inverso con barra'],
   ['extra_0472', 'elevacion_piernas_colgado', 'Elevación de piernas colgado'],
+  ['extra_2285', 'pullover_maquina', 'Pullover en máquina'],
+  ['extra_1451', 'fondos_maquina', 'Fondos sentado en máquina'],
+  ['extra_0604', 'encogimientos_maquina', 'Encogimiento de hombros en máquina'],
+  ['extra_0582', 'curl_femoral_rodillas', 'Curl femoral de rodillas en máquina'],
+  ['extra_0606', 'remo_t_maquina', 'Remo en T en máquina'],
 ];
 /** id del banco ampliado → id del catálogo revisado. */
 export const EXTRA_A_CATALOGO = Object.freeze(Object.fromEntries(REVISADOS.map(([extra, id]) => [extra, id])));

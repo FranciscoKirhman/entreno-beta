@@ -1,6 +1,8 @@
 // Tu progreso en un ejercicio, dentro de su ficha (como Hevy): el ritmo de las últimas semanas, un gráfico por medida
 // (carga más alta, máximo estimado, volumen, repeticiones o tiempo) por 3 meses, 1 año o todo, tu mejor peso para
 // cada número de repeticiones y el historial de cada sesión en que lo hiciste.
+import { enMaquina, nombreMaquina, ultimaMaquina } from '../nucleo/maquinas.js';
+import { maquinas, nombresMaquinas } from './maquinas-ui.js';
 import { E, esc, $, hoy, fechaCorta, coma, enUnidad, unidadPeso, peso, volumenTexto, seriesTexto, indice } from './comun.js';
 import { icono } from './iconos.js';
 import { nombreAsistente } from './cuestionario.js';
@@ -109,9 +111,14 @@ function graficoHtml(id, filas, medida, periodo, asistidoActual = false, nombreM
     nota: unaSola ? 'Tu primera marca. Desde la próxima sesión vas a ver aquí cómo cambia.' : 'Una sola sesión en este período. Elige uno más largo para ver la línea.' });
 }
 
+const elegidaMaquina = new Map();
 export function progresoEjercicioHtml(id, { asistido = false, conHistorial = false } = {}) {
-  const series = seriesAnotadas(E.sesiones, E.registro);
+  // Con más de una máquina, el progreso es el de una sola: la elegida aquí o la última que se usó (nucleo/maquinas.js).
+  const cuales = maquinas(id), maquina = cuales.includes(elegidaMaquina.get(id)) ? elegidaMaquina.get(id) : ultimaMaquina(E.sesiones, id);
+  const series = enMaquina(seriesAnotadas(E.sesiones, E.registro), id, maquina);
+  const chipsMaquina = cuales.length > 1 ? `<div class="chips-medida-hevy" role="group" aria-label="Qué máquina">${cuales.map(n => `<button type="button" class="chip-opcion" data-ver-maquina="${n}" aria-pressed="${n === maquina}">${esc(nombreMaquina(n, nombresMaquinas(id)))}</button>`).join('')}</div>` : '';
   const filas = porSesion(series, id, { asistido });
+  if (!filas.length && chipsMaquina) return `<section class="tarjeta" id="progreso-ejercicio"><h2>Tu progreso</h2>${chipsMaquina}<p class="pequeno suave">Todavía no anotas series en esta máquina.</p></section>`;
   if (!filas.length) return '';
   const medidas = medidasCon(filas, { asistido });
   const sel = elegido.get(id) || { medida: medidas.includes('e1rm') ? 'e1rm' : medidas[0], periodo: periodoInicial(filas, hoy()) };
@@ -127,7 +134,7 @@ export function progresoEjercicioHtml(id, { asistido = false, conHistorial = fal
   const textoSesion = f => (cardio ? f.series.map(s => textoCardio({ ...s, ejercicio_id: id }) || '').filter(Boolean).join(', ')
     : f.series.some(s => s.distancia_m != null) ? f.series.map(s => `${s.carga_kg ? `${peso(s.carga_kg)} × ` : ''}${s.distancia_m ?? '?'} m`).join(', ') : f.series.some(s => Number(s.carga_kg) > 0) ? seriesTexto(f.series) : f.series.map(s => (s.duracion_seg ? `${s.duracion_seg} s` : s.reps ?? '?')).join(', '));
   return `<section class="tarjeta" id="progreso-ejercicio">
-    <h2>Tu progreso</h2>
+    <h2>Tu progreso</h2>${chipsMaquina}
     ${medidas.length > 1 ? `<div class="chips-medida-hevy" role="group" aria-label="Qué medir">${medidas.map(m => `<button type="button" class="chip-opcion" data-medida="${m}" aria-pressed="${m === sel.medida}">${esc(nombre(m))}</button>`).join('')}</div>` : ''}
     <div id="grafico-ejercicio">${graficoHtml(id, filas, sel.medida, sel.periodo, asistido, nombre(sel.medida))}</div>
  <p class="pequeno suave gh-ritmo">${esc((cardio === 'pisos' ? textoRitmo(r, { asistido })?.replace(/repeticiones|repetición/g, 'pisos') : textoRitmo(r, { asistido })) || 'Con 3 sesiones en al menos 2 semanas vas a ver aquí tu ritmo de progreso.')}</p>
@@ -160,6 +167,7 @@ export function enlazarProgresoEjercicio(id, { asistido = false, ir = null, conH
     trazarGrafico(nueva.querySelector('.grafico-hevy'));
   };
   const actual = () => ({ medida: caja.querySelector('[data-medida][aria-pressed="true"]')?.dataset.medida, periodo: caja.querySelector('[data-periodo][aria-pressed="true"]')?.dataset.periodo });
+  caja.querySelectorAll('[data-ver-maquina]').forEach(b => b.onclick = () => { elegidaMaquina.set(id, Number(b.dataset.verMaquina)); repintar(b); });
   caja.querySelectorAll('[data-medida]').forEach(b => b.onclick = () => { elegido.set(id, { ...actual(), medida: b.dataset.medida }); repintar(b); });
   caja.querySelectorAll('[data-periodo]').forEach(b => b.onclick = () => { elegido.set(id, { ...actual(), periodo: b.dataset.periodo }); repintar(b); });
   // La medida elegida queda a la vista en la fila que se desliza.

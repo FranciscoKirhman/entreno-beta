@@ -2,6 +2,7 @@
 // propone subir, mantener o bajar cada carga (nucleo/progresion.js → ajustarSemana) y, cuando la persona
 // confirma, lo aplica a la semana siguiente. Funciona igual sin cuenta y con cuenta.
 import { unBrazoEn } from './brazos.js';
+import { maquinaEn, deMaquinaActual, deOtraMaquina } from './maquinas.js';
 import { estadoDelPlan } from './registrado.js';
 import { ajustarSemana } from './progresion.js';
 import { e1rm } from './motor-plan.js';
@@ -93,7 +94,9 @@ export function datosDeLaSemana({ plan, semana, sesiones = [], registro = {}, no
       const con = conReservaReportada(idx.map(i => series[i]), n.respuestas);
       idx.forEach((i, j) => { series[i] = con[j]; });
     }
-    registros.push(...series.map(s => ({ ...s, plantilla: dia.plantilla })));
+    // Lo hecho en otra máquina que la del peso del plan no lo sube ni lo baja (nucleo/maquinas.js).
+    const ajenos = ses ? deOtraMaquina(ses, sesiones, Object.fromEntries(dia.ejercicios.map(e => [e.ejercicio_id, e.carga_kg]))) : new Set();
+    registros.push(...series.filter(s => !ajenos.has(s.ejercicio_id)).map(s => ({ ...s, plantilla: dia.plantilla })));
     notasSemana.push(...delDia);
     dias.push({ fecha: dia.fecha, plantilla: dia.plantilla, foco: dia.foco, firme: dia.firme, series: series.length });
   }
@@ -104,13 +107,14 @@ export function datosDeLaSemana({ plan, semana, sesiones = [], registro = {}, no
  * Todas las series anotadas, de cualquier plan: las de "Terminar sesión" y, en los días sin sesión terminada, las
  * marcadas como hechas. Es el historial que usa el motor para partir el bloque siguiente con los pesos reales.
  * @param desde 'AAAA-MM-DD' opcional: solo desde esa fecha
+ * @param o.maquinaActual para estimar cargas: de cada ejercicio, solo lo de la última máquina (nucleo/maquinas.js)
  */
-export function seriesAnotadas(sesiones = [], registro = {}, desde = '') {
+export function seriesAnotadas(sesiones = [], registro = {}, desde = '', { maquinaActual = false } = {}) {
   const out = [];
   const conSesion = new Set(sesiones.map(s => s.fecha));
   for (const ses of sesiones) {
     if (ses.fecha < desde) continue;
-    for (const s of ses.series || []) if (s.ejercicio_id && esDeTrabajoGuardada(s)) out.push({ ...(unBrazoEn(ses, s.ejercicio_id) ? { brazos: 'uno' } : {}), fecha: ses.fecha, ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, distancia_m: s.distancia_m ?? null, rir: s.tipo === 'fallo' ? 0 : s.rir ?? null, rpe: s.rpe ?? null, ...(ses.lugar ? { lugar: ses.lugar } : {}) });
+    for (const s of ses.series || []) if (s.ejercicio_id && esDeTrabajoGuardada(s)) out.push({ ...(unBrazoEn(ses, s.ejercicio_id) ? { brazos: 'uno' } : {}), ...(maquinaEn(ses, s.ejercicio_id) > 1 ? { maquina: maquinaEn(ses, s.ejercicio_id) } : {}), fecha: ses.fecha, ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, distancia_m: s.distancia_m ?? null, rir: s.tipo === 'fallo' ? 0 : s.rir ?? null, rpe: s.rpe ?? null, ...(ses.lugar ? { lugar: ses.lugar } : {}) });
   }
   for (const [fecha, porEj] of Object.entries(registro)) {
     if (fecha < desde || conSesion.has(fecha)) continue;
@@ -119,7 +123,8 @@ export function seriesAnotadas(sesiones = [], registro = {}, desde = '') {
       for (const x of (lista || []).filter(y => y?.hecho && esDeTrabajo(y))) out.push({ fecha, ejercicio_id: id, carga_kg: x.kg ?? null, ...(POR_DISTANCIA.has(id) ? { reps: null, distancia_m: x.reps ?? null } : { reps: x.reps ?? null }), rpe: x.rpe ?? null, rir: tipoSerie(x) === 'fallo' ? 0 : x.rpe != null ? 10 - x.rpe : null });
     }
   }
-  return out.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0));
+  out.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0));
+  return maquinaActual ? deMaquinaActual(out) : out;
 }
 
 // Lo peor de la semana en cada ejercicio manda: si una vez se rompió la técnica, no sube.

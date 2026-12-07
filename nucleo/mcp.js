@@ -4,6 +4,7 @@
 // autentica y le pasa a esto un acceso a los datos de esa persona.
 //
 // Nada de lo que propone la IA se guarda sin pasar por el validador.
+import { deMaquinaActual } from './maquinas.js';
 import { contextoIA } from './contexto-ia.js';
 import { cicloParaIA } from './ciclo-siguiente.js';
 import { aplicarCambios, ESQUEMA_CAMBIOS } from './cambios.js';
@@ -58,7 +59,8 @@ const NOTA_GENERICA = /^Elige (un peso|la ayuda)/;
 /** La fecha de una sesión en Chile: cortar el texto ISO (UTC) pasaba al día siguiente lo entrenado después de las 21. */
 export const fechaSesion = s => s.fecha || (s.inicio ? new Date(s.inicio).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' }) : null);
 /** Las series de unas sesiones, cada una con la fecha de su sesión. */
-export const seriesConFecha = (sesiones = []) => sesiones.flatMap(s => (s.series || []).map(x => ({ ...x, fecha: fechaSesion(s) })));
+/** Las series con su fecha, para estimar cargas: de cada ejercicio, lo de la última máquina que usó (nucleo/maquinas.js). */
+export const seriesConFecha = (sesiones = []) => deMaquinaActual(sesiones.flatMap(s => (s.series || []).map(x => ({ ...x, fecha: fechaSesion(s) }))));
 const serieTexto = x => [x.duracion_seg ? `${x.duracion_seg}s` : x.distancia_m ? `${x.carga_kg ? `${x.carga_kg}kg ` : ''}${x.distancia_m}m` : `${x.carga_kg ?? 'pc'}x${x.reps ?? '?'}`,
   x.rir != null ? `rir${x.rir}` : '', x.rpe != null ? `rpe${x.rpe}` : '', x.tipo && x.tipo !== 'efectiva' && x.tipo !== 'normal' ? x.tipo : ''].filter(Boolean).join(' ');
 const sinAnio = f => fechaEnPalabras(f).replace(/ de \d{4}$/, '');
@@ -99,7 +101,7 @@ export function historialParaIA(sesiones = []) {
     const grupos = new Map();
     for (const x of [...(s.series || [])].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))) {
       const clave = x.ejercicio_id || x.ejercicio_nombre;
-      if (!grupos.has(clave)) grupos.set(clave, { id: x.ejercicio_id || null, nombre: x.ejercicio_nombre || null, series: [] });
+      if (!grupos.has(clave)) grupos.set(clave, { id: x.ejercicio_id || null, nombre: x.ejercicio_nombre || null, maquina: x.maquina || null, series: [] });
       grupos.get(clave).series.push(serie(x));
     }
     return sinVacios({ fecha: fechaSesion(s), titulo: s.titulo, duracion_min: s.duracion_min, notas: s.notas,

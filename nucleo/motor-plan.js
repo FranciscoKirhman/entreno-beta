@@ -826,7 +826,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     const encima = objetivoCardio > 0 && quiereCardio(r, indice);
     while (minutosDia({ ...dia, cardio: null }) > d.duracion_min && dia.ejercicios.length) {
       const protegido = e => (r.favoritos || []).includes(e.ejercicio_id) || (indice.porId.get(e.ejercicio_id)?.musculos_primarios || []).some(m => (r.musculos_prioridad || []).includes(m));
-      const candidatos = dia.ejercicios.filter(e => !favoritos.has(e.ejercicio_id) || e.series > 1);
+      const candidatos = dia.ejercicios.filter(e => !favoritos.has(e.ejercicio_id) || e.series > 2); // con 2 series, lo siguiente es sacarlo: un favorito se queda
       const resguardo = e => (protegido(e) || (principalDe.get(dia.plantilla) === e.ejercicio_id && e.series > 3 && d.nivel === 'avanzado') ? 1 : 0);
       const lista = candidatos.length ? candidatos : dia.ejercicios;
       const prio = e => (unicoCore(dia.ejercicios, e) ? 1.5 : esLumbar(e) && d.duracion_min >= 60 ? 2.5 : e.prioridad);

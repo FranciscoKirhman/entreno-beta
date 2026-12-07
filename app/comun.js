@@ -349,7 +349,7 @@ export const ctxNucleo = () => ({
   plan: E.plan, hoy: hoy(), respuestas: R(), derivados: D(), indice, evidencia: EVIDENCIA, consentimientos: E.consentimientos, indicaciones: E.indicaciones,
   hechas: hechasDelPlan(),
   // Series anotadas con fecha, para calcular el peso de un ejercicio cambiado (se arma solo si se usa).
-  get historial() { return seriesAnotadas(E.sesiones, E.registro); },
+  get historial() { return seriesAnotadas(E.sesiones, E.registro, '', { maquinaActual: true }); },
 });
 
 /** Cambia el plan local y, con cuenta, lo guarda en el servidor (que lo valida). */

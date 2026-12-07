@@ -2,6 +2,8 @@
 // imagen), cómo se hace y los errores comunes, tus marcas, por qué está en tu plan (con los papers que lo respaldan)
 // tu progreso (gráficos, ritmo e historial, en app/progreso-ejercicio.js) y con qué se puede cambiar. Se abre desde la
 // ⓘ de cada ejercicio y desde Progreso.
+import { maquinaEn, nombreIngles, nombreMaquina } from '../nucleo/maquinas.js';
+import { maquinas, nombresMaquinas } from './maquinas-ui.js';
 import { modoCardio, relojTexto, textoCardio } from '../nucleo/unidades.js';
 import { datoCambiado } from './datos-nube.js';
 import { E, R, D, C, TECNICA, EVIDENCIA, indice, hoy, esc, $, fechaCorta, coma, enUnidad, unidadPeso, peso, guardar, avisar, volumenTexto, ctxNucleo } from './comun.js';
@@ -113,7 +115,7 @@ function historialFichaHtml(id, seg) {
   const esf = x => (x.rpe != null ? ` @ ${coma(x.rpe)} rpe` : x.rir != null ? ` @ RIR ${coma(x.rir)}` : '');
   return `<ul class="historial-ficha">${dias.slice(0, 30).map(([f, xs]) => {
     const s = E.sesiones.find(y => y.fecha === f && (y.series || []).some(z => z.ejercicio_id === id));
-    const cab = `<span class="historial-ficha-titulo">${esc(s?.titulo || 'Sesión')}</span><span class="pequeno suave">${esc(fechaCorta(f))}${s?.hora ? `, ${esc(s.hora)}` : ''}</span>`;
+    const cab = `<span class="historial-ficha-titulo">${esc(s?.titulo || 'Sesión')}</span><span class="pequeno suave">${esc(fechaCorta(f))}${s?.hora ? `, ${esc(s.hora)}` : ''}${s && maquinas(id).length > 1 ? ` · ${esc(nombreMaquina(maquinaEn(s, id), nombresMaquinas(id)))}` : ''}</span>`;
     return `<li>
       ${s?.id ? `<button type="button" class="historial-ficha-cab" data-resumen-ficha="${esc(s.id)}">${cab}${icono('flecha', 'icono chevron')}</button>` : `<div class="historial-ficha-cab">${cab}</div>`}
       <div class="historial-ficha-tabla"><span class="cab">Serie</span><span class="cab">Peso y repeticiones</span>
@@ -199,6 +201,7 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     ${anim ? '<div class="ficha-animacion" id="ficha-animacion"></div>' : dibujo && !maquinaArriba ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
     ${anim && dibujo && !maquinaArriba ? `<details class="extra ficha-ilustracion"><summary>Ver la ilustración de las dos posiciones</summary><img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640" loading="lazy"></details>` : ''}
     <h1>${esc(ej.nombre)}</h1>
+    ${nombreIngles(ej) ? `<p class="ficha-ingles suave">En inglés: <span lang="en">${esc(nombreIngles(ej))}</span></p>` : ''}
     <p class="ficha-musculos-texto suave">${marca('principal')}Principal: ${esc(mayuscula(musculos(ej.musculos_primarios)))}${ej.musculos_secundarios.length ? `<br>${marca('secundario')}Secundarios: ${esc(mayuscula(musculos(ej.musculos_secundarios)))}` : ''}</p>
     ${ej.extra ? '<p><span class="chip chip-sin-revision">Banco ampliado · sin revisión profesional</span></p>' : ''}
     <p class="ficha-sub suave">${esc(ej.propio ? ['Creado por ti', ...ej.equipamiento.map(q => EQUIPO[q]).filter(Boolean).slice(0, 2)].join(' · ') : [...ej.equipamiento.map(q => EQUIPO[q]).filter(Boolean).slice(0, 2), ej.extra ? null : NIVEL[ej.nivel_minimo]].filter(Boolean).join(' · '))}</p>
