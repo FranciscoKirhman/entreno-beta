@@ -3,6 +3,8 @@
 import { e1rm, incrementoPara, deMaquina } from './motor-plan.js';
 import { esAsistido, comoLastre, PASO_LASTRE } from './catalogo.js';
 import { calidadPermiteSubir } from './notas.js';
+import { queCede, quedoPesado } from './bajo-rango.js';
+import { faseSemana } from './mesociclo.js';
 
 /** Kilos con coma decimal, como se escriben en Chile. */
 const kg = x => `${String(x).replace('.', ',')} kg`;
@@ -24,6 +26,7 @@ const comoLoPedido = (series, repsMax) => series.map(s => (s.comprobacion && Num
  * @param p.asistido   el peso es la ayuda de la máquina: progresar es bajarla (y el máximo estimado no aplica)
  * @param p.correccion lo que suele quedarle de más según su serie de comprobación (nucleo/comprobacion-rir.js): se suma
  *                     a la reserva anotada, salvo al fallo, y con 3 o más de sobra el salto es doble
+ * @param p.fase, p.compuesto la fase del bloque en que se hizo y si es un ejercicio grande (nucleo/bajo-rango.js)
  */
 export function ajustarEjercicio(p) {
   const correccion = p.correccion > 0 ? p.correccion : 0;
@@ -36,7 +39,7 @@ export function ajustarEjercicio(p) {
   return { ...r, motivo: `Según tu serie de comprobación, te quedan unas ${correccion} más de las que anotas. ${r.motivo}` };
 }
 
-function ajustarBase({ objetivo: o, hechas, semanas = [], subioRecien = false, incremento, calidad = null, asistido = false, correccion = 0, lastre = null }) {
+function ajustarBase({ objetivo: o, hechas, semanas = [], subioRecien = false, incremento, calidad = null, asistido = false, correccion = 0, lastre = null, fase = null, compuesto = false }) {
   if (asistido) return ajustarAsistido({ objetivo: o, hechas, subioRecien, incremento, calidad });
   // Si el plan no indicaba carga ("elige un peso"), la referencia es la más pesada que anotó.
   const carga = o.carga_kg ?? (Math.max(0, ...hechas.map(s => Number(s.carga_kg) || 0)) || null);
@@ -59,28 +62,35 @@ function ajustarBase({ objetivo: o, hechas, semanas = [], subioRecien = false, i
   const sobrabanMuchas = hechas.every(s => reserva(s) != null && reserva(s) >= 4);
   const bajoElRango = hechas.some(s => s.reps < o.reps_min);
 
+  // Semana de subir cargas: un ejercicio grande que quedó apenas bajo el rango, con la reserva pedida, sigue con su peso.
+  const bajas = hechas.filter(s => s.reps < o.reps_min);
+  if (carga && bajas.length && bajas.every(s => Number(s.carga_kg) === Number(carga) && reserva(s) != null && reserva(s) >= o.rir && queCede({ fase, compuesto }, o, s.reps, reserva(s)) === 'reps')) {
+    return mantener('fase_carga', 'Semana de subir cargas: cumpliste el esfuerzo y faltó poco para el rango. Mismo peso.');
+  }
+
   // Anclaje: si la carga nueva no salió limpia, se vuelve a la anterior una semana.
   if (subioRecien && bajoElRango && incremento) {
     return { accion: 'bajar_carga', carga_kg: carga - incremento, reps_min: o.reps_min, reps_max: o.reps_max, regla: 'anclaje',
       motivo: `Con ${kg(carga)} no salió el rango completo. Vuelves a ${kg(carga - incremento)} una semana antes de intentarlo de nuevo.` };
   }
 
-  // Pesado: con la carga pedida, la mitad o más de las series quedó bajo el rango con 1 de reserva o menos (o se bajó el
+  // Pesado: con la carga pedida, la mitad o más de las series quedó bajo el rango con 1 de reserva o menos, o con la pedida (o se bajó el
   // peso para terminar después de una así), y el máximo estimado de la sesión no da para el rango con la reserva pedida.
   // Baja lo que haga falta: al menos un escalón y como mucho un 15%. Si el máximo sí da (la caída fue por cansancio o por
   // poco descanso), se mantiene. Antes un peso que no salía se repetía igual la vez siguiente (en la beta, un rumano con
   // 40 que salió 10 y 6 a RPE 9,5, y la tercera con 30).
   if (incremento && carga) {
     const aCarga = hechas.filter(s => Number(s.carga_kg) === Number(carga));
-    const bajoDuro = aCarga.filter(s => s.reps < o.reps_min && reserva(s) != null && reserva(s) <= 1);
+    const bajoDuro = aCarga.filter(s => s.reps < o.reps_min && reserva(s) != null && (reserva(s) <= 1 || quedoPesado(o, s.reps, reserva(s))));
+    const casiAlFallo = bajoDuro.filter(s => reserva(s) <= 1).length; // con más reserva, tiene que ser más de la mitad
     const bajoElPeso = hechas.some(s => Number(s.carga_kg) > 0 && Number(s.carga_kg) < Number(carga));
-    if (bajoDuro.length && (bajoDuro.length * 2 >= aCarga.length || bajoElPeso)) {
+    if (bajoDuro.length && (casiAlFallo * 2 >= aCarga.length || bajoDuro.length * 2 > aCarga.length || bajoElPeso)) {
       const mejor = Math.max(...hechas.filter(s => Number(s.carga_kg) > 0 && Number(s.reps) > 0).map(e1rm));
       const alcanza = mejor / (1 + (o.reps_min + 1 + (o.rir ?? 2)) / 30);
       if (alcanza < carga) {
         const nueva = Math.max(Math.ceil((carga * 0.85) / incremento - 1e-9) * incremento, Math.min(carga - incremento, Math.floor(alcanza / incremento + 1e-9) * incremento));
         return { accion: 'bajar_carga', carga_kg: Number(nueva.toFixed(2)), reps_min: o.reps_min, reps_max: o.reps_max, regla: 'pesado',
-          motivo: `Con ${kg(carga)} las series quedaron bajo ${o.reps_min} casi al fallo. Bajas a ${kg(Number(nueva.toFixed(2)))} para hacer el rango con la reserva pedida.` };
+          motivo: `Con ${kg(carga)} las series quedaron bajo ${o.reps_min} ${casiAlFallo ? 'casi al fallo' : 'con la reserva pedida'}. Bajas a ${kg(Number(nueva.toFixed(2)))} para hacer el rango con la reserva pedida.` };
       }
     }
   }
@@ -266,6 +276,7 @@ export function ajustarTrasSesion({ plan, fecha, series, indice, lugar = null, h
     const r = ajustarEjercicio({
       objetivo: reanclado ? { ...base, carga_kg: usada } : base, hechas, semanas: historialSemanas[id] || [], subioRecien,
       incremento, calidad: calidades[id] || null, asistido, correccion, lastre: comoLastre(ej),
+      fase: faseSemana(plan, delDia?.semana), compuesto: ej.tipo === 'compuesto',
     });
     const inc = incremento || 2.5;
     const escalonAbajo = x => Number(Math.max(inc, Math.floor(x / inc + 1e-9) * inc).toFixed(2));
@@ -385,7 +396,7 @@ export function ajustarSemana({ plan, semana, registros, historialSemanas = {}, 
       const r = ajustarEjercicio({
         objetivo, hechas, semanas: historialSemanas[e.ejercicio_id] || [], subioRecien: subidas.has(e.ejercicio_id),
         incremento: ej ? incrementoPara(ej, lugar) : null,
-        calidad: calidades[e.ejercicio_id] || null, asistido: esAsistido(ej), correccion,
+        calidad: calidades[e.ejercicio_id] || null, asistido: esAsistido(ej), correccion, fase: faseSemana(plan, semana), compuesto: ej?.tipo === 'compuesto',
       });
       const aplica = !descarga && (!aceptar || aceptar.has(clave));
       if (!vistos.has(clave)) {

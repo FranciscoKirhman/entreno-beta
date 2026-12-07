@@ -137,7 +137,7 @@ export function organizarMas({ estado: anterior = null, ir = null, repintar = nu
   notas.className = 'mas-notas'; notas.setAttribute('aria-live', 'polite');
   raiz.replaceChildren(cabecera, notas, resumen, paneles);
   if (version) { version.classList.add('mas-version'); ajustes.append(version); }
-  if (ir) enlazarProgresoHevy(() => repintar?.(), () => ir('progreso'));
+  if (ir) enlazarProgresoHevy(() => repintar?.(), () => ir('progreso', { desde: 'perfil' }));
   resumen.querySelector('#mas-ver-progreso')?.addEventListener('click', () => ir('progreso', { desde: 'perfil' }));
   const volver = cabecera.querySelector('#mas-volver');
   const eventos = new AbortController();

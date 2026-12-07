@@ -8,6 +8,7 @@
 // peso de partida de cada ejercicio, nucleo/fatiga-sesion.js.
 import { SERIES_SESION } from './fatiga-sesion.js';
 import { repetidosDelDia } from './movimientos.js';
+import { queCede, quedoPesado } from './bajo-rango.js';
 
 export const SEGUNDOS_PARA_ACEPTAR = 10;
 const TRABAJO = new Set(['normal', 'fallo']);
@@ -68,10 +69,12 @@ export function leerNota(texto) {
  * @param o.restoMin minutos que todavía faltan de lo que no son pesas (cardio y core por hacer): no son tiempo libre
  * @param o.cambioPorNota (ejercicio_id, texto) => ejercicio del catálogo que la nota dice que se hace en su lugar
  *                  (nucleo/cambio-por-nota.js: "Va a ser incline level row"), o null
+ * @param o.fase    la fase del bloque: en semanas de subir cargas, un ejercicio grande que queda apenas bajo el rango con la
+ *                  reserva pedida sigue con su peso (nucleo/bajo-rango.js)
  * @returns {{propuestas: object[], hechas: {[musculo]: number}}}
  *   propuesta: {id, tipo, ejercicio_id, nombre, accion (lo que va a hacer), hecho (lo que hizo), motivo, cambio}
  */
-export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = null, disponibles = null, prioridad = [], candidato = null, alternativa = null, incrementoDe = () => 2.5, restoMin = 0, cambioPorNota = null } = {}) {
+export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = null, disponibles = null, prioridad = [], candidato = null, alternativa = null, incrementoDe = () => 2.5, restoMin = 0, cambioPorNota = null, fase = null } = {}) {
   const ejs = dia?.ejercicios || [];
   const filas = e => registro[e.ejercicio_id] || [];
   const hechasDe = e => filas(e).filter(s => s?.hecho && deTrabajo(s));
@@ -103,9 +106,15 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
   // Rendimiento bajo hoy: dos o más ejercicios con sus dos últimas series bajo el rango, o al fallo cuando se pedía
   // reserva. Entonces lo opcional (los accesorios que sumó el tiempo, prioridad 4) sale y no se agrega nada: "si digo 3
   // horas y mi performance es pésima, obvio habrá que modificar" (Francisco, 4 de noviembre de 2026).
+  // Las dos últimas bajo el rango. No cuentan las que van según lo pedido: con el peso recién bajado entre una y otra (ya se
+  // corrigió), o en una semana de subir cargas, donde menos repeticiones con el mismo peso es el plan.
+  const segunFase = (e, s) => reservaDe(s) != null && reservaDe(s) >= (e.rir ?? 0) && quedoPesado(e, s.reps, reservaDe(s))
+    && queCede({ fase, compuesto: porId.get(e.ejercicio_id)?.tipo === 'compuesto' }, e, s.reps, reservaDe(s)) === 'reps';
+  const bajoRango = (e, ult) => ult.length === 2 && ult.every(s => Number(s.reps) < (e.reps_min || 0))
+    && !(Number(ult[1].kg) > 0 && Number(ult[1].kg) < Number(ult[0].kg)) && !ult.every(s => segunFase(e, s));
   const flojo = e => {
     const ult = hechasDe(e).slice(-2);
-    return ult.length === 2 && (ult.every(s => Number(s.reps) < (e.reps_min || 0)) || ult.every(s => e.rir >= 1 && reservaDe(s) != null && reservaDe(s) <= 0));
+    return ult.length === 2 && (bajoRango(e, ult) || ult.every(s => e.rir >= 1 && reservaDe(s) != null && reservaDe(s) <= 0));
   };
   const flojos = ejs.filter(e => cuenta(porId.get(e.ejercicio_id)) && (e.unidad || 'reps') === 'reps' && flojo(e)).length;
 
@@ -148,7 +157,7 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
 
     // Las dos últimas series bajo el rango o al fallo pidiendo reserva: lo que queda ya no suma.
     const ult = h.slice(-2);
-    const bajo = ult.length === 2 && ult.every(s => Number(s.reps) < (e.reps_min || 0));
+    const bajo = bajoRango(e, ult);
     const alFallo = ult.length === 2 && ult.every(s => e.rir >= 1 && reservaDe(s) != null && reservaDe(s) <= 0);
     // Bajo el rango pero sin llegar al fallo, y con dos o más series por hacer: el peso quedó alto. Se baja cerca de
     // un 10% y se sigue, en vez de perder las series que quedan (revisión del 11 de noviembre de 2026).

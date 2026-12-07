@@ -269,6 +269,20 @@ const VISTAS_CON_PLAN = ['hoy', 'entrenar', 'rutina', 'semana', 'progreso', 'che
 // Cuatro pestañas: Entrenar (la sesión de hoy y el plan como rutinas, como Hevy), Coach, Mi plan (con Progreso, Semana y
 // el siguiente ciclo adentro) y Perfil (Más).
 const PESTANA = { eleccion: 'entrenar', hoy: 'entrenar', resumen: 'entrenar', rutina: 'entrenar', semana: 'miplan', banco: 'miplan', checkin: 'entrenar', plan: 'miplan', perfil: 'mas', seccion: 'mas', progreso: 'miplan', pasado: 'miplan', datos: 'mas', entrenador: 'mas', };
+/** De dónde se abrió una ficha o un resumen. La ficha abierta desde un resumen cuenta como el resumen. */
+const origenDe = extra => (extra?.desde === 'resumen' ? extra.vuelta?.desde : extra?.desde);
+/** La pestaña que se marca. El resumen al terminar la sesión no trae origen: es de Entrenar (antes no se marcaba ninguna). */
+function pestanaDe(vista, extra, { dePerfil = false, seccionDesde = null } = {}) {
+  const base = ['ejercicio', 'resumen'].includes(vista) ? origenDe(extra) || 'entrenar' : vista;
+  if (dePerfil && ['progreso', 'pasado'].includes(base)) return 'mas';
+  return base === 'seccion' && seccionDesde === 'miplan' ? 'miplan' : PESTANA[base] || base;
+}
+/** Si Progreso se abrió desde Perfil. Se conserva al ir a una ficha, un resumen o un día pasado y volver. */
+function sigueDePerfil(antes, vista, extra) {
+  if (vista === 'progreso') return extra?.desde ? extra.desde === 'perfil' : antes;
+  return antes && (vista === 'pasado' || (['ejercicio', 'resumen'].includes(vista) && origenDe(extra) === 'progreso'));
+}
+let progresoDePerfil = false;
 let antesDeFicha = null, finEntrada = null, extraActual = null, primeraVista = true, retornoInicial = null;
 let planConImagenes;
 function ir(vista, extra) {
@@ -289,11 +303,13 @@ function ir(vista, extra) {
   if (vista === 'ejercicio' && anterior !== 'ejercicio') antesDeFicha = { vista: anterior, y: scrollY, id: extra?.id };
   const volviendo = anterior === 'ejercicio' && antesDeFicha?.vista === vista ? antesDeFicha : null;
   if (vista !== 'ejercicio') antesDeFicha = null;
+  progresoDePerfil = sigueDePerfil(progresoDePerfil, vista, extra);
+  if (vista === 'progreso' && progresoDePerfil) extra = { ...extra, desde: 'perfil' };
   // Un mensaje que se manda al abrir el Coach se manda una vez: repintar o volver a abrir la app no lo repite.
   extraActual = vista === 'coach' && (typeof extra === 'string' || extra?.plan) ? null : extra;
   E.vista = vista; guardar();
   $('nav').hidden = !E.plan || E.plan.bloqueado;
-  const pestana = ['ejercicio', 'resumen'].includes(vista) ? PESTANA[extra?.desde] || extra?.desde || 'hoy' : vista === 'seccion' && E.seccionDesde === 'miplan' ? 'miplan' : vista === 'progreso' && extra?.desde === 'perfil' ? 'mas' : PESTANA[vista] || vista;
+  const pestana = pestanaDe(vista, extra, { dePerfil: progresoDePerfil, seccionDesde: E.seccionDesde });
   document.querySelectorAll('#nav [data-ir]').forEach(b => b.setAttribute('aria-current', String(b.dataset.ir === pestana)));
   if (E.plan && !E.plan.bloqueado) { proponerDescargaSiToca(); proponerSemanaAMediasSiToca(); proponerTiempoSiToca(); }
   marcarNovedadCoach();

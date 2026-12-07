@@ -123,9 +123,10 @@ body.con-mini-sesion #vista-coach .coach-abajo{bottom:calc(var(--coach-redaccion
 
 /* Sin teclado: con pocos mensajes, el chat queda abajo junto a la caja (como Mensajes), no arriba con un hueco al medio.
    El alto mínimo es la pantalla menos lo que main reserva arriba y abajo (app/estilos.css). */
-#vista-coach{display:flex;flex-direction:column;min-height:calc(100svh - env(safe-area-inset-top,0px) - 12px - var(--coach-redaccion-alto,100px) - var(--coach-menu-distancia,78px) - 20px)}
+#vista-coach{display:flex;flex-direction:column;min-height:calc(100svh - env(safe-area-inset-top,0px) - 12px - var(--coach-redaccion-alto,100px) - var(--coach-menu-distancia,78px) - 20px - var(--coach-mini,0px))}
 #vista-coach>*{flex-shrink:0}
-body:has(.barra #modo:not([hidden])) #vista-coach{min-height:calc(100svh - var(--barra-alto,calc(env(safe-area-inset-top,0px) + 34px)) - 12px - var(--coach-redaccion-alto,100px) - var(--coach-menu-distancia,78px) - 20px)}
+body.con-mini-sesion{--coach-mini:64px} /* la sesión minimizada también ocupa: sin restarla, el Coach abría corrido y cortado arriba */
+body:has(.barra #modo:not([hidden])) #vista-coach{min-height:calc(100svh - var(--barra-alto,calc(env(safe-area-inset-top,0px) + 34px)) - 12px - var(--coach-redaccion-alto,100px) - var(--coach-menu-distancia,78px) - 20px - var(--coach-mini,0px))}
 #vista-coach>.chat{margin-top:auto}
 
 /* Con el teclado abierto (app/coach-ui.js, prepararRedaccion): el chat ocupa justo la zona visible sobre el teclado y

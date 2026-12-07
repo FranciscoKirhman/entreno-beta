@@ -1,5 +1,6 @@
 // Cada serie: esfuerzo (RPE o RIR), fallo, qué priorizar si no salen las repeticiones o la reserva sale
 // distinta, y un consejo para la serie siguiente. Ver contenido/evidencia/00-principios.md, sección 4.
+import { queCede, quedoPesado } from './bajo-rango.js';
 
 /** Opciones de esfuerzo: una sola lista con las dos escalas (RPE = 10 − RIR), como en Hevy. */
 export const ESFUERZO = [
@@ -22,18 +23,13 @@ export function reservaDe(s) {
 }
 
 /**
- * Qué priorizar cuando las repeticiones y la reserva no calzan.
- * - Reserva (RIR): en los ejercicios grandes, para principiantes, con alerta médica o con una molestia en la zona.
- *   Es más seguro y la técnica no se rompe; llegar al fallo no da más músculo.
- * - Repeticiones: en los aislados de quien ya entrena, donde acercarse más al fallo tiene poco riesgo.
+ * Qué hacer cuando no salen las repeticiones: la reserva manda siempre, y qué cede (peso o repeticiones) lo decide la
+ * fase del bloque (nucleo/bajo-rango.js). Antes, en los aislados pedía completar el rango "aunque te quede menos reserva".
  */
-export function prioridadEsfuerzo(e, ej, d = {}, zonasConMolestia = []) {
-  const grande = ej?.tipo === 'compuesto';
-  const cuidado = d.nivel === 'principiante' || (d.rir_minimo ?? 0) >= 3 || (ej?.carga_articular || []).some(a => zonasConMolestia.includes(a));
-  if (grande || cuidado || e.unidad === 'seg' || e.unidad === 'm') {
-    return { prioriza: 'rir', texto: `Prioriza la reserva: deja ${e.rir} repeticiones sin hacer. Si con ${e.rir} en reserva no llegas a ${e.reps_min}, para ahí y no fuerces; es mejor una repetición menos que llegar al fallo.` };
-  }
-  return { prioriza: 'reps', texto: `Prioriza las repeticiones: completa ${e.reps_min} a ${e.reps_max} aunque te quede menos reserva. En la última serie puedes llegar cerca del fallo.` };
+export function prioridadEsfuerzo(e, ej) {
+  const base = `Para con ${e.rir} en reserva aunque no llegues a ${e.reps_min}.`;
+  if (e.unidad === 'seg' || e.unidad === 'm') return { prioriza: 'rir', texto: `${base} Es mejor eso que llegar al fallo.` };
+  return { prioriza: 'rir', texto: `${base} La app ajusta lo que sigue: ${ej?.tipo === 'compuesto' ? 'en semanas de subir cargas, si faltó poco, mismo peso y menos repeticiones; en las demás, menos peso' : 'baja el peso para que vuelvas al rango'}.` };
 }
 
 /**
@@ -49,6 +45,8 @@ export function prioridadEsfuerzo(e, ej, d = {}, zonasConMolestia = []) {
  *                   la reserva anotada, salvo al fallo
  * @param o.tecnica  'tecnica' o 'rango' si el ejercicio va con la técnica primero (nucleo/tecnica-primero.js): aunque
  *                   sobre, el peso no sube hoy
+ * @param o.fase, o.compuesto la fase del bloque (nucleo/mesociclo.js) y si el ejercicio es grande: deciden qué cede cuando se
+ *                   cumple el esfuerzo sin llegar al rango (nucleo/bajo-rango.js)
  * @returns {{tipo, texto, kg?}} kg: el peso sugerido para la serie siguiente, que la app deja en gris
  */
 export function consejoSerie(e, s, incremento = null, o = {}) {
@@ -65,7 +63,7 @@ export function consejoSerie(e, s, incremento = null, o = {}) {
     : { tipo: 'mantener', texto: 'Te sobró, pero hoy va la técnica primero: mismo peso. Si sale limpia, haz una repetición más o baja en 3 segundos.' };
 }
 
-function consejoConContexto(e, s, incremento = null, { asistido = false, lastre = false, previas = [], quedan = null } = {}) {
+function consejoConContexto(e, s, incremento = null, { asistido = false, lastre = false, previas = [], quedan = null, fase = null, compuesto = false } = {}) {
   const c = consejoSolo(e, s, incremento, { asistido, lastre });
   if (!c || quedan == null) return c;
   const r = reservaDe(s), reps = Number(s.reps), kg = Number(s.kg);
@@ -73,6 +71,7 @@ function consejoConContexto(e, s, incremento = null, { asistido = false, lastre 
   if (quedan === 0) {
     const misma = corporalDe(s, incremento, asistido) ? 'la próxima vez apunta a lo mismo.' : `la próxima vez parte con la misma ${asistido ? 'ayuda' : 'carga'}.`;
     const cierre = c.tipo === 'bien' ? 'Justo lo pedido.' : c.tipo === 'subir' ? `Te sobró: ${proximaVez(s, incremento, { asistido, lastre })}`
+      : c.cumplido && kg > 0 && !asistido && queCede({ fase, compuesto }, e, reps, r) === 'peso' ? `Cumpliste el esfuerzo y no llegaste a ${e.reps_min}: con todas las series de hoy veo el peso de la próxima.`
       : pasada || s.fallo ? `Terminaste más cerca del fallo que lo pedido: ${misma}` : `Quedaste bajo el rango: ${misma}`;
     return { tipo: c.tipo, texto: `Listo con este ejercicio. ${cierre}` };
   }
@@ -104,6 +103,17 @@ function consejoConContexto(e, s, incremento = null, { asistido = false, lastre 
     const o = rango(reps);
     return { tipo: 'mantener', texto: `Te salieron ${reps}, igual que la anterior: con ${r ?? 0} de reserva de verdad, lo normal es que esta baje. Mantén ${n(kg)} kg; puede que te quede más de lo que anotas.`, reps: o.reps, rango: o.rango };
   }
+  if (c.cumplido && !caidaFuerte) {
+    // En semanas de subir cargas el peso se queda. También si el peso que correspondía está más cerca del de ahora que
+    // del escalón de abajo: por una repetición no se baja un disco por lado.
+    const justo = kg * (1 + (reps + r) / 30) / (1 + (e.reps_min + (e.rir ?? 0)) / 30);
+    const porFase = queCede({ fase, compuesto }, e, reps, r) === 'reps';
+    if (porFase || kg - justo < incremento / 2 || kg <= incremento) {
+      const lo = Math.max(1, reps - 1), meta = lo === reps ? `${reps}` : `${lo} a ${reps}`;
+      return { tipo: 'mantener', cumplido: true, reps: lo, rango: [lo, reps], verRango: true,
+        texto: porFase ? `Cumpliste el esfuerzo. Esta semana manda el peso: sigue con ${n(kg)} kg y haz ${meta}.` : `Cumpliste el esfuerzo${kg <= incremento ? '' : ' y faltó poco'}: sigue con ${n(kg)} kg y haz ${meta}.` };
+    }
+  }
   // Más duro de lo pedido dos veces, o con las repeticiones cayendo: se baja un 5% (al menos un escalón), que es lo que
   // pierde la fuerza entre series cuando se va cerca del fallo. El peso queda en gris en la serie siguiente.
   if (c.tipo === 'bajar' || (pasada && (otraVez || cayeron)) || caidaFuerte) {
@@ -119,6 +129,7 @@ function consejoConContexto(e, s, incremento = null, { asistido = false, lastre 
       : otraVez ? `Dos series seguidas más cerca del fallo que lo pedido (${e.rir} en reserva)` : `Bajaron las repeticiones y quedaste más cerca del fallo que lo pedido (${e.rir} en reserva)`;
     // Las repeticiones en gris también siguen: con menos peso, apuntar a lo que salió (dentro del rango), no al tope.
     const o = rango(reps);
+    if (c.cumplido && !caidaFuerte) return { tipo: 'bajar', cumplido: true, verRango: true, texto: `Cumpliste el esfuerzo, pero ${n(kg)} kg quedó pesado. Sigue con ${n(nuevo)} kg.`, kg: nuevo, reps: o.reps, rango: o.rango };
     return { tipo: 'bajar', texto: `${por}. La siguiente con ${n(nuevo)} kg para ${o.texto} repeticiones: te lo dejé en gris.`, kg: nuevo, reps: o.reps, rango: o.rango };
   }
   if (c.tipo === 'subir') {
@@ -191,7 +202,11 @@ function consejoSolo(e, s, incremento = null, { asistido = false, lastre = false
   if (e.reps_max && reps > e.reps_max && r != null && r < e.rir) return { tipo: 'subir', liviano: true, texto: `Te pasaste del rango (${reps}, el tope es ${e.reps_max}): el peso quedó liviano aunque llegaste cerca del fallo. En la siguiente serie ${mas}.` };
   if (s.fallo && e.rir >= 1) return { tipo: 'bajar', texto: `Llegaste al fallo y el plan pedía dejar ${e.rir}. En la siguiente serie ${antes}.` };
   if (reps < e.reps_min && r != null && r < e.rir) return { tipo: 'bajar', texto: `No llegaste a ${e.reps_min} y quedaste más cerca del fallo de lo pedido: ${menos ? `${menos} para la siguiente` : 'en la siguiente haz 1 a 2 repeticiones menos'}.` };
-  if (reps < e.reps_min && (r == null || r >= e.rir)) return { tipo: 'mantener', texto: `Paraste antes del rango con reserva de sobra. Si te sentías bien, en la siguiente intenta llegar a ${e.reps_min}.` };
+  if (reps < e.reps_min && r == null) return { tipo: 'mantener', texto: `Quedaste bajo ${e.reps_min}. Anota el esfuerzo y ajusto lo que sigue.` };
+  // Cumplió la reserva y no llegó: el peso quedó alto. Antes se leía como "reserva de sobra" y solo bajaba al pasarse del
+  // esfuerzo (Francisco, 7 de diciembre de 2026, con 40 × 7 a RPE 9 pidiendo 10 a 15 a RPE 9).
+  if (quedoPesado(e, reps, r)) return { tipo: 'bajar', cumplido: true, texto: `Cumpliste el esfuerzo, pero quedó pesado: ${menos || 'haz menos repeticiones'}.` };
+  if (reps < e.reps_min) return { tipo: 'mantener', texto: `Paraste antes con reserva de sobra. En la siguiente llega a ${e.reps_min}.` };
   if (reps > e.reps_max && (r == null || r >= e.rir)) return { tipo: 'subir', texto: `Te pasaste del rango con reserva: en la siguiente serie ${mas}.` };
   if (r != null && r > e.rir + 1.5) return { tipo: 'subir', texto: `Te sobraban más repeticiones de las pedidas: ${mas} o haz más repeticiones.` };
   if (r != null && r < e.rir - 1.5) return { tipo: 'bajar', texto: `Quedaste mucho más cerca del fallo que lo pedido (${e.rir} en reserva): ${menos ? `${menos} para la siguiente` : 'en la siguiente haz 1 a 2 repeticiones menos'}.` };
@@ -209,7 +224,12 @@ function consejoCorporal(e, reps, r, fallo, lastre) {
     : `En la siguiente haz más, hasta ${e.reps_max}, o ${MAS_LENTA}.`;
   if (fallo && e.rir >= 1) return { tipo: 'bajar', texto: `Llegaste al fallo y el plan pedía dejar ${e.rir}. En la siguiente serie para 1 a 2 repeticiones antes.` };
   if (reps < e.reps_min && r != null && r < e.rir) return { tipo: 'bajar', texto: `No llegaste a ${e.reps_min} y quedaste más cerca del fallo de lo pedido. En la siguiente para con ${e.rir} en reserva, aunque salgan menos.` };
-  if (reps < e.reps_min && (r == null || r >= e.rir)) return { tipo: 'mantener', texto: `Paraste antes del rango con reserva de sobra. Si te sentías bien, en la siguiente intenta llegar a ${e.reps_min}.` };
+  if (reps < e.reps_min && r == null) return { tipo: 'mantener', texto: `Quedaste bajo ${e.reps_min}. Anota el esfuerzo y ajusto lo que sigue.` };
+  if (quedoPesado(e, reps, r)) {
+    const lo = Math.max(1, reps - 1);
+    return { tipo: 'mantener', cumplido: true, reps: lo, rango: [lo, reps], verRango: true, texto: `Cumpliste el esfuerzo. Sigue igual, sin llegar al fallo: ${lo === reps ? reps : `${lo} a ${reps}`}.` };
+  }
+  if (reps < e.reps_min) return { tipo: 'mantener', texto: `Paraste antes con reserva de sobra. En la siguiente llega a ${e.reps_min}.` };
   if (reps > e.reps_max && (r == null || r >= e.rir)) return { tipo: 'subir', texto: `Te pasaste del rango con reserva. ${sobra}` };
   if (r != null && r > e.rir + 1.5) return { tipo: 'subir', texto: `Te sobraban más repeticiones de las pedidas. ${sobra}` };
   if (r != null && r < e.rir - 1.5) return { tipo: 'bajar', texto: `Quedaste mucho más cerca del fallo que lo pedido (${e.rir} en reserva). En la siguiente para 1 a 2 repeticiones antes.` };

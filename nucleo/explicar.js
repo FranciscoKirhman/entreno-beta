@@ -72,8 +72,7 @@ export function explicarEjercicio(p) {
   agregar(`¿Por qué dejar ${e.rir} repeticiones de reserva?`, 'No se ha demostrado que llegar al fallo momentáneo siempre produzca más hipertrofia. Dejamos reserva para regular el esfuerzo; no significa que todos los valores de reserva den el mismo resultado.', seccion(evidencia, P, 'Cerca del fallo'));
 
   // Qué priorizar si no calzan repeticiones y reserva
-  const zonas0 = (r.lesiones || []).filter(l => l.activa !== false).map(l => l.region);
-  const pr = prioridadEsfuerzo(e, ej, p.derivados || {}, zonas0);
+  const pr = prioridadEsfuerzo(e, ej);
   agregar('¿Qué priorizo si no me salen las repeticiones?', pr.texto, seccion(evidencia, P, 'Cerca del fallo'));
 
   // Descanso

@@ -27,6 +27,9 @@ function faseDe(plan, n) {
   return !ahora || !antes || ahora > antes ? 'volumen' : ahora < antes ? 'intensidad' : 'carga';
 }
 
+/** La fase de una semana del plan, o null sin bloque. La usa lo que decide entre bajar el peso o las repeticiones. */
+export const faseSemana = (plan, semana) => (valido(plan) && semana >= 1 && semana <= plan.semanas ? faseDe(plan, semana) : null);
+
 export function estadoMesociclo(plan, hoy) {
   if (!valido(plan)) return null;
   const desde = dias(plan.inicio, hoy);

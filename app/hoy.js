@@ -16,6 +16,7 @@ import { checklist } from '../nucleo/suplementos.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { incrementoPara, cargaSugerida, registrosParaCarga, prescripcion, repsObjetivo, lugaresDe, conDosMancuernas, deMaquina, delMismoLugar } from '../nucleo/motor-plan.js';
 import { prioridadEsfuerzo, consejoSerie } from '../nucleo/series.js';
+import { faseSemana } from '../nucleo/mesociclo.js';
 import { ajusteDelDia, previasDeHoy } from '../nucleo/fatiga-sesion.js';
 import { redDePeso } from '../nucleo/red-peso.js';
 import { pesoDePartida, textoPartida } from '../nucleo/peso-partida.js';
@@ -1147,7 +1148,7 @@ function vivaDe(dia, f) {
   const restoMin = minutosRestantes({ ejercicios: dia.ejercicios.filter(noPesas), cardio: dia.cardio }, hechasDelDia(E.registro[f] || {}), Boolean(marcaCardio?.hecho), factorRitmo());
   const v = sesionViva({ ...dia, ejercicios: dia.ejercicios.map(e => enSuMaquina(e, dia, f)) }, E.registro[f] || {}, { notas, porId: indice.porId, minutos: avance(dia).cifras.minutos, disponibles, restoMin,
     prioridad: R().musculos_prioridad || [], candidato, alternativa, incrementoDe: ej => incrementoPara(ej, lugar),
-    cambioPorNota: (id, texto) => ejercicioDeNota(texto, indice, id) });
+    cambioPorNota: (id, texto) => ejercicioDeNota(texto, indice, id), fase: faseSemana(E.plan, dia.semana) });
   const ya = { ...(E.vivaNo?.[f] || {}), ...(E.vivaHecho?.[f] || {}) };
   // Un ajuste de tiempo que espera a verse no pisa lo que cambió mientras tanto: se calcula de nuevo con lo de ahora.
   // Con más de 3 series hechas ya no se propone (propuestaTiempo), y la sesión sigue como va.
@@ -1360,6 +1361,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   let kgHoy = null; // el último peso escrito hoy en una serie de trabajo: pasa a ser el gris de las siguientes
   let repsHoy = null; // las repeticiones que sugirió el consejo de la última serie hecha
   let repsAconsejadas = null; // solo si el consejo pidió un número distinto: ahí el gris muestra ese y no el rango
+  let rangoAconsejado = null; // el rango que pidió ese consejo, si se muestra entero ("10 a 12")
   let siguiente = null; // la primera serie de trabajo por hacer, con sus repeticiones en gris (para "Para aquí")
   // Un ajuste en vivo que cambió el peso (nota "pesado", "fácil"…): manda en las filas que quedan.
   let ajusteKg = Object.values(E.vivaHecho?.[f] || {}).filter(h => h.ejercicio_id === e.ejercicio_id && h.carga_kg != null).sort((a, b) => b.t - a.t)[0] || null;
@@ -1393,10 +1395,10 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     if (sug?.prueba && r.hecho && r.consejo?.kg != null) kgHoy = r.consejo.kg; // lo que dijo la serie de prueba, también
     if (trabajo && r.hecho && ajusteKg && (r.t || 0) > ajusteKg.t) ajusteKg = null; // ya se hizo una serie después del ajuste
     const repsGris = seg ? e.reps_min : trabajo && repsHoy != null ? repsHoy : dist ? e.reps_max : trabajo ? repsObjetivoDe(e, kgGris, f, dia) : sug?.reps ?? null;
-    // El récord al alcance, para buscarlo cuando conviene: solo en la serie que sigue de toda la sesión (una frase a la
+    // El récord al alcance, para buscarlo cuando conviene (no si se acaba de pedir menos por cumplir el esfuerzo): solo en la serie que sigue de toda la sesión (una frase a la
     // vez en pantalla), con la sesión empezada, y si queda a dos repeticiones o menos de las pedidas.
     let alcance = '';
-    if (trabajo && !r.hecho && brazos !== 'uno' && !siguiente && t !== 'fallo' && !seg && !dist && e.ejercicio_id && enCurso(f) && esElQueSigue(dia, f, k)) {
+    if (trabajo && !r.hecho && !rangoAconsejado && brazos !== 'uno' && !siguiente && t !== 'fallo' && !seg && !dist && e.ejercicio_id && enCurso(f) && esElQueSigue(dia, f, k)) {
       const comoSerie = x => ({ carga_kg: x.kg ?? null, reps: x.reps ?? null });
       const antes = [...seriesAqui(e.ejercicio_id, dia, {}).filter(x => x.ejercicio_id === e.ejercicio_id && x.fecha <= f && x.brazos !== 'uno'),
         ...filas.slice(0, i).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(comoSerie)];
@@ -1406,10 +1408,10 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     // Lo que se ve en gris: el rango del plan ("6 a 8"), no un solo número (Francisco, 11 de noviembre de 2026). Si
     // el consejo de la serie anterior ya pidió un número para esta, se ve ese. Al marcar sin escribir se sigue
     // guardando el número calculado (repsGris), que queda a la vista en el campo.
-    const conRango = trabajo && !seg && !dist && repsAconsejadas == null && e.reps_min != null && e.reps_max != null && Number(e.reps_max) > Number(e.reps_min);
-    const repsVista = conRango ? `${e.reps_min} a ${e.reps_max}` : seg ? relojTexto(repsGris) : repsGris ?? '';
+    const conRango = trabajo && !seg && !dist && Boolean(rangoAconsejado || (repsAconsejadas == null && e.reps_min != null && e.reps_max != null && Number(e.reps_max) > Number(e.reps_min)));
+    const repsVista = conRango ? rangoAconsejado || `${e.reps_min} a ${e.reps_max}` : seg ? relojTexto(repsGris) : repsGris ?? '';
     if (trabajo && !r.hecho && !siguiente) siguiente = { etiqueta: etiq[i], reps: repsGris };
-    if (trabajo && r.hecho) { repsHoy = repsTrasSerie(r); repsAconsejadas = r.consejo?.reps ?? null; }
+    if (trabajo && r.hecho) { repsHoy = repsTrasSerie(r); repsAconsejadas = r.consejo?.reps ?? null; rangoAconsejado = r.consejo?.verRango && r.consejo.rango[1] > r.consejo.rango[0] ? r.consejo.rango.join(' a ') : null; }
     const parPrev = prev && prevLados ? prevLados[iTrabajo - 1] : null;
     const antes = prev && parPrev ? (seg ? `${parPrev[0]}·${parPrev[1]} s` : `${prev.carga_kg != null ? `${coma(enUnidad(visto(prev.carga_kg)))} × ` : ''}${parPrev[0]}·${parPrev[1]}`)
       : prev ? (seg ? ((prev.duracion_seg ?? prev.reps) != null ? `${prev.duracion_seg ?? prev.reps} s` : '')
@@ -1707,7 +1709,7 @@ function enlazar(ir, dia) {
     }
     const paso = ej ? kgVisto(incrementoPara(ej, lugar), modo) ?? (comoLastre(ej) && Number(r.kg) > 0 ? PASO_LASTRE : null) : null;
     return deTrabajo(tipoDe(r)) ? consejoSerie(e, { ...r, fallo: tipoDe(r) === 'fallo' }, paso, { asistido: esAsistido(ej), lastre: comoLastre(ej) || Boolean(ej && indice.porId.has(`${ej.id}_lastre`)), previas, quedan,
-      tecnica: extrasHoy.tecnica.get(e.ejercicio_id) || null, correccion: extrasHoy.correccion }) : null;
+      tecnica: extrasHoy.tecnica.get(e.ejercicio_id) || null, correccion: extrasHoy.correccion, fase: faseSemana(E.plan, dia.semana), compuesto: ej?.tipo === 'compuesto' }) : null;
   };
 
   // Escribir kilos (o libras) y repeticiones: se guarda en kilos, sin volver a dibujar.
@@ -2282,7 +2284,6 @@ function enlazar(ir, dia) {
     const ej = indice.porId.get(e.ejercicio_id);
     const g = grupos(dia.ejercicios)[k];
     const desc = g ? descansoVuelta(dia.ejercicios, g) : descansoDe(e, k);
-    const lesiones = (R().lesiones || []).filter(l => l.activa !== false).map(l => l.region);
     // Trece opciones juntas no se leen (informe del usuario nuevo, 6 dic 2026): tres grupos cortos. Las notas y lo que
     // quita el ejercicio van en una opción cada uno; los videos están en Cómo se hace.
     abrirHoja({
@@ -2317,7 +2318,7 @@ function enlazar(ir, dia) {
           ], alElegir: x => (x === 'fija' ? editarNotaFija(e, b) : abrirComoTeFue(e, id, b)) });
         }
         else if (v === 'superserie') superserie(id, b);
-        else if (v === 'prioriza') abrirHoja({ titulo: 'Si no te salen las repeticiones', nota: prioridadEsfuerzo(e, ej, D(), lesiones).texto, volver: b, opciones: [{ valor: 'ok', icono: icono('visto'), clase: 'confirmar', nombre: 'Entendido' }], alElegir: () => {} });
+        else if (v === 'prioriza') abrirHoja({ titulo: 'Si no te salen las repeticiones', nota: prioridadEsfuerzo(e, ej).texto, volver: b, opciones: [{ valor: 'ok', icono: icono('visto'), clase: 'confirmar', nombre: 'Entendido' }], alElegir: () => {} });
         else if (v === 'preguntar') ir('coach', { ejercicio: e.ejercicio_id, nombre: nombreDe(e) });
         else if (v === 'quitar') {
           const soloHoy = () => proponerEdicion({ tipo: 'quitar', ejercicio: id }, { volver: b, alCambiar: repintar });
