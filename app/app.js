@@ -259,6 +259,11 @@ function vistaInicio() {
   mostrarMensaje();
 }
 
+function vistaConError(reintentar) {
+  $('app').innerHTML = `<section class="tarjeta" role="alert"><h1>No pude abrir esta pantalla</h1><p>Lo que anotaste sigue guardado.</p><button type="button" class="boton primario" id="reintentar-vista">Reintentar</button></section>`;
+  $('reintentar-vista').onclick = reintentar;
+}
+
 // ── Navegación ──────────────────────────────────────────────────────────────
 const VISTAS_CON_PLAN = ['hoy', 'entrenar', 'rutina', 'semana', 'progreso', 'checkin', 'plan', 'resumen', 'eleccion', 'miplan'];
 // Cuatro pestañas: Entrenar (la sesión de hoy y el plan como rutinas, como Hevy), Coach, Mi plan (con Progreso, Semana y
@@ -303,7 +308,9 @@ function ir(vista, extra) {
   // Al volver atrás, la pantalla queda a la altura donde se dejó (la misma que se vio debajo al deslizar).
   const vuelta = vista !== anterior && (esVuelta(anterior, vista) || volviendoConGesto());
   if (vista !== anterior) recordarPantalla(anterior, $('app'));
-  (vistas[vista] || vistaInicio)();
+  // Si una pantalla falla, se dice: antes el menú marcaba la pestaña nueva y se seguía viendo la anterior (7 dic 2026).
+  try { (vistas[vista] || vistaInicio)(); }
+  catch (error) { console.error(error); vistaConError(() => ir(vista, extra)); }
   mostrarMensaje(); // los avisos se muestran una vez, flotando sobre el menú
   window.scrollTo(0, vuelta ? alturaDe(vista) || 0 : 0);
   // Al llegar a Hoy (o al abrir la app ahí) con la sesión empezada, la pantalla queda en el ejercicio que sigue.

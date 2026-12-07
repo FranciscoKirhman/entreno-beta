@@ -13,7 +13,9 @@ export const nombreDia = iso => NOMBRES[diaSemana(iso)];
 const lunesDe = iso => sumarDias(iso, -((diaSemana(iso) + 6) % 7));
 
 /** Grupo muscular de un día del plan, para no repetirlo en días seguidos. */
-export function familia(plantilla = '') {
+export function familia(plantilla) {
+  // Una sesión libre no tiene plantilla: la cuenta la devuelve en null (no undefined) y al día siguiente Entrenar no abría.
+  plantilla = String(plantilla ?? '');
   // Los planes armados a mano usan otros nombres: "inferior_a" y "gluteo_b" son pierna; "superior", torso.
   if (/^(pierna|inferior|gluteo)/.test(plantilla)) return 'pierna';
   if (/^(torso|superior)/.test(plantilla)) return 'torso';
