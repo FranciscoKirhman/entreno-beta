@@ -94,6 +94,7 @@ import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { ilustracionesCalentamiento } from '../nucleo/imagenes-calentamiento.js';
 import { IMAGENES, TECNICA } from './comun.js';
 import { elegirCardio } from './cardio-ui.js';
+import { abrirMetaCardio, proximaMeta } from './meta-cardio.js';
 import { CARDIOS, registroCardio, esEscalera, cardioDeTexto, cardioDelDia, sinRitmo } from '../nucleo/cardio.js';
 import { metaCardio } from '../nucleo/progreso-cardio.js';
 import { hayImagen, srcMiniatura } from './imagenes.js';
@@ -944,7 +945,7 @@ function filaCardioPlan(texto, marca, totalPlan, escalera) {
   const previa = [...E.sesiones].filter(s => s.fecha < f).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.hora || '').localeCompare(a.hora || ''))
     .flatMap(s => s.series || []).find(x => (c?.id && x.ejercicio_id === c.id) || (!x.ejercicio_id && x.ejercicio_nombre === (c?.nombre || 'Cardio')));
   const distPrev = previa ? (escalera ? previa.reps ?? null : previa.distancia_m != null ? previa.distancia_m / 1000 : null) : null;
-  const antes = previa ? [distPrev != null ? (escalera ? `${distPrev}` : `${coma(distPrev)} km`) : '', relojTexto(previa.duracion_seg)].filter(Boolean).join(' en ') : '';
+  const antes = previa ? [distPrev != null ? (escalera ? `${distPrev}` : `${coma(distPrev)} km`) : '', relojTexto(previa.duracion_seg)].filter(Boolean).join('\n') : '';
   // Los km o pisos de la vez anterior solo van en gris si hoy es el mismo tiempo: 15 minutos con los km de 10 sería un
   // registro falso (7 de diciembre de 2026).
   const mismoTiempo = Boolean(previa) && (!totalPlan || Math.abs(totalPlan - previa.duracion_seg) <= 60);
@@ -1661,6 +1662,9 @@ function enlazar(ir, dia) {
   };
   // El fueguito: la racha y lo que falta para completar el mes (app/premios-ui.js).
   raiz.querySelector('[data-racha-cardio]')?.addEventListener('click', ev => { const m = marcaCardioActual(); abrirRachaCardio(cuentaCardio(m.hecho ? m : null, f, m.texto), ev.currentTarget); });
+  // La meta de la semana: subirla, bajarla o quedarse con lo hecho (app/meta-cardio.js).
+  const abrirMeta = volver => { const m = marcaCardioActual(); abrirMetaCardio(cuentaCardio(m.hecho ? m : null, f, m.texto), { volver, f, alCambiar: repintar }); };
+  raiz.querySelectorAll('[data-meta-cardio]').forEach(b => { b.onclick = () => abrirMeta(b); });
   // Cardio del plan como fila de Hevy: el visto marca o desmarca; sin nada escrito, usa los valores en gris.
   $('cardio-hecho')?.addEventListener('click', () => {
     const m = marcaCardioActual(), escalera = esEscalera(m.texto);
@@ -1673,7 +1677,9 @@ function enlazar(ir, dia) {
     m.hecho = !m.hecho;
     guardar(); repintar();
     // Cada cardio se celebra: los minutos de la semana, la racha y los hitos nuevos (app/premios-ui.js).
-    if (m.hecho) celebrarPremio({ tipo: 'cardio', antes, despues: cuentaCardio(m, f), extra: recordCardioHoy(m.texto, m, f) });
+    if (!m.hecho) return;
+    const despues = cuentaCardio(m, f);
+    celebrarPremio({ tipo: 'cardio', antes, despues, extra: recordCardioHoy(m.texto, m, f), meta: despues.semana >= despues.meta && !despues.listo ? { ...proximaMeta(despues, f), abrir: abrirMeta } : null });
   });
   // Las mediciones se pueden anotar antes de marcar hecho y se conservan al desmarcar.
   $('cardio-dist')?.addEventListener('input', ev => { const m = marcaCardioActual(), v = numero(ev.target.value); if (esEscalera(m.texto)) m.pisos = v == null ? null : Math.round(v); else m.distancia_km = v; guardarPronto(); });

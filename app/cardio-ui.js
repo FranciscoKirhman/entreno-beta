@@ -5,6 +5,7 @@ import { CARDIOS, CARDIO_MAX_MINUTOS, motivoNoCardio, editarCardio, cardioHabitu
 import { abrirHoja } from './hoja.js';
 import { hayImagen } from './imagenes.js';
 import { icono } from './iconos.js';
+import { metaElegida } from './premios-ui.js';
 import * as nube from './nube.js';
 
 export function elegirCardio({ volver, alCambiar }) {
@@ -84,6 +85,7 @@ export const cardioHabitualHoy = () => cardioHabitual(E.sesiones || [], hoy(), {
 export async function ponerCardioHabitual() {
   const f = hoy(), d = E.plan?.dias?.length && !E.plan.bloqueado ? sesionDe(E.plan, f) : null;
   if (!d?.ejercicios?.length || d.tipo === 'descanso') return false;
+  if (metaElegida(f)?.listo) return false; // se quedó con lo que hizo esta semana (app/meta-cardio.js)
   E.cardioDefecto ||= {};
   if (E.cardioDefecto[f] === d.foco) return false;
   const yaHecha = (E.sesiones || []).some(s => s.fecha === f && !s.origen);

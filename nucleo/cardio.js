@@ -117,6 +117,20 @@ export function editarCardio({ id, minutos, alcance = 'hoy' }, ctx) {
     ...(adelante ? { cardioFijo: id === null ? null : { id, nombre: cardio.nombre, minutos } } : {}) };
 }
 
+/**
+ * El mismo cardio en varias sesiones del plan, o ninguno (id null): al elegir la meta de la semana (app/meta-cardio.js).
+ * @returns {{plan, cambio: boolean}|{error}}
+ */
+export function cardioEnFechas({ id, minutos, fechas }, ctx) {
+  if (!ctx.plan?.dias?.length || ctx.plan.bloqueado) return { error: 'Primero arma tu plan.' };
+  const cardio = CARDIOS.find(c => c.id === id), motivo = id === null ? null : motivoNoCardio(cardio, ctx);
+  if (motivo) return { error: motivo };
+  const texto = id === null ? null : textoCardio(cardio, Math.min(CARDIO_MAX_MINUTOS, minutos));
+  const plan = structuredClone(ctx.plan), dias = plan.dias.filter(d => fechas.includes(d.fecha) && (d.cardio || null) !== texto);
+  for (const d of dias) d.cardio = texto;
+  return { plan, cambio: dias.length > 0 };
+}
+
 /** El texto del cardio sin el ritmo que traían los planes viejos ("a ritmo suave"): el ritmo no se pide (Francisco, 4 de diciembre de 2026). */
 export const sinRitmo = texto => String(texto || '').replace(/,?\s*(?:(?:a|con) )?(?:un )?ritmo (?:suave|moderado|c[oó]modo|tranquilo)(?: a moderado)?/gi, '').replace(/\s*Reducido para respetar tu tiempo\.?/gi, '').replace(/\s+\./g, '.').trim();
 

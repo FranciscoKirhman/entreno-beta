@@ -1214,6 +1214,21 @@ button.ej-semana{min-height:44px}
 .premio-linea b{color:var(--ink);font-variant-numeric:tabular-nums}
 .premio-cerrar{flex:none;color:var(--ink-muted)}
 .premio .premios-barra i{background:var(--tono)}
+.meta-semana{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-8px 0;padding:0;border:0;background:none;color:var(--ink-muted);font:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
+.meta-semana .icono{flex:none;width:16px;height:16px}
+.meta-nueva{width:100%;margin-top:8px}
+.premio-meta{width:100%;margin-top:12px}
+.meta-cardio{padding:0 4px 12px;text-align:center}
+.meta-cardio p{margin:0;color:var(--ink-muted);text-wrap:balance}
+.meta-cardio p b{color:var(--ink)}
+.meta-cardio-paso{display:flex;align-items:center;justify-content:center;gap:16px;margin:16px 0 12px}
+.meta-cardio-paso button{flex:none;width:52px;height:52px;border:0;border-radius:50%;background:var(--surface);color:var(--accent);font-size:28px;line-height:1;cursor:pointer;touch-action:manipulation}
+.meta-cardio-paso button:disabled{opacity:.4;cursor:default}
+.meta-cardio-paso output{display:flex;flex-direction:column;min-width:150px}
+.meta-cardio-paso strong{font-size:40px;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.meta-cardio-paso small{font-size:15px;color:var(--ink-muted)}
+.meta-cardio-que{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;padding:4px 14px;border-radius:14px;background:var(--surface)}
+.meta-cardio-que select{min-height:44px;min-width:0;border:0;background:none;color:var(--accent);font-size:17px;text-align:right}
 .racha-hoja{padding:0 4px 16px}
 .racha-grande{display:flex;flex-direction:column;align-items:center;color:var(--warning);text-align:center}
 .racha-grande .icono{width:52px;height:52px}

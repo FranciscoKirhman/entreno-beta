@@ -4,13 +4,14 @@
 //
 // Un momento, no un adorno: la tarjeta baja desde arriba una vez (sin tapar los botones de abajo), el ícono salta, la barra se llena desde lo que había y los hitos
 // entran uno tras otro. Se va sola o al tocarla. Con "reducir movimiento" aparece quieta.
-import { E, esc, indice, hoy as hoyDe } from './comun.js';
+import { E, R, esc, indice, hoy as hoyDe } from './comun.js';
 import { icono } from './iconos.js';
 import { chispas, sinMovimiento } from './movimiento.js';
 import { abrirHoja } from './hoja.js';
-import { premiosCardio, premiosPasos, nuevosHitos } from '../nucleo/premios.js';
-import { minutosCardio } from '../nucleo/motor-plan.js';
-import { registroCardio, esEscalera } from '../nucleo/cardio.js';
+import { premiosCardio, premiosPasos, nuevosHitos, lunesDe } from '../nucleo/premios.js';
+import { cardiosPorSemana, metaAutomatica, semanaCerrada } from '../nucleo/meta-cardio.js';
+import { sumarDias } from '../nucleo/agenda.js';
+import { registroCardio, esEscalera, cardioHabitual } from '../nucleo/cardio.js';
 import { recordsCardio, textoRecordCardio } from '../nucleo/progreso-cardio.js';
 
 const TITULO = { cardio: '¡Cardio hecho!', est: '¡Estiramiento completo!', cal: '¡Calentamiento listo!' };
@@ -18,24 +19,13 @@ const ICONO = { cardio: 'corazon', est: 'persona', cal: 'fuego' };
 const QUE = { cardio: 'con cardio', est: 'con estiramiento', cal: 'con calentamiento' };
 let cierre = null;
 
-/** Minutos de cardio que trae el plan esta semana (de lunes a domingo): la meta que se puede cumplir. */
-export function metaSemanaCardio(plan, hoy = hoyDe()) {
-  if (!plan?.dias?.length) return null;
-  const d = new Date(`${hoy}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  const lunes = d.toISOString().slice(0, 10);
-  d.setUTCDate(d.getUTCDate() + 6);
-  const domingo = d.toISOString().slice(0, 10);
-  const total = plan.dias.filter(x => x.fecha >= lunes && x.fecha <= domingo).reduce((a, x) => a + (minutosCardio(x.cardio) || 0), 0);
-  return total || null;
+/** El cardio de siempre antes de esta semana, para que la meta no suba al hacer más; en la primera semana, el de ahora. */
+function habitualDeLaSemana(f) {
+  const lunes = lunesDe(f), antes = (E.sesiones || []).filter(s => s.fecha < lunes);
+  return cardioHabitual(antes, f) || cardioHabitual(E.sesiones || [], f);
 }
-
-/** Cuántas sesiones con cardio trae una semana normal del plan: de ahí sale la meta del mes. */
-function cardiosPorSemana(plan) {
-  const n = {};
-  for (const x of plan?.dias || []) if (x.semana >= 1 && x.cardio) n[x.semana] = (n[x.semana] || 0) + 1;
-  return Math.max(0, ...Object.values(n)) || null;
-}
+/** La meta elegida para esta semana (app/meta-cardio.js): {minutos, listo?}, o null. */
+export const metaElegida = (f = hoyDe()) => E.ajustesSesion?.metaCardio?.[lunesDe(f)] || null;
 
 const fechasSesiones = () => (E.sesiones || []).map(s => s.fecha).filter(Boolean);
 
@@ -43,7 +33,9 @@ const fechasSesiones = () => (E.sesiones || []).map(s => s.fecha).filter(Boolean
 export function cuentaCardio(marca = null, f = hoyDe(), texto = marca?.texto) {
   const medida = texto ? (esEscalera(texto) ? 'pisos' : /caminata|trot|trote/i.test(texto) ? 'km' : null) : null;
   const deHoy = marca?.hecho ? { seg: Math.round((marca.minutos || 0) * 60), pisos: marca.pisos || 0, km: marca.distancia_km || 0 } : null;
-  return premiosCardio({ sesiones: E.sesiones || [], porId: indice.porId, hoy: f, deHoy, metaSemana: metaSemanaCardio(E.plan, f), medida, porSemana: cardiosPorSemana(E.plan) });
+  const habitual = habitualDeLaSemana(f), tope = Math.min(6, Number(R()?.dias_meta) || 6), elegida = metaElegida(f), metas = E.ajustesSesion?.metaCardio;
+  return { ...premiosCardio({ sesiones: E.sesiones || [], porId: indice.porId, hoy: f, deHoy, medida, metaSemana: elegida?.minutos || metaAutomatica({ plan: E.plan, hoy: f, habitual, tope }),
+    porSemana: cardiosPorSemana(E.plan, habitual, tope), libre: x => semanaCerrada(metas, x) }), listo: Boolean(elegida?.listo), proximoLunes: sumarDias(lunesDe(f), 7) };
 }
 /** Premios del calentamiento ('cal') o del estiramiento ('est'). */
 export function cuentaPasos(tipo, hechoHoy, f = hoyDe()) {
@@ -64,6 +56,8 @@ export function recordCardioHoy(texto, marca, f = hoyDe()) {
 }
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+/** "domingo 13 de diciembre". */
+export const fechaDicha = f => `${['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(`${f}T12:00:00Z`).getUTCDay()]} ${Number(f.slice(8))} de ${MESES[Number(f.slice(5, 7)) - 1]}`;
 const seguidas = n => (n === 1 ? '1 sesión' : `${n} sesiones seguidas`);
 
 /** Al tocar el fueguito: la racha en grande, cuánto falta para completar el mes y sus días con cardio. */
@@ -95,10 +89,11 @@ export function premiosCardioHtml(p) {
   if (!p) return '';
   const parte = Math.min(1, p.semana / p.meta);
   const proximo = p.proximo ? `Te ${p.proximo.falta === 1 ? 'falta' : 'faltan'} ${conPunto(Math.ceil(p.proximo.falta))} ${p.proximo.tipo === 'minutos' ? 'min' : p.proximo.tipo} para: ${p.proximo.texto.toLowerCase()}.` : '';
+  const cumplida = p.semana >= p.meta, linea = p.listo ? `Meta cumplida. La nueva parte el ${fechaDicha(p.proximoLunes)}.` : cumplida ? '' : proximo;
   return `<div class="premios-cardio">
-    <div class="premios-cardio-cab"><span><strong class="num">${p.semana}</strong> de ${p.meta} min esta semana</span><button type="button" class="racha${p.racha ? '' : ' apagada'}" data-racha-cardio aria-haspopup="dialog" aria-label="${esc(`Racha de cardio: ${seguidas(p.racha)}. Ver el mes`)}"><span>${icono('fuego')}<b class="num">${p.racha}</b></span></button></div>
+    <div class="premios-cardio-cab"><button type="button" class="meta-semana" data-meta-cardio aria-haspopup="dialog" aria-label="${`${p.semana} de ${p.meta} minutos de cardio esta semana. Cambiar la meta`}"><span><strong class="num">${p.semana}</strong> ${p.listo ? '' : `de ${p.meta} `}min esta semana</span>${icono('flecha')}</button><button type="button" class="racha${p.racha ? '' : ' apagada'}" data-racha-cardio aria-haspopup="dialog" aria-label="${esc(`Racha de cardio: ${seguidas(p.racha)}. Ver el mes`)}"><span>${icono('fuego')}<b class="num">${p.racha}</b></span></button></div>
     <div class="premios-barra" role="progressbar" aria-label="Minutos de cardio esta semana" aria-valuemin="0" aria-valuemax="${p.meta}" aria-valuenow="${Math.min(p.meta, p.semana)}"><i style="width:${(parte * 100).toFixed(1)}%"></i></div>
-    ${proximo ? `<p class="pequeno suave">${esc(proximo)}</p>` : ''}
+    ${linea ? `<p class="pequeno suave">${esc(linea)}</p>` : ''}${cumplida && !p.listo ? '<button type="button" class="boton chico meta-nueva" data-meta-cardio aria-haspopup="dialog">Meta cumplida: elige la próxima</button>' : ''}
   </div>`;
 }
 
@@ -114,9 +109,10 @@ function quitar(el) {
  * @param o.tipo   'cardio' | 'est' | 'cal'
  * @param o.antes  la cuenta sin lo de hoy (premiosCardio o premiosPasos)
  * @param o.despues la cuenta con lo de hoy
+ * @param o.meta   con la meta de la semana cumplida: {recomendada, domingo, abrir}, para elegir la siguiente al tocar la tarjeta
  * @param o.extra  una línea más (por ejemplo, el récord de ritmo)
  */
-export function celebrarPremio({ tipo, antes, despues, extra = '' }) {
+export function celebrarPremio({ tipo, antes, despues, extra = '', meta = null }) {
   if (!despues) return;
   quitar(document.getElementById('premio'));
   const nuevos = nuevosHitos(antes, despues);
@@ -126,7 +122,7 @@ export function celebrarPremio({ tipo, antes, despues, extra = '' }) {
   el.setAttribute('role', 'status');
   const sumado = tipo === 'cardio' ? Math.max(0, despues.semana - (antes?.semana || 0)) : 0;
   const linea = tipo === 'cardio'
-    ? `${sumado ? `+${sumado} min · ` : ''}llevas <b class="num" data-contar="${despues.semana}">${antes?.semana || 0}</b> de ${despues.meta} min esta semana`
+    ? `${sumado ? `+${sumado} min · ` : ''}llevas <b class="num" data-contar="${despues.semana}">${antes?.semana || 0}</b> ${despues.listo ? '' : `de ${despues.meta} `}min esta semana`
     : despues.racha > 1 ? `<b class="num">${despues.racha}</b> sesiones seguidas ${QUE[tipo]}` : despues.veces === 1 ? `Primera sesión ${QUE[tipo]}: así se parte` : `Van <b class="num">${despues.veces}</b> sesiones ${QUE[tipo]}`;
   const barra = tipo === 'cardio' ? `<div class="premios-barra grande" aria-hidden="true"><i style="width:${(Math.min(1, (antes?.semana || 0) / despues.meta) * 100).toFixed(1)}%" data-hasta="${(Math.min(1, despues.semana / despues.meta) * 100).toFixed(1)}%"></i></div>` : '';
   const racha = tipo === 'cardio' && despues.racha > 1 ? `<button type="button" class="premio-racha" data-racha-cardio aria-haspopup="dialog">${icono('fuego')} <b class="num">${despues.racha}</b> sesiones seguidas con cardio ${icono('flecha')}</button>` : '';
@@ -136,8 +132,8 @@ export function celebrarPremio({ tipo, antes, despues, extra = '' }) {
       <button type="button" class="boton-icono premio-cerrar" aria-label="Cerrar">${icono('cerrar')}</button></div>
     ${barra}${racha}
     ${nuevos.length ? `<ul class="premio-hitos">${nuevos.map(h => `<li>${icono('trofeo')}<span>${esc(h.texto)}</span></li>`).join('')}</ul>` : ''}
-    ${extra ? `<p class="premio-proximo">${esc(extra)}</p>` : ''}${proximo}`;
-  el.addEventListener('click', ev => { quitar(el); if (ev.target.closest('[data-racha-cardio]')) abrirRachaCardio(despues); });
+    ${extra ? `<p class="premio-proximo">${esc(extra)}</p>` : ''}${meta ? `<button type="button" class="boton primario premio-meta" data-meta-nueva aria-haspopup="dialog">Siguiente meta: ${meta.recomendada} min</button><p class="premio-proximo">La semana termina el ${fechaDicha(meta.domingo)}.</p>` : proximo}`;
+  el.addEventListener('click', ev => { quitar(el); if (ev.target.closest('[data-racha-cardio]')) abrirRachaCardio(despues); else if (meta && !ev.target.closest('.premio-cerrar')) meta.abrir(); });
   document.body.append(el);
   requestAnimationFrame(() => {
     el.classList.add('visible');
@@ -156,5 +152,5 @@ export function celebrarPremio({ tipo, antes, despues, extra = '' }) {
     el.querySelectorAll('.premio-hitos li').forEach((li, k) => li.animate([{ opacity: 0, translate: '0 8px', scale: '.96' }, { opacity: 1, translate: '0 0', scale: '1' }],
       { duration: 380, delay: 520 + k * 140, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
   });
-  cierre = setTimeout(() => quitar(el), nuevos.length ? 8000 : 5000);
+  cierre = setTimeout(() => quitar(el), meta ? 15000 : nuevos.length ? 8000 : 5000);
 }
