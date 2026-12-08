@@ -934,7 +934,9 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 .ficha-ingles{margin:-4px 0 8px}
 
 /* Cambios por aceptar, arriba en Entrenar (app/propuestas-ui.js) */
-.por-aceptar{border:1.5px solid var(--accent)}
-.por-aceptar .propuesta-chat{margin-top:0}
-.por-aceptar .propuesta-estado{margin:0;font-size:18px}
-.por-aceptar .fila-botones{margin-top:12px}
+.por-aceptar{border:2px solid var(--accent);padding:20px 18px 10px}
+.por-aceptar h2{margin:0;font-size:26px;line-height:1.15}
+.por-aceptar .propuesta-chat{margin-top:8px;font-size:17px;line-height:1.4}
+.por-aceptar .propuesta-estado{display:none}
+.por-aceptar .boton.grande{width:100%;min-height:60px;margin-top:14px;font-size:20px}
+.por-aceptar>.enlace{display:block;min-height:44px;margin:4px auto 0;padding:8px 16px}

@@ -58,7 +58,7 @@ import { alOcultar } from './comun.js';
 import { estadoMesociclo } from '../nucleo/mesociclo.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
 import { pantallaGuardada, retornoGuardado } from '../nucleo/retorno-app.js';
-import { actualizarChatConfirmado } from './propuesta-chat.js';
+import { actualizarChatConfirmado, configurarAceptar } from './propuesta-chat.js';
 import { instalarActualizacion, guardarImagenesDelPlan, revisarEspacio } from './actualizacion.js';
 import { anotarApertura } from './medicion.js';
 
@@ -516,6 +516,7 @@ async function iniciarEnSegundoPlano() {
 }
 // Dejar que la copia llegue a la pantalla antes de cargar el cliente de cuentas o hacer consultas.
 configurarCampana({ sincronizar: () => sincronizarAlEntrar({ forzar: true }) });
+configurarAceptar({ sincronizar: () => sincronizarAlEntrar({ forzar: true }) });
 configurarMiPlan({ armarPlan });
 requestAnimationFrame(() => setTimeout(() => iniciarEnSegundoPlano().catch(e => console.warn('No pude iniciar la cuenta', e)).finally(() => { ultimaSinc = Date.now(); }), 0));
 // Al volver a la app después de un rato se pone al día con la cuenta, como al abrir: otro dispositivo pudo guardar una

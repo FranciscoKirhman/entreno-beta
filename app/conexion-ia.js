@@ -32,7 +32,7 @@ export function enlazarConexionIA(refrescar, ir) {
       async function ejecutar(b, accion, texto) {
         b.disabled = true;
         try { const resultado = await accion(); if (resultado === false) return; if (E === estado && uid === nube.usuarioId()) { E.mensaje = E.chatPorTraer ? 'Los cambios se guardaron en tu cuenta. Sincroniza cuando tengas señal para traerlos a este teléfono.' : texto; mostrarMensaje(); boton.click(); } }
-        catch (e) { if (out.isConnected) { const aviso = document.createElement('p'); aviso.setAttribute('role', 'alert'); aviso.textContent = e.message; out.prepend(aviso); } }
+        catch (e) { if (out.isConnected) { out.querySelectorAll(':scope > [role="alert"]').forEach(x => x.remove()); const aviso = document.createElement('p'); aviso.setAttribute('role', 'alert'); aviso.textContent = e.message; out.prepend(aviso); } }
         finally { b.disabled = false; }
       }
     } catch { out.textContent = 'No pude consultar las conexiones. Revisa el servidor o reintenta con señal.'; }

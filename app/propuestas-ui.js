@@ -1,19 +1,22 @@
 // Los cambios por aceptar, arriba en Entrenar. Antes solo estaban en el mensaje del Coach o dentro de Perfil, Ajustes, Tu IA,
-// y Francisco no encontró cómo aceptar uno (7 de diciembre de 2026). No se muestran a media sesión.
+// y Francisco no encontró cómo aceptar uno (7 de diciembre de 2026). Van en grande y también durante la sesión: escondidos,
+// parecía que el cambio no había llegado (8 de diciembre). Aceptar no toca lo anotado hoy (app/propuesta-chat.js).
 import { E, guardar, avisar } from './comun.js';
 import { propuestaChatHtml, confirmarCambioChat } from './propuesta-chat.js';
 import * as nube from './nube.js';
+import { retiradosAlCambiar } from '../nucleo/series-retiradas.js';
 
 const CADA_MS = 15000;
-let lista = [], usuario = null, leidoEn = 0, ocupada = false;
+let lista = [], usuario = null, leidoEn = 0, ocupada = false, revisar = null;
 const vigentes = () => (usuario && usuario === nube.usuarioId() ? lista : [])
   .filter(p => !(Date.parse(p.vence) <= Date.now()) && !(E.chat || []).some(m => m.propuesta?.id === p.id && ['aplicada', 'descartada', 'no_disponible'].includes(m.estadoPropuesta)));
 
 /** La propuesta más nueva, entera y con sus dos botones. Las demás aparecen al resolver esta. */
-export function propuestasHtml() {
+export function propuestasHtml({ enCurso = false } = {}) {
   const p = vigentes()[0];
-  return p ? `<section class="tarjeta por-aceptar" aria-label="Cambios por aceptar">${propuestaChatHtml(p)}
-    <div class="fila-botones"><button type="button" class="boton primario" data-propuesta-si="${p.id}">Aceptar</button><button type="button" class="boton" data-propuesta-no="${p.id}">Descartar</button></div></section>` : '';
+  return p ? `<section class="tarjeta por-aceptar" aria-labelledby="por-aceptar-titulo"><h2 id="por-aceptar-titulo">${p.paquete?.plan || p.plan ? 'Tu plan tiene cambios' : 'Tienes cambios'} por aceptar</h2>${propuestaChatHtml(p)}
+    ${enCurso ? '<p class="pequeno">Lo que anotaste hoy sigue guardado.</p>' : ''}
+    <button type="button" class="boton primario grande" data-propuesta-si="${p.id}">Aceptar</button><button type="button" class="enlace" data-propuesta-no="${p.id}">Descartar</button></section>` : '';
 }
 
 async function traer() {
@@ -33,7 +36,8 @@ async function traer() {
 /** Enlaza los botones y mira si hay algo nuevo; repinta solo si cambió. */
 export function enlazarPropuestas(raiz, repintar) {
   const enPantalla = () => document.getElementById('vista-entrenar') && !document.getElementById('hoja');
-  traer().then(cambio => { if (cambio && enPantalla()) repintar(); });
+  revisar = () => traer().then(cambio => { if (cambio && enPantalla()) repintar(); });
+  revisar();
   raiz.querySelectorAll('[data-propuesta-si], [data-propuesta-no]').forEach(b => b.onclick = async () => {
     if (ocupada) return;
     ocupada = true;
@@ -43,7 +47,13 @@ export function enlazarPropuestas(raiz, repintar) {
     let aviso = null;
     try {
       if (si) {
-        if (await confirmarCambioChat(id)) aviso = E.chatPorTraer ? 'Aceptado. Falta traerlo a este teléfono: sincroniza cuando tengas señal.' : 'Listo, tu plan quedó cambiado.';
+        const anterior = E.plan, listo = await confirmarCambioChat(id);
+        // Si el cambio saca un ejercicio de la sesión en curso, sus series hechas se guardan igual (como en cambiarPlan).
+        if (listo && E === estado && E.plan !== anterior && Object.keys(E.registro || {}).length) {
+          E.retirados = retiradosAlCambiar(anterior, E.plan, { registro: E.registro, sesiones: E.sesiones, retirados: E.retirados || {} });
+          guardar();
+        }
+        if (listo) aviso = E.chatPorTraer ? 'Aceptado. Falta traerlo a este teléfono: sincroniza cuando tengas señal.' : 'Listo, tu plan quedó cambiado.';
       } else {
         await nube.descartarPropuestaIA(id);
         if (E === estado) {
@@ -61,3 +71,6 @@ export function enlazarPropuestas(raiz, repintar) {
     if (enPantalla()) repintar();
   });
 }
+
+// Al volver a la app con Entrenar abierto también se mira si llegó algo.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && document.getElementById('vista-entrenar')) revisar?.(); });

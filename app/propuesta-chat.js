@@ -25,11 +25,24 @@ export function propuestaChatHtml(p) {
     </details></div>`;
 }
 
+let ponerAlDia = null;
+/** app.js entrega cómo sincronizar la cuenta. */
+export function configurarAceptar(opciones) { ponerAlDia = opciones.sincronizar; }
+
 /** Trae lo que el servidor confirmó, sin subir copias antiguas del teléfono. */
 export async function confirmarCambioChat(id) {
   const estado = E, usuario = nube.usuarioId();
   const vigente = () => E === estado && usuario === nube.usuarioId() && ambitoDatos === usuario;
   if (!vigente()) return false;
+  // Algo quedó sin subir (mala señal en el gimnasio): se sube solo antes de aceptar. Durante la sesión nada más lo
+  // reintenta, y pedirle a la persona que sincronice no le decía dónde ni por qué (8 de diciembre de 2026).
+  const falta = () => E.chatPorTraer || E.planPendiente || E.pendientes?.length;
+  if (falta() && ponerAlDia) {
+    try { await ponerAlDia(); }
+    catch (e) { if (!vigente()) return false; throw new Error(`Primero hay que subir lo que anotaste en este teléfono, y no pude: ${e.message}`); }
+    if (!vigente()) return false;
+    if (falta() && E.sincronizacionCuenta?.mensaje) throw new Error(`Todavía no pude aceptar el cambio. ${E.sincronizacionCuenta.mensaje}`);
+  }
   if (E.chatPorTraer) throw new Error('Sincroniza los cambios aceptados en tu cuenta antes de aceptar otra propuesta.');
   if (E.planPendiente || E.pendientes?.length) throw new Error('Sincroniza lo pendiente en tu cuenta antes de aceptar esta propuesta.');
   // También protege una confirmación cuyo recibo se pierde: no se suben copias

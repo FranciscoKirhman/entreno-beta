@@ -140,7 +140,7 @@ export function vistaEntrenar(ir) {
   $('app').innerHTML = `<div id="vista-entrenar">
     <h1 class="sr-only">Entrenar</h1>
     <span class="sobretitulo">${esc(fecha)}</span>
-    ${s.enCurso ? '' : propuestasHtml()}
+    ${propuestasHtml({ enCurso: s.enCurso })}
     ${hoyHtml(s)}
     ${filaHistoriasHtml()}
     <div class="entrenar-herramientas"><button type="button" class="boton" id="abrir-rutinas" aria-expanded="${rutinasAbiertas}" aria-controls="rutinas-panel">Rutinas</button><button type="button" class="boton" id="sesion-vacia">Sesión vacía</button></div>
@@ -163,7 +163,7 @@ export function vistaEntrenar(ir) {
     ${feedHtml(feed)}
   </div>`;
   const raiz = $('vista-entrenar');
-  if (!s.enCurso) enlazarPropuestas(raiz, () => vistaEntrenar(ir));
+  enlazarPropuestas(raiz, () => vistaEntrenar(ir));
   enlazarFeed(raiz, ir, () => vistaEntrenar(ir), feed);
   $('abrir-rutinas').onclick = ev => {
     rutinasAbiertas = !rutinasAbiertas;
