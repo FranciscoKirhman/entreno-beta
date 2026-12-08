@@ -1,12 +1,11 @@
-import { ritmoHoy, minutosDe } from './ritmo.js';
-import { abrirHoja } from './hoja.js';
-import { cambiosDelBorrador, primeraSemanaDelBloque, compararInicioBloques } from '../nucleo/resumen-ciclo.js';
+import { ritmoHoy } from './ritmo.js';
+import { cambiosDelBorrador } from '../nucleo/resumen-ciclo.js';
 import { NOMBRE_MUSCULO } from './musculos.js';
 // La temporada (macrociclo, nucleo/ciclos.js) en la vista Semana: los bloques con su fase, en qué semana vas,
 // la propuesta de adelantar la descarga cuando vienes cansado y armar el bloque siguiente al terminar.
-import { E, guardar, R, D, C, esc, $, hoy, indice, fechaCorta, cambiarPlan, mostrarSemana, avisar, peso } from './comun.js';
+import { E, guardar, R, D, C, esc, $, hoy, indice, fechaCorta, cambiarPlan, mostrarSemana, avisar } from './comun.js';
 import { derivar } from '../nucleo/derivar.js';
-import { borradorCiclo, respuestasDelCiclo, aplicarBorrador } from '../nucleo/ciclo-siguiente.js';
+import { borradorCiclo, respuestasDelCiclo, aplicarBorrador, guardarEnBorrador } from '../nucleo/ciclo-siguiente.js';
 import { macroDelPlan, semanaDe, propuestaDescarga, adelantarDescarga, aplicarFase } from '../nucleo/ciclos.js';
 import { generarPlan } from '../nucleo/motor-plan.js';
 import { progresoNivel } from '../nucleo/nivel.js';
@@ -105,9 +104,9 @@ export function avisoBloqueSiguiente() {
   const disp = E.plan?.dias?.length ? bloqueSiguienteDisponible(E.plan, hoy()) : null;
   if (!disp) return '';
   const termino = disp.fin < hoy();
-  return `<section class="tarjeta destacada aviso-bloque"><h3>${termino ? 'Tu plan terminó' : `Tu plan termina el ${esc(fechaCorta(disp.fin))}`}</h3>
-    <p class="pequeno">Arma el bloque siguiente para tener el mes planificado: parte el ${esc(fechaCorta(lunesDesde(disp.desde)))} con los pesos que anotaste${disp.quedan ? ' y lo que te queda de este bloque no cambia' : ''}.</p>
-    <div class="fila-botones"><button type="button" class="boton primario" data-bloque-siguiente>Armar el bloque siguiente</button></div></section>`;
+  return `<section class="tarjeta destacada aviso-bloque estado-ilustrado">${imagenAsistente('calendario', 'estado-personaje')}<div class="estado-texto"><h3>${termino ? 'Tu plan terminó' : `Tu plan termina el ${esc(fechaCorta(disp.fin))}`}</h3>
+    <p class="pequeno">Te cuento qué viene, eliges lo tuyo y queda listo. Parte el ${esc(fechaCorta(lunesDesde(disp.desde)))}.</p>
+    <div class="fila-botones"><button type="button" class="boton primario" data-bloque-siguiente>Armar mi próximo bloque</button></div></div></section>`;
 }
 
 /**
@@ -128,7 +127,7 @@ export function planBloqueSiguiente({ forzar = false, cambios = null } = {}) {
   const ctx = { derivados, respuestas, indice, hoy: disp.desde };
   // Si a la persona le gusta variar, el bloque nuevo cambia algunos ejercicios del que termina.
   const anteriores = new Set((E.plan?.dias || []).flatMap(d => d.ejercicios.map(e => e.ejercicio_id)));
-  const base = generarPlan({ ...ctx, ritmo: ritmoHoy(), historial: historialReciente(), anteriores });
+  const base = generarPlan({ ...ctx, ritmo: ritmoHoy(), historial: historialReciente(), anteriores, previo: E.plan });
   if (base.bloqueado) return { bloqueado: true, mensaje: base.mensaje };
   let plan = sig ? aplicarFase(base, sig, { minutos: derivados.duracion_min, ritmo: ritmoHoy() }) : base;
   if (sig && !validarPlan(plan, ctx).ok) plan = { ...base, bloque: sig.n }; // si la fase no cabe en tus reglas, el plan base
@@ -138,14 +137,14 @@ export function planBloqueSiguiente({ forzar = false, cambios = null } = {}) {
   return { plan, sig, nv, anteriores, respuestas, derivados };
 }
 
-/** Aplica exactamente la propuesta que se acaba de confirmar. */
-async function armarBloqueSiguiente(r) {
+/** Aplica exactamente la propuesta que se acaba de confirmar. `cambios`: lo elegido en la historia (app/armar-bloque.js). */
+export async function armarBloqueSiguiente(r, cambios = {}) {
   if (E.chatPorTraer) { avisar('Sincroniza los cambios del chat antes de modificar el plan.'); return false; }
   const original = E;
   const { plan, sig, nv, anteriores } = r;
   // Lo elegido para el siguiente ciclo pasa al perfil (y a la cuenta) junto con el bloque nuevo.
-  const tenia = Boolean(borradorCiclo(R()));
-  E.respuestas = aplicarBorrador(R(), hoy());
+  const elegido = guardarEnBorrador(R(), cambios), tenia = Boolean(borradorCiclo(R()) || borradorCiclo(elegido));
+  E.respuestas = aplicarBorrador(elegido, hoy());
   if (nv.sube) R().nivel_ganado = nv.alcanzado;
   mostrarSemana(1);
   const subio = nv.sube ? ` Subiste a nivel ${nv.alcanzado}: el plan sube un poco el volumen.` : '';
@@ -175,44 +174,11 @@ export function resumenCambiosCicloHtml(respuestas, { quitar = false } = {}) {
   }).join('')}</ul>`;
 }
 
-const firmaCiclo = () => JSON.stringify([E.plan, R(), E.registro, E.sesiones, E.inicioSesion, E.descansosMedidos, E.macro, hoy()]);
-const dosisCiclo = e => `${e.series} series de ${e.reps_min} a ${e.reps_max}${e.unidad === 's' ? ' s' : ' reps'}${e.carga_kg != null ? `, ${peso(e.carga_kg)}` : ''}, ${e.rir} en reserva, ${e.descanso_seg} s de descanso`;
-const semanaCicloHtml = plan => primeraSemanaDelBloque(plan).map(d => `<p class="pequeno"><strong>${esc(d.foco)} · ${esc(fechaCorta(d.fecha))} · ~${minutosDe(d)} min</strong></p><ul class="pequeno">${(d.ejercicios || []).map(e => `<li>${esc(e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || 'Ejercicio')}: ${esc(dosisCiclo(e))}</li>`).join('')}</ul>`).join('');
+/** Todo lo que cambia la propuesta del bloque: si cambió desde que se mostró, hay que mostrarla de nuevo. */
+export const firmaCiclo = () => JSON.stringify([E.plan, R(), E.registro, E.sesiones, E.inicioSesion, E.descansosMedidos, E.macro, hoy()]);
 
-/** Todas las entradas muestran la misma propuesta y avisos. Cancelar no modifica el plan ni el borrador. */
-export function confirmarBloqueSiguiente({ forzar = false, volver = null, alConfirmar = () => {} } = {}) {
-  const original = E, r = planBloqueSiguiente({ forzar });
-  if (!r) { avisar('Todavía no está disponible el siguiente bloque.'); return; }
-  const validacion = r.bloqueado ? null : validarPlan(r.plan, { respuestas: r.respuestas, derivados: r.derivados, indice, hoy: hoy() });
-  const bloqueado = r.bloqueado || !validacion.ok;
-  const avisos = r.bloqueado ? [r.mensaje] : [...validacion.errores, ...validacion.advertencias].map(a => a.mensaje);
-  const firma = firmaCiclo();
-  let consumida = false;
-  const comparacion = compararInicioBloques(E.plan, r.plan);
-  const nombres = ids => ids.map(id => indice.porId.get(id)?.nombre || id).join(', ');
-  abrirHoja({ titulo: 'Así quedaría el siguiente ciclo', volver,
-    nota: bloqueado ? 'Revisa estos avisos antes de armar el bloque.' : `${forzar ? 'El siguiente bloque se adelanta. ' : ''}Parte el ${fechaCorta(r.plan.inicio)}. Lo registrado no cambia. Confirma solo si quieres aplicar esta propuesta.`,
-    contenido: `${avisos.length ? `<div class="aviso ojo"><ul>${[...new Set(avisos)].map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}${bloqueado ? '' : `
-      <p class="pequeno"><strong>Primera semana de cada bloque</strong><br>Ahora: ${comparacion.antes.sesiones} sesiones, ${comparacion.antes.series} series.<br>Siguiente: ${comparacion.despues.sesiones} sesiones, ${comparacion.despues.series} series.</p>
-      ${comparacion.entran.length ? `<p class="pequeno">Entran: ${esc(nombres(comparacion.entran))}.</p>` : ''}
-      ${comparacion.salen.length ? `<p class="pequeno">Salen: ${esc(nombres(comparacion.salen))}.</p>` : ''}
-      <h4>Preferencias</h4>${resumenCambiosCicloHtml(R())}
-      ${r.nv.sube ? `<p class="aviso">Subes a nivel ${esc(r.nv.alcanzado)}; el volumen puede aumentar.</p>` : ''}
-      <p class="pequeno">${esc(r.sig?.enfoque || 'Empieza una temporada nueva con las cargas de tus registros.')}</p>
-      <details><summary>Comparar ejercicios, series y descansos</summary><h4>Ahora</h4>${semanaCicloHtml(E.plan)}<h4>Siguiente</h4>${semanaCicloHtml(r.plan)}</details>
-      <p class="pequeno">El bloque llega hasta el ${esc(fechaCorta(r.plan.dias.map(d => d.fecha).sort().at(-1)))}.</p>`}`,
-    opciones: [...(bloqueado ? [] : [{ valor: 'si', nombre: 'Confirmar y armar el bloque' }]), { valor: 'no', nombre: 'Volver sin cambiar' }],
-    alElegir: async valor => {
-      if (valor !== 'si' || consumida || bloqueado) return;
-      consumida = true;
-      if (E !== original || firma !== firmaCiclo()) { avisar('Tus datos cambiaron. Abre de nuevo la propuesta antes de confirmar.'); return; }
-      if (await armarBloqueSiguiente(r)) alConfirmar();
-    },
-  });
-}
-
-/** Botones de las tarjetas. `volver` repinta la vista. */
-export function enlazarTemporada(volver) {
+/** Botones de las tarjetas. `volver` repinta la vista; `armar` abre la historia del bloque siguiente. */
+export function enlazarTemporada(volver, armar = null) {
   $('descarga-no')?.addEventListener('click', () => {
     const p = propuestaDescarga(E.plan, hoy(), bienestarRegistros());
     if (p) E.descargaNo = { ...(E.descargaNo || {}), [claveNo(p)]: true };
@@ -224,5 +190,5 @@ export function enlazarTemporada(volver) {
     await cambiarPlan(adelantarDescarga(E.plan, p.semana, undefined, indice.porId), `Descarga adelantada: la semana ${p.semana} es de descarga y el bloque termina el ${fechaCorta(sumarDias(p.desde, 6))}.`, nube);
     mostrarSemana(p.semana); guardar(); volver();
   });
-  $('bloque-siguiente')?.addEventListener('click', ev => confirmarBloqueSiguiente({ volver: ev.currentTarget, alConfirmar: volver }));
+  $('bloque-siguiente')?.addEventListener('click', ev => armar?.({ volver: ev.currentTarget, alConfirmar: volver }));
 }

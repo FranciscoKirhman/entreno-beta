@@ -11,6 +11,7 @@ import { leerIcs } from '../nucleo/ics.js';
 import { minutosDe } from './ritmo.js';
 import { avisoCheckin } from './checkin.js';
 import { tarjetaTemporada, tarjetaDescarga, enlazarTemporada } from './temporada.js';
+import { abrirArmarBloque } from './armar-bloque.js';
 import { semanaDe } from '../nucleo/ciclos.js';
 import { grupos, etiquetaSuperserie } from '../nucleo/superseries.js';
 import { miniatura } from './imagenes.js';
@@ -123,7 +124,7 @@ export function vistaSemana(ir) {
   };
   enlazarCalendario(() => vistaSemana(ir), { alSoltar: (de, a, celda) => proponerMover(de, a, { volver: celda, alCambiar: alMover }), alTocar: opcionesDelDia });
   raiz.querySelectorAll('[data-dia-opciones]').forEach(b => b.onclick = () => opcionesDelDia(b.dataset.diaOpciones, b));
-  enlazarTemporada(() => vistaSemana(ir));
+  enlazarTemporada(() => vistaSemana(ir), abrirArmarBloque);
   $('ver-plan').onclick = () => ir('plan');
   $('semana-volver').onclick = () => ir('miplan');
   raiz.querySelectorAll('[data-ir-checkin]').forEach(b => b.onclick = () => ir('checkin', b.dataset.irCheckin));

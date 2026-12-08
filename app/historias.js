@@ -234,27 +234,30 @@ async function pedirFrases(a, datos, clave) {
   } catch { /* sin señal o sin IA: quedan las de reglas */ }
 }
 
-/** Abre una historia armada (nucleo/historias.js). volver: dónde queda el foco al cerrar. */
-export function abrirHistoria(h, { volver = null, alCerrar = null } = {}) {
+/**
+ * Abre una historia armada (nucleo/historias.js). volver: dónde queda el foco al cerrar.
+ * guiada: historia sin reloj que espera a la persona (app/armar-bloque.js). { html(p), enlazar(escena, {ir, i, redibujar}),
+ * alEntrar(p) }; en el html, %coach% es el lugar del coach. No se marca como vista ni pide frases con IA.
+ */
+export function abrirHistoria(h, { volver = null, alCerrar = null, guiada = null } = {}) {
   if (!h?.pantallas?.length) return;
   cerrarHistoria();
   // Las frases con IA ya guardadas van desde la primera pantalla; si no hay, se piden mientras se mira.
-  const datosIA = conIA() ? datosParaIA(h, { ejercicio: nombreEj, musculo: m => NOMBRE_MUSCULO[m] || m }) : null;
+  const datosIA = !guiada && conIA() ? datosParaIA(h, { ejercicio: nombreEj, musculo: m => NOMBRE_MUSCULO[m] || m }) : null;
   const claveIA = datosIA && `${h.id}|${huellaHistoria(datosIA)}`, guardadas = claveIA && E.frasesHistorias?.[claveIA];
   if (guardadas) ponerFrases(h, guardadas);
-  (E.historiasVistas ||= {})[h.id] = true;
-  guardar();
+  if (!guiada) { (E.historiasVistas ||= {})[h.id] = true; guardar(); }
   const raiz = document.createElement('div');
-  raiz.id = 'historias'; raiz.className = 'historias'; raiz.tabIndex = -1;
+  raiz.id = 'historias'; raiz.className = `historias${guiada ? ' guiada' : ''}`; raiz.tabIndex = -1;
   raiz.setAttribute('role', 'dialog'); raiz.setAttribute('aria-modal', 'true'); raiz.setAttribute('aria-label', h.titulo);
   raiz.innerHTML = `<div class="hist-barras" aria-hidden="true">${h.pantallas.map(() => '<span><i></i></span>').join('')}</div>
     <div class="hist-cab">
       <span class="hist-quien"><span class="hist-marco hist-cara">${imagenAsistente('saludo', 'hist-cara-img')}</span><span><strong>${esc(nombreAsistente())}</strong><small>${esc(h.titulo)}</small></span></span>
-      <button type="button" class="hist-boton" data-hist-pausa aria-pressed="false" aria-label="Pausar">${icono('pausa')}</button>
+      ${guiada ? '' : `<button type="button" class="hist-boton" data-hist-pausa aria-pressed="false" aria-label="Pausar">${icono('pausa')}</button>`}
       <button type="button" class="hist-boton" data-hist-cerrar aria-label="Cerrar">${icono('cerrar')}</button>
     </div>
-    <button type="button" class="hist-zona antes" data-hist-ir="-1" aria-label="Pantalla anterior"></button>
-    <button type="button" class="hist-zona despues" data-hist-ir="1" aria-label="Pantalla siguiente"></button>
+    ${guiada ? '' : `<button type="button" class="hist-zona antes" data-hist-ir="-1" aria-label="Pantalla anterior"></button>
+    <button type="button" class="hist-zona despues" data-hist-ir="1" aria-label="Pantalla siguiente"></button>`}
     <div class="hist-escena"></div>
     <p class="sr-only" aria-live="polite" data-hist-donde></p>`;
   // Lo de atrás queda fuera de alcance (lector de pantalla y teclado) mientras la historia está abierta.
@@ -262,7 +265,7 @@ export function abrirHistoria(h, { volver = null, alCerrar = null } = {}) {
   for (const [el] of inertes) el.inert = true;
   document.body.append(raiz);
   document.documentElement.classList.add('con-historias');
-  abierta = { h, i: -1, raiz, volver, alCerrar, inertes, pausada: false, manteniendo: false, tragarClic: false, colorAntes: colorBarra()?.getAttribute('content') ?? null };
+  abierta = { h, i: -1, raiz, volver, alCerrar, guiada, inertes, pausada: false, manteniendo: false, tragarClic: false, colorAntes: colorBarra()?.getAttribute('content') ?? null };
   enlazar(abierta);
   ir(0);
   if (datosIA && !guardadas) pedirFrases(abierta, datosIA, claveIA);
@@ -286,9 +289,10 @@ function ir(i) {
   const a = abierta;
   if (!a) return;
   const n = a.h.pantallas.length;
-  if (i >= n) return cerrarHistoria();
+  if (i >= n) return a.guiada ? undefined : cerrarHistoria();
   a.i = Math.max(0, i);
   const p = a.h.pantallas[a.i];
+  a.guiada?.alEntrar?.(p);
   a.raiz.dataset.tema = p.tema;
   const color = getComputedStyle(a.raiz).getPropertyValue('--hist-fondo').trim();
   if (color) colorBarra()?.setAttribute('content', color);
@@ -297,18 +301,32 @@ function ir(i) {
     if (k === a.i) { s.style.setProperty('--hist-dur', `${DURACION[p.forma] || 7000}ms`); void s.offsetWidth; s.className = 'actual'; }
   });
   const escena = a.raiz.querySelector('.hist-escena');
-  escena.innerHTML = `<div class="hist-contenido">${contenidoHtml(p, a.h)}</div>${coachHtml(p)}`;
+  if (a.guiada) dibujarGuiada(a, escena, p); else escena.innerHTML = `<div class="hist-contenido">${contenidoHtml(p, a.h)}</div>${coachHtml(p)}`;
   escena.classList.remove('entra'); void escena.offsetWidth; escena.classList.add('entra');
   a.raiz.querySelector('[data-hist-donde]').textContent = `${a.i + 1} de ${n}: ${p.etiqueta}`;
+  if (a.guiada) { a.raiz.focus({ preventScroll: true }); return; }
   contar(escena);
   escena.querySelector('[data-hist-compartir]')?.addEventListener('click', ev => compartir(a.h, ev.currentTarget));
   escena.querySelector('[data-hist-otra-vez]')?.addEventListener('click', () => ir(0));
   enlazarRespuestas(a, escena);
 }
 
+/** Una pantalla guiada. Al elegir se redibuja sin la animación de entrada, en el mismo lugar y con el mismo foco. */
+function dibujarGuiada(a, escena, p) {
+  escena.innerHTML = a.guiada.html(p).replace('%coach%', () => coachHtml(p));
+  const i = a.i;
+  a.guiada.enlazar(escena, { ir, i, redibujar: () => {
+    const y = escena.querySelector('.hist-contenido').scrollTop, n = [...escena.querySelectorAll('button')].indexOf(document.activeElement);
+    escena.classList.remove('entra');
+    dibujarGuiada(a, escena, p);
+    escena.querySelector('.hist-contenido').scrollTop = y;
+    if (n >= 0) escena.querySelectorAll('button')[n]?.focus({ preventScroll: true });
+  } });
+}
+
 function pausar(si) {
   const a = abierta;
-  if (!a) return;
+  if (!a || a.guiada) return;
   a.raiz.classList.toggle('en-pausa', si);
   const b = a.raiz.querySelector('[data-hist-pausa]');
   b.setAttribute('aria-pressed', String(si)); b.setAttribute('aria-label', si ? 'Seguir' : 'Pausar');
@@ -338,7 +356,7 @@ function teclas(ev) {
   if (ev.key === 'Escape') { ev.preventDefault(); cerrarHistoria(); }
   else if (ev.key === 'ArrowRight') { ev.preventDefault(); ir(a.i + 1); }
   else if (ev.key === 'ArrowLeft') { ev.preventDefault(); ir(a.i - 1); }
-  else if (ev.key === ' ' && !ev.target.closest?.('button')) { ev.preventDefault(); a.pausada = !a.pausada; pausar(a.pausada); }
+  else if (ev.key === ' ' && !a.guiada && !ev.target.closest?.('button')) { ev.preventDefault(); a.pausada = !a.pausada; pausar(a.pausada); }
   else if (ev.key === 'Tab') {
     // El foco no sale de la historia.
     const xs = [...a.raiz.querySelectorAll('button:not([disabled]), textarea')];
@@ -353,7 +371,7 @@ function enlazar(a) {
   const { raiz } = a;
   document.addEventListener('keydown', teclas);
   raiz.querySelector('[data-hist-cerrar]').onclick = () => cerrarHistoria();
-  raiz.querySelector('[data-hist-pausa]').onclick = () => { a.pausada = !a.pausada; pausar(a.pausada); };
+  if (!a.guiada) raiz.querySelector('[data-hist-pausa]').onclick = () => { a.pausada = !a.pausada; pausar(a.pausada); };
   // Al terminar la barra, la pantalla siguiente; la última se queda (tiene Compartir).
   raiz.addEventListener('animationend', ev => {
     if (ev.animationName === 'hist-avance' && ev.target.closest('.actual') && a.i < a.h.pantallas.length - 1) ir(a.i + 1);
@@ -367,7 +385,7 @@ function enlazar(a) {
   // Mantener apretado pausa; deslizar hacia abajo cierra. Los botones de arriba y los de la pantalla funcionan solos.
   let inicio = null, espera = null;
   raiz.addEventListener('pointerdown', ev => {
-    if (ev.target.closest('.hist-cab button, .hist-escena button, .hist-escena textarea')) return;
+    if (ev.target.closest('.hist-cab button, .hist-escena button, .hist-escena textarea, .guiada .hist-contenido')) return;
     inicio = { x: ev.clientX, y: ev.clientY, arrastre: false };
     espera = setTimeout(() => { a.manteniendo = true; pausar(true); }, 220);
   });

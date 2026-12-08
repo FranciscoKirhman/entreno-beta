@@ -4,7 +4,8 @@ import { feedHtml, enlazarFeed, modeloFeed } from './feed.js';
 import { E, esc, $, fechaCorta, indice, guardar, D, ahora, mostrarMensaje, hoy } from './comun.js';
 import { checklist } from '../nucleo/suplementos.js';
 import { avisoCheckin } from './checkin.js';
-import { avisoDescargaCorto, avisoBloqueSiguiente, confirmarBloqueSiguiente } from './temporada.js';
+import { avisoDescargaCorto, avisoBloqueSiguiente } from './temporada.js';
+import { abrirArmarBloque } from './armar-bloque.js';
 import { descansoHtml } from './estados-visuales.js';
 import { estadoHoy, empezarHoy } from './hoy.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
@@ -193,7 +194,7 @@ export function vistaEntrenar(ir) {
   $('abrir-revision')?.addEventListener('click', () => ir('coach', { revisar: true }));
   raiz.querySelectorAll('[data-ir-checkin]').forEach(b => b.onclick = () => ir('checkin', b.dataset.irCheckin));
   raiz.querySelectorAll('[data-ir-semana]').forEach(b => b.onclick = () => ir('semana'));
-  raiz.querySelector('[data-bloque-siguiente]')?.addEventListener('click', ev => confirmarBloqueSiguiente({ volver: ev.currentTarget, alConfirmar: () => ir('semana') }));
+  raiz.querySelector('[data-bloque-siguiente]')?.addEventListener('click', ev => abrirArmarBloque({ volver: ev.currentTarget, alConfirmar: () => ir('semana') }));
   $('carpeta-plan').onclick = () => { planAbierto = !planAbierto; vistaEntrenar(ir); $('carpeta-plan')?.focus(); };
   // Hacer hoy otra sesión de la semana: el entrenador muestra cómo queda y pregunta (mover o intercambiar los días).
   raiz.querySelectorAll('[data-traer]').forEach(b => b.onclick = () => {

@@ -1,3 +1,4 @@
+import { divisionDe, divisionTresDias, vaEnElDia, SEMANA_PIERNA, SEMANA_TORSO } from './division.js';
 import { modoCardio } from './unidades.js';
 import { admiteUnBrazo } from './brazos.js';
 import { duracionEstimada, pesasReales } from './modelo-tiempo.js';
@@ -25,6 +26,11 @@ export const PLANTILLAS = {
   torso_b: { foco: 'Torso B', huecos: [['tiron_horizontal', 1], ['empuje_horizontal', 1], ['tiron_vertical', 2], ['pecho_aislado', 2], ['hombro_posterior', 3], ['triceps', 3], ['biceps', 3], ['core_estabilidad', 3], ['hombro_aislado', 4], ['extension_lumbar', 4]] },
   pierna_a: { foco: 'Pierna A', huecos: [['sentadilla', 1], ['bisagra', 1], ['unilateral_pierna', 2], ['flexion_rodilla', 2], ['extension_rodilla', 3], ['abduccion', 3], ['core_estabilidad', 3], ['pantorrilla', 4]] },
   pierna_b: { foco: 'Pierna B', huecos: [['extension_cadera', 1], ['bisagra', 1], ['sentadilla', 2], ['flexion_rodilla', 2], ['extension_cadera', 3], ['aduccion', 3], ['core_flexion', 3], ['pantorrilla', 4]] },
+  // Semana de 3 días repartida (nucleo/division.js).
+  pierna_gluteo: { foco: 'Pierna: glúteo y femoral', huecos: [['extension_cadera', 1], ['bisagra', 1], ['flexion_rodilla', 2], ['abduccion', 2], ['core_estabilidad', 3], ['extension_cadera', 4]] },
+  torso_unico: { foco: 'Tren superior', huecos: [['tiron_vertical', 1], ['empuje_horizontal', 1], ['tiron_horizontal', 1], ['empuje_vertical', 2], ['biceps', 3], ['hombro_posterior', 3], ['core_flexion', 3], ['hombro_aislado', 4], ['triceps', 4]] },
+  pierna_cuadriceps: { foco: 'Pierna: cuádriceps y glúteo', huecos: [['sentadilla', 1], ['unilateral_pierna', 2], ['extension_cadera', 2], ['extension_rodilla', 3], ['core_antirotacion', 3], ['pantorrilla', 4]] },
+  pierna_unica: { foco: 'Pierna', huecos: [['sentadilla', 1], ['bisagra', 1], ['extension_cadera', 2], ['flexion_rodilla', 2], ['extension_rodilla', 3], ['core_antirotacion', 3], ['pantorrilla', 4]] },
   empuje_a: { foco: 'Empuje A', huecos: [['empuje_horizontal', 1], ['empuje_vertical', 1], ['pecho_aislado', 2], ['hombro_aislado', 2], ['triceps', 3], ['core_flexion', 3]] },
   empuje_b: { foco: 'Empuje B', huecos: [['empuje_vertical', 1], ['empuje_horizontal', 1], ['hombro_aislado', 2], ['pecho_aislado', 2], ['triceps', 3], ['core_estabilidad', 3]] },
   tiron_a: { foco: 'Tirón A', huecos: [['tiron_vertical', 1], ['tiron_horizontal', 1], ['hombro_posterior', 2], ['biceps', 2], ['core_antirotacion', 3], ['extension_lumbar', 4]] },
@@ -349,8 +355,10 @@ const CALENTAMIENTO_ZONA = {
  * @param p.hoy        'AAAA-MM-DD'
  * @param p.historial  series efectivas recientes [{ejercicio_id, carga_kg, reps, rir?, rpe?, fecha}]
  */
-/** @param anteriores ids de los ejercicios del bloque que termina: si a la persona le gusta variar, se cambian algunos. */
-export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historial = /** @type {Array<Record<string, any>>} */ ([]), anteriores = null, ritmo = null }) {
+/** @param anteriores ids de los ejercicios del bloque que termina: si a la persona le gusta variar, se cambian algunos.
+ *  @param previo el plan que termina: con 3 días se mantiene su reparto (nucleo/division.js).
+ *  @param semanaTipo las plantillas exactas de la semana, para cambiar ejercicios a mitad de bloque sin cambiar los días. */
+export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historial = /** @type {Array<Record<string, any>>} */ ([]), anteriores = null, ritmo = null, previo = /** @type {any} */ (null), semanaTipo = /** @type {string[] | null} */ (null) }) {
   const estimar = (e, cal = 8) => ritmo ? cal + pesasReales(e, ritmo) : duracionEstimada(e, cal);
   const minutosDia = dia => duracionSesion(dia, ritmo);
   if (d.alerta === 'bloqueo') return { bloqueado: true, mensaje: d.mensaje_alerta };
@@ -375,9 +383,23 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   const nSesiones = Math.min(6, d.dias_meta);
   const dias = elegirDias(nSesiones, r.dias_no_puedo || []);
   let plantillas = SEMANAS[Math.max(2, dias.length)].slice(0, dias.length);
+  if (dias.length === 3) {
+    // Cada día repartido necesita con qué: al menos 3 movimientos, 2 de ellos grandes. Sin equipo o con una lesión que
+    // lo vacía, cuerpo completo.
+    const hay = t => {
+      const posibles = [...new Set(PLANTILLAS[t].huecos.map(([p]) => p))].map(p => indice.ejercicios.filter(e => e.patron === p && tieneEquipo(e, equipo)
+        && nivelAlcanza(d.nivel, e.nivel_minimo) && !prohibidos.has(e.id) && !cargaZonaBloqueada(e, bloqueadas))).filter(l => l.length);
+      return posibles.filter(l => l[0].tipo !== 'core').length >= 3 && posibles.filter(l => l.some(e => e.tipo === 'compuesto')).length >= 2;
+    };
+    const division = divisionTresDias({ previa: divisionDe(previo, indice), prioridades: d.musculos_prioridad, nivel: d.nivel, firmes: d.dias_firmes });
+    const semana = division === 'pierna' ? SEMANA_PIERNA : division === 'torso' ? SEMANA_TORSO : null;
+    if (semana?.every(hay)) plantillas = [...semana];
+  }
+  const fija = semanaTipo?.length === dias.length && semanaTipo.every(t => PLANTILLAS[t]);
+  if (fija) plantillas = [...semanaTipo];
   // Los días que no son firmes van al final de la semana: que ahí no quede una sesión de pierna (si se salta, se pierde
   // la sentadilla, el hip thrust o el peso muerto de la semana). Se rota la semana sin cambiar el orden entre sesiones.
-  if (d.dias_firmes < plantillas.length) {
+  if (!fija && d.dias_firmes < plantillas.length) {
     const rotada = k => [...plantillas.slice(k), ...plantillas.slice(0, k)];
     // La rotación con menos días de pierna entre los opcionales (con 4 días y 2 firmes no hay una sin ninguna).
     const piernas = k => rotada(k).slice(d.dias_firmes).filter(t => t.startsWith('pierna')).length;
@@ -387,9 +409,18 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
 
   // Zonas prioritarias: un aislado extra en los días que ya trabajan esa zona.
   const extras = new Map();
-  for (const m of d.musculos_prioridad) {
+  const repartida = plantillas.includes('pierna_gluteo');
+  const puede = (m, t) => !repartida || vaEnElDia(m, t);
+  for (const [i, m] of d.musculos_prioridad.entries()) {
     const patron = EXTRA_POR_MUSCULO[m];
     if (!patron) continue;
+    // En la semana repartida lo extra va en el otro día que puede recibirlo, no dos veces el mismo movimiento en uno: así
+    // cada prioridad se trabaja dos veces por semana. Las tres primeras entran antes que las demás.
+    if (repartida) {
+      const otro = plantillas.find(t => puede(m, t) && !PLANTILLAS[t].huecos.some(([pat]) => pat === patron));
+      if (otro && m !== 'core') extras.set(otro, [...(extras.get(otro) || []), [patron, i < 3 ? 2 : 3]]);
+      continue;
+    }
     const candidatos = plantillas.filter(t => PLANTILLAS[t].huecos.some(([pat]) => pat === patron)).slice(0, 2);
     for (const t of candidatos.length ? candidatos : plantillas.slice(0, 1)) {
       extras.set(t, [...(extras.get(t) || []), [patron, 2]]);
@@ -419,7 +450,8 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     if (!cand.length) return null;
     const puntaje = e => {
       let p = e.preferencia * 10;
-      if (favoritos.has(e.id)) p -= 100;
+      // Un favorito va siempre en la semana, pero si no trabaja una prioridad no ocupa más de dos días.
+      if (favoritos.has(e.id) && !((usadosSemana.get(e.id) || 0) >= 2 && d.musculos_prioridad.length && !e.musculos_primarios.some(m => d.musculos_prioridad.includes(m)))) p -= 100;
       p -= Math.min(20, usoHistorial.get(e.id) || 0);
       if (tecnicaFloja && e.equipamiento.includes('barra_rack')) p += 15;
       // Variedad entre los días A y B del mismo tipo: otro remo, otro press (pesa más que la costumbre del historial).
@@ -496,7 +528,10 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       return lugares <= d.ejercicios_por_sesion;
     });
     // Entre básicos de la misma prioridad va primero el que la persona más ha entrenado (su principal, como la banca).
+    // En la semana repartida, antes que eso, el que trabaja una prioridad: el día de torso parte por espalda si lo es.
+    const alFinal = x => (repartida && !x.ej.musculos_primarios.some(m => d.musculos_prioridad.includes(m)) ? 1 : 0);
     ejercicios.sort((a, b) => a.prioridad - b.prioridad || TIPO_ORDEN[a.ej.tipo] - TIPO_ORDEN[b.ej.tipo]
+      || (a.prioridad === 1 ? alFinal(a) - alFinal(b) : 0)
       || (a.prioridad === 1 ? (usoHistorial.get(b.ej.id) || 0) - (usoHistorial.get(a.ej.id) || 0) : 0));
     ejercicios = juntarSuperseries(ejercicios);
     return {
@@ -635,7 +670,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
         // Y no dos del mismo movimiento el mismo día.
         const yaTiene = x => (x.ejercicios.some(e => porId.get(e.ejercicio_id).patron === EXTRA_POR_MUSCULO[m]) ? 1 : 0);
         const laTrabaja = x => (x.ejercicios.some(e => aporta(e, m) > 0) ? 0 : 1);
-        const dias = [...conSemana].sort((a, b) => yaTiene(a) - yaTiene(b) || laTrabaja(a) - laTrabaja(b) || estimar(a.ejercicios) - estimar(b.ejercicios));
+        const dias = conSemana.filter(x => puede(m, x.plantilla)).sort((a, b) => yaTiene(a) - yaTiene(b) || laTrabaja(a) - laTrabaja(b) || estimar(a.ejercicios) - estimar(b.ejercicios));
         for (const reemplazar of [false, true]) {
           for (const x of dias) {
             const ej = elegir(EXTRA_POR_MUSCULO[m], new Set(x.ejercicios.map(e => e.ejercicio_id)));
@@ -699,7 +734,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     const crece = trabajan(m).find(({ x, e }) => e.series < 4 && !enTope(e.ejercicio_id) && cabeTiempo(x, [{ ...e, series: 1 }]));
     if (crece) { crece.e.series++; continue; }
     let puesto = false;
-    for (const x of conSemana) {
+    for (const x of conSemana.filter(y => puede(m, y.plantilla))) {
       const ej = EXTRA_POR_MUSCULO[m] && elegir(EXTRA_POR_MUSCULO[m], new Set(x.ejercicios.map(e => e.ejercicio_id)));
       if (!ej || !ej.musculos_primarios.includes(m) || enTope(ej.id)) continue;
       const nuevo = { ...armar(ej, 2, x.ejercicios.length), series: 2 };

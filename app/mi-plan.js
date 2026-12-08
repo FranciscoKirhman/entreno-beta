@@ -15,7 +15,8 @@ import { E, R, D, C, guardar, esc, $, hoy, indice, fechaCorta, cambiarPlan, avis
 import { semanaPorMusculo } from '../nucleo/volumen-semana.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { NOMBRE_MUSCULO, mayuscula } from './musculos.js';
-import { macroActual, planBloqueSiguiente, confirmarBloqueSiguiente, resumenCambiosCicloHtml, lunesDesde, historialReciente, tarjetaDescarga, enlazarTemporada } from './temporada.js';
+import { macroActual, planBloqueSiguiente, resumenCambiosCicloHtml, lunesDesde, historialReciente, tarjetaDescarga, enlazarTemporada } from './temporada.js';
+import { abrirArmarBloque } from './armar-bloque.js';
 import { semanaDe, aplicarFase } from '../nucleo/ciclos.js';
 import { bloqueSiguienteDisponible } from '../nucleo/bloque-siguiente.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
@@ -383,7 +384,9 @@ function planDesdeSemana(musculos) {
   const lunes = proximoLunes();
   const respuestas = { ...R(), musculos_prioridad: musculos };
   const derivados = derivar(respuestas, C, hoy());
-  let nuevo = generarPlan({ derivados, respuestas, indice, hoy: lunes, ritmo: ritmoHoy(), historial: historialReciente() });
+  // Los mismos días del bloque: solo cambian los ejercicios (semanasDesde los empareja por plantilla).
+  const semanaTipo = [...new Set(E.plan.dias.filter(x => x.semana >= 1 && x.plantilla).map(x => x.plantilla))];
+  let nuevo = generarPlan({ derivados, respuestas, indice, hoy: lunes, previo: E.plan, semanaTipo, ritmo: ritmoHoy(), historial: historialReciente() });
   if (nuevo.bloqueado) return { bloqueado: true, mensaje: nuevo.mensaje };
   const m = macroActual(), actual = m?.bloques.find(b => b.n === m.actual);
   if (actual) nuevo = aplicarFase(nuevo, actual, { minutos: derivados.duracion_min, ritmo: ritmoHoy() });
@@ -532,7 +535,7 @@ function vistaCiclo(ir) {
   document.querySelectorAll('[data-ciclo-quitar-ejercicio]').forEach(x => x.onclick = () => { guardarRespuestas(guardarCambioEjercicio(R(), x.dataset.cicloQuitarEjercicio, null)); repintar(); });
   $('mp-borrador-no')?.addEventListener('click', () => { const r2 = { ...R() }; delete r2.ciclo_siguiente; guardarRespuestas(r2); avisar('Descarté los cambios del siguiente ciclo.'); repintar(); });
   document.querySelectorAll('[data-ciclo-quitar-campo]').forEach(x => x.onclick = () => { guardarRespuestas(guardarEnBorrador(R(), { [x.dataset.cicloQuitarCampo]: null })); repintar(); });
-  $('mp-armar')?.addEventListener('click', ev => confirmarBloqueSiguiente({ volver: ev.currentTarget, alConfirmar: () => ir('miplan') }));
-  $('mp-antes')?.addEventListener('click', ev => confirmarBloqueSiguiente({ forzar: true, volver: ev.currentTarget, alConfirmar: () => ir('miplan') }));
+  $('mp-armar')?.addEventListener('click', ev => abrirArmarBloque({ volver: ev.currentTarget, alConfirmar: () => ir('miplan') }));
+  $('mp-antes')?.addEventListener('click', ev => abrirArmarBloque({ forzar: true, volver: ev.currentTarget, alConfirmar: () => ir('miplan') }));
   mostrarMensaje();
 }
