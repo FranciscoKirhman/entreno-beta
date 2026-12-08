@@ -7,6 +7,7 @@
 import { E, esc, indice, hoy as hoyDe } from './comun.js';
 import { icono } from './iconos.js';
 import { chispas, sinMovimiento } from './movimiento.js';
+import { abrirHoja } from './hoja.js';
 import { premiosCardio, premiosPasos, nuevosHitos } from '../nucleo/premios.js';
 import { minutosCardio } from '../nucleo/motor-plan.js';
 import { registroCardio, esEscalera } from '../nucleo/cardio.js';
@@ -29,13 +30,20 @@ export function metaSemanaCardio(plan, hoy = hoyDe()) {
   return total || null;
 }
 
+/** Cuántas sesiones con cardio trae una semana normal del plan: de ahí sale la meta del mes. */
+function cardiosPorSemana(plan) {
+  const n = {};
+  for (const x of plan?.dias || []) if (x.semana >= 1 && x.cardio) n[x.semana] = (n[x.semana] || 0) + 1;
+  return Math.max(0, ...Object.values(n)) || null;
+}
+
 const fechasSesiones = () => (E.sesiones || []).map(s => s.fecha).filter(Boolean);
 
 /** Premios del cardio con lo de hoy (marca: E.cardioHecho del día) o sin él. */
 export function cuentaCardio(marca = null, f = hoyDe(), texto = marca?.texto) {
   const medida = texto ? (esEscalera(texto) ? 'pisos' : /caminata|trot|trote/i.test(texto) ? 'km' : null) : null;
   const deHoy = marca?.hecho ? { seg: Math.round((marca.minutos || 0) * 60), pisos: marca.pisos || 0, km: marca.distancia_km || 0 } : null;
-  return premiosCardio({ sesiones: E.sesiones || [], porId: indice.porId, hoy: f, deHoy, metaSemana: metaSemanaCardio(E.plan, f), medida });
+  return premiosCardio({ sesiones: E.sesiones || [], porId: indice.porId, hoy: f, deHoy, metaSemana: metaSemanaCardio(E.plan, f), medida, porSemana: cardiosPorSemana(E.plan) });
 }
 /** Premios del calentamiento ('cal') o del estiramiento ('est'). */
 export function cuentaPasos(tipo, hechoHoy, f = hoyDe()) {
@@ -55,13 +63,40 @@ export function recordCardioHoy(texto, marca, f = hoyDe()) {
   return t ? `Récord: ${t}.` : '';
 }
 
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const seguidas = n => (n === 1 ? '1 sesión' : `${n} sesiones seguidas`);
+
+/** Al tocar el fueguito: la racha en grande, cuánto falta para completar el mes y sus días con cardio. */
+export function abrirRachaCardio(p, volver = null) {
+  const m = p.mes, n = m.hechos.length, mes = MESES[m.mes], hechos = new Set(m.hechos);
+  const sigue = !p.racha ? (p.hoyHecho ? '' : 'Haz cardio hoy y enciende la racha.')
+    : !p.hoyHecho ? `Haz cardio hoy y llegas a ${p.racha + 1}.`
+    : p.proximaRacha ? `${p.proximaRacha - p.racha === 1 ? 'Falta 1' : `Faltan ${p.proximaRacha - p.racha}`} para llegar a ${p.proximaRacha} seguidas.` : '';
+  const marca = p.mejorRacha > p.racha ? `Tu mejor racha: ${p.mejorRacha}.` : p.racha > 1 ? 'Es tu mejor racha.' : '';
+  const falta = !m.falta ? `¡Completaste ${mes}!` : m.alcanza ? `${m.falta === 1 ? 'Te falta 1 sesión' : `Te faltan ${m.falta} sesiones`} para completar ${mes}` : `Van ${n} en ${mes}. Cada una suma`;
+  const dias = Array.from({ length: m.largo }, (_, i) => i + 1)
+    .map(d => `<i${d === 1 ? ` style="grid-column:${m.primero + 1}"` : ''} class="${hechos.has(d) ? 'con' : d > m.dia ? 'futuro' : ''}${d === m.dia ? ' hoy' : ''}">${hechos.has(d) ? icono('fuego') : d}</i>`).join('');
+  abrirHoja({ titulo: 'Racha de cardio', volver, opciones: [{ valor: 'listo', nombre: 'Listo' }], alElegir: () => volver?.focus?.(),
+    contenido: `<div class="racha-hoja">
+      <div class="racha-grande${p.racha ? '' : ' apagada'}">${icono('fuego')}<strong class="num">${p.racha}</strong><span>${p.racha === 1 ? 'sesión con cardio' : 'sesiones seguidas con cardio'}</span>${p.racha > 1 ? `<small>desde el ${Number(p.desde.slice(8))} de ${MESES[Number(p.desde.slice(5, 7)) - 1]}</small>` : ''}</div>
+      ${sigue || marca ? `<p class="racha-sigue">${[sigue && `<b>${sigue}</b>`, marca].filter(Boolean).join(' ')}</p>` : ''}
+      <div class="racha-mes">
+        <div class="racha-mes-cab"><strong>${falta}</strong><span class="num">${n} de ${m.meta}</span></div>
+        <div class="premios-barra grande" role="progressbar" aria-label="Sesiones con cardio en ${mes}" aria-valuemin="0" aria-valuemax="${m.meta}" aria-valuenow="${Math.min(n, m.meta)}"><i style="width:${(Math.min(1, n / m.meta) * 100).toFixed(1)}%"></i></div>
+        <div class="racha-dias num" role="img" aria-label="${n ? `Días con cardio en ${mes}: ${m.hechos.join(', ')}` : `Sin cardio todavía en ${mes}`}">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<b>${x}</b>`).join('')}${dias}</div>
+      </div>
+    </div>` });
+  const llama = document.querySelector('#hoja .racha-grande .icono');
+  if (p.racha && llama && !sinMovimiento()) setTimeout(() => chispas(llama, { cuantas: 10, fuerza: 0.8 }), 260);
+}
+
 /** Lo que va bajo el título de la tarjeta de cardio: la semana, la racha y lo próximo, para tener algo que perseguir. */
 export function premiosCardioHtml(p) {
   if (!p) return '';
   const parte = Math.min(1, p.semana / p.meta);
   const proximo = p.proximo ? `Te ${p.proximo.falta === 1 ? 'falta' : 'faltan'} ${conPunto(Math.ceil(p.proximo.falta))} ${p.proximo.tipo === 'minutos' ? 'min' : p.proximo.tipo} para: ${p.proximo.texto.toLowerCase()}.` : '';
   return `<div class="premios-cardio">
-    <div class="premios-cardio-cab"><span><strong class="num">${p.semana}</strong> de ${p.meta} min esta semana</span>${p.racha > 1 ? `<span class="racha" aria-label="${p.racha} sesiones seguidas con cardio">${icono('fuego')}<b class="num">${p.racha}</b></span>` : ''}</div>
+    <div class="premios-cardio-cab"><span><strong class="num">${p.semana}</strong> de ${p.meta} min esta semana</span><button type="button" class="racha${p.racha ? '' : ' apagada'}" data-racha-cardio aria-haspopup="dialog" aria-label="${esc(`Racha de cardio: ${seguidas(p.racha)}. Ver el mes`)}"><span>${icono('fuego')}<b class="num">${p.racha}</b></span></button></div>
     <div class="premios-barra" role="progressbar" aria-label="Minutos de cardio esta semana" aria-valuemin="0" aria-valuemax="${p.meta}" aria-valuenow="${Math.min(p.meta, p.semana)}"><i style="width:${(parte * 100).toFixed(1)}%"></i></div>
     ${proximo ? `<p class="pequeno suave">${esc(proximo)}</p>` : ''}
   </div>`;
@@ -94,7 +129,7 @@ export function celebrarPremio({ tipo, antes, despues, extra = '' }) {
     ? `${sumado ? `+${sumado} min · ` : ''}llevas <b class="num" data-contar="${despues.semana}">${antes?.semana || 0}</b> de ${despues.meta} min esta semana`
     : despues.racha > 1 ? `<b class="num">${despues.racha}</b> sesiones seguidas ${QUE[tipo]}` : despues.veces === 1 ? `Primera sesión ${QUE[tipo]}: así se parte` : `Van <b class="num">${despues.veces}</b> sesiones ${QUE[tipo]}`;
   const barra = tipo === 'cardio' ? `<div class="premios-barra grande" aria-hidden="true"><i style="width:${(Math.min(1, (antes?.semana || 0) / despues.meta) * 100).toFixed(1)}%" data-hasta="${(Math.min(1, despues.semana / despues.meta) * 100).toFixed(1)}%"></i></div>` : '';
-  const racha = tipo === 'cardio' && despues.racha > 1 ? `<p class="premio-racha">${icono('fuego')} <b class="num">${despues.racha}</b> sesiones seguidas con cardio</p>` : '';
+  const racha = tipo === 'cardio' && despues.racha > 1 ? `<button type="button" class="premio-racha" data-racha-cardio aria-haspopup="dialog">${icono('fuego')} <b class="num">${despues.racha}</b> sesiones seguidas con cardio ${icono('flecha')}</button>` : '';
   const proximo = despues.proximo && !nuevos.length ? `<p class="premio-proximo">Lo próximo: ${esc(despues.proximo.texto.toLowerCase())}${tipo === 'cardio' ? '' : ` (faltan ${despues.proximo.falta})`}.</p>` : '';
   el.innerHTML = `<div class="premio-cab"><span class="premio-icono" aria-hidden="true">${icono(ICONO[tipo])}</span>
       <div><strong class="premio-titulo">${TITULO[tipo]}</strong><p class="premio-linea">${linea}</p></div>
@@ -102,7 +137,7 @@ export function celebrarPremio({ tipo, antes, despues, extra = '' }) {
     ${barra}${racha}
     ${nuevos.length ? `<ul class="premio-hitos">${nuevos.map(h => `<li>${icono('trofeo')}<span>${esc(h.texto)}</span></li>`).join('')}</ul>` : ''}
     ${extra ? `<p class="premio-proximo">${esc(extra)}</p>` : ''}${proximo}`;
-  el.addEventListener('click', () => quitar(el));
+  el.addEventListener('click', ev => { quitar(el); if (ev.target.closest('[data-racha-cardio]')) abrirRachaCardio(despues); });
   document.body.append(el);
   requestAnimationFrame(() => {
     el.classList.add('visible');

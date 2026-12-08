@@ -70,6 +70,26 @@ function racha(fechas, hizo, hoy) {
   return n;
 }
 
+/** La racha más larga que ha tenido, con la misma regla. */
+function mejorRacha(fechas, hizo, hoy) {
+  let n = 0, mejor = 0;
+  for (const f of [...fechas].sort()) { if (hizo(f)) mejor = Math.max(mejor, ++n); else if (f !== hoy) n = 0; }
+  return mejor;
+}
+
+/**
+ * El mes de calendario: los días con cardio y cuántos faltan para la meta, que son las sesiones con cardio por semana
+ * llevadas al mes. La meta no baja si se falta un día; si ya no caben las que faltan, alcanza es false.
+ * @param dias fechas con cardio
+ */
+export function mesDeCardio({ dias, porSemana = 3, hoy }) {
+  const [a, m] = hoy.split('-').map(Number), largo = new Date(Date.UTC(a, m, 0)).getUTCDate(), dia = Number(hoy.slice(8));
+  const hechos = [...dias].filter(f => f.slice(0, 7) === hoy.slice(0, 7) && f <= hoy).map(f => Number(f.slice(8))).sort((x, y) => x - y);
+  const meta = Math.max(1, Math.round(porSemana * largo / 7)), falta = Math.max(0, meta - hechos.length);
+  const quedan = largo - dia + (hechos.includes(dia) ? 0 : 1);
+  return { hechos, meta, falta, alcanza: falta <= quedan, largo, dia, primero: (new Date(Date.UTC(a, m - 1, 1)).getUTCDay() + 6) % 7, mes: m - 1 };
+}
+
 const hitoAlcanzado = (lista, valor) => lista.filter(([n]) => valor >= n);
 const proximo = (lista, valor) => lista.find(([n]) => valor < n) || null;
 
@@ -80,9 +100,10 @@ const proximo = (lista, valor) => lista.find(([n]) => valor < n) || null;
  * @param o.hoy        fecha de hoy
  * @param o.deHoy      el cardio de hoy aún sin guardar: {seg, pisos, km} o null
  * @param o.metaSemana minutos de cardio del plan esta semana (la meta que se puede cumplir); sin plan, 60
+ * @param o.porSemana  sesiones con cardio por semana en el plan, para la meta del mes; sin plan, 3
  * @param o.medida     'pisos' | 'km' | null: lo que mide el cardio de hoy, para elegir el próximo hito
  */
-export function premiosCardio({ sesiones = [], porId, hoy, deHoy = null, metaSemana = null, medida = null }) {
+export function premiosCardio({ sesiones = [], porId, hoy, deHoy = null, metaSemana = null, medida = null, porSemana = null }) {
   const porSesion = cardioPorSesion(sesiones.filter(s => s.fecha !== hoy || !deHoy), porId);
   if (deHoy?.seg > 0) porSesion.set(hoy, { seg: deHoy.seg, pisos: deHoy.pisos || 0, km: deHoy.km || 0 });
   const fechas = new Set([...sesiones.map(s => s.fecha).filter(Boolean), ...(deHoy ? [hoy] : [])]);
@@ -107,7 +128,10 @@ export function premiosCardio({ sesiones = [], porId, hoy, deHoy = null, metaSem
     .map(x => ({ texto: x.h[1], falta: x.h[0] - total[x.tipo], parte: total[x.tipo] / x.h[0], tipo: x.tipo })).sort((a, b) => b.parte - a.parte);
   // Con un cardio de hoy, el hito que le corresponde (pisos en la escaladora, km caminando); si no hay, los minutos.
   const cerca = (medida && (proximos.find(x => x.tipo === medida) || proximos.find(x => x.tipo === 'minutos'))) || proximos[0] || null;
-  return { racha: r, semana: Math.round(semana), meta, oms: META_OMS, total: { minutos: Math.round(total.minutos), pisos: Math.round(total.pisos), km: Math.round(total.km * 10) / 10, metros: Math.round(total.pisos * ALTO_PISO_M) }, hitos, proximo: cerca };
+  const conCardio = [...porSesion.keys()].filter(hizo);
+  const detalle = { hoyHecho: hizo(hoy), mejorRacha: mejorRacha(fechas, hizo, hoy), desde: r ? conCardio.filter(f => f <= hoy).sort().at(-r) : null,
+    proximaRacha: RACHAS.find(n => n > r) || null, mes: mesDeCardio({ dias: conCardio, porSemana: porSemana || 3, hoy }) };
+  return { ...detalle, racha: r, semana: Math.round(semana), meta, oms: META_OMS, total: { minutos: Math.round(total.minutos), pisos: Math.round(total.pisos), km: Math.round(total.km * 10) / 10, metros: Math.round(total.pisos * ALTO_PISO_M) }, hitos, proximo: cerca };
 }
 
 /**

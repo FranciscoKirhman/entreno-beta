@@ -4,13 +4,16 @@
 // Las cargas iniciales salen de la mejor serie de las últimas semanas, que casi siempre se hizo fresco, así que hay que
 // descontar lo que viene antes en el mismo día. Es una regla práctica, calibrada con ese caso, no un resultado de
 // ensayos: el orden de los ejercicios sí cambia las repeticiones que salen (ver contenido/evidencia/01-ganar-musculo.md).
+import { cansaLumbarDe } from './reserva-minima.js';
 
 const POR_SERIE = 0.02, PISO = 0.8;
 // Sobre este número de series de un músculo en una misma sesión, cada serie extra rinde poco y cansa igual.
 export const SERIES_SESION = { aviso: 12, tope: 16 };
 
 const cuenta = ej => ej && ej.tipo !== 'core' && ej.tipo !== 'cardio' && ej.tipo !== 'movilidad';
-const comparten = (a, b) => a.musculos_primarios.some(m => b.musculos_primarios.includes(m));
+const comparten = (a, b) => cansaLumbarDe(a, b) || a.musculos_primarios.some(m => b.musculos_primarios.includes(m));
+// Qué parte de las series de `otro` cansa a `ej`.
+const parteDe = (ej, otro) => (cansaLumbarDe(ej, otro) ? 1 : ej.musculos_primarios.filter(m => otro.musculos_primarios.includes(m)).length / ej.musculos_primarios.length);
 
 /**
  * Series de trabajo del mismo músculo (principal) que van antes del ejercicio `k` en el día. Cuentan en proporción a
@@ -23,7 +26,7 @@ export function seriesPrevias(ejercicios, k, porId) {
   const total = ejercicios.slice(0, k).reduce((n, e) => {
     const otro = porId.get(e.ejercicio_id);
     if (!cuenta(otro) || (e.unidad || 'reps') !== 'reps') return n;
-    const parte = ej.musculos_primarios.filter(m => otro.musculos_primarios.includes(m)).length / ej.musculos_primarios.length;
+    const parte = parteDe(ej, otro);
     return n + (e.series || 0) * parte;
   }, 0);
   return Math.round(total * 10) / 10;
@@ -51,6 +54,15 @@ export function conFatigaPrevia(ejercicios, porId, incrementoDe, esAsistido = ()
     const nota = `Más liviano que fresco (unos ${Math.round((1 - f) * 100)}% menos): llegas con ${String(Math.round(previas)).replace('.', ',')} series del mismo músculo.`;
     return { ...e, carga_kg: Number(carga.toFixed(2)), nota: e.nota ? `${e.nota} ${nota}` : nota };
   });
+}
+
+/** Lo mismo para un solo ejercicio del día, el que recién entró (agregado o en el lugar de otro): su carga sale de su
+ *  historial, casi siempre hecho fresco. Los demás ya traen su descuento. */
+export function conFatigaDe(ejercicios, id, porId, incrementoDe, esAsistido) {
+  const k = ejercicios.findIndex(e => e.ejercicio_id === id);
+  if (k < 0) return ejercicios;
+  const con = conFatigaPrevia(ejercicios, porId, incrementoDe, esAsistido)[k];
+  return ejercicios.map((e, i) => (i === k ? con : e));
 }
 
 const NOTA_FATIGA = /\s*Más liviano que fresco \(unos \d+% menos\): llegas con [\d,]+ series del mismo músculo\./g;
@@ -102,7 +114,7 @@ export function previasDeHoy(ejercicios, k, porId, hechas = {}) {
   ejercicios.forEach((x, j) => {
     const otro = porId.get(x.ejercicio_id);
     if (j === k || x.ejercicio_id === e.ejercicio_id || !cuenta(otro) || (x.unidad || 'reps') !== 'reps') return;
-    const parte = ej.musculos_primarios.filter(m => otro.musculos_primarios.includes(m)).length / ej.musculos_primarios.length;
+    const parte = parteDe(ej, otro);
     if (!parte) return;
     const n = (hechas[x.ejercicio_id] || []).filter(s => s?.hecho && !['calentamiento', 'drop'].includes(s.tipo) && (s.t != null ? s.t < empezo : j < k)).length;
     antes += parte * n;

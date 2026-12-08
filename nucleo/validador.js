@@ -5,6 +5,7 @@ import { incrementoPara, duracionSesion, volumenParaTopes, lugaresDe, topeMancue
 import { grupos } from './superseries.js';
 import { conSemanasPrevias } from './semanas-plan.js';
 import { seriesPorMusculo, SERIES_SESION } from './fatiga-sesion.js';
+import { esLumbarAislado } from './reserva-minima.js';
 import { repetidosDelDia } from './movimientos.js';
 
 const CONTADOS = ['femoral', 'gluteo', 'cuadriceps', 'aductor_abductor', 'espalda', 'pecho', 'hombro', 'biceps', 'triceps'];
@@ -56,6 +57,7 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
       const tope = e.unidad === 'seg' ? 180 : e.unidad === 'm' ? 400 : 30;
       if (!(e.reps_min >= 1 && e.reps_max >= e.reps_min && e.reps_max <= tope)) err('repeticiones', `${ej.nombre}: rango ${e.reps_min} a ${e.reps_max} no es válido.`, en);
       if (!(e.rir >= rirMinimo && e.rir <= 5)) err('reserva', `${ej.nombre}: ${e.rir} repeticiones de reserva; el mínimo para ti es ${rirMinimo}.`, en);
+      else if (esLumbarAislado(ej) && e.rir < 2) adv('reserva_lumbar', `${ej.nombre}: deja 2 repeticiones de reserva. La espalda baja no va al fallo.`, en);
       if (e.carga_kg != null) {
         const inc = incrementoPara(ej, lugar);
         if (!(e.carga_kg > 0 && e.carga_kg < CARGA_MAXIMA_KG)) err('carga', `${ej.nombre}: ${e.carga_kg} kg no es válido.`, en);

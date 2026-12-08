@@ -7,6 +7,7 @@ export { duracionEstimada } from './modelo-tiempo.js';
 // Pro ajusta. Todo lo que hace está explicado en contenido/evidencia/.
 import { calentamientoDeSesion, minutosCalentamiento } from './calentamiento-sesion.js';
 import { conFatigaPrevia } from './fatiga-sesion.js';
+import { esLumbarAislado, reservaMinima } from './reserva-minima.js';
 import { grupos } from './superseries.js';
 import { nivelAlcanza, tieneEquipo, articulacionesBloqueadas, cargaZonaBloqueada, esAsistido } from './catalogo.js';
 import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
@@ -280,7 +281,7 @@ export function prescripcion(ej, prioridad, d) {
   else if (compuesto && prioridad === 1) reps = suave ? [8, 12] : [6, 10];
   else if (!compuesto) reps = [10, 15];
   if (suave && !compuesto) series = 2;
-  const rir = Math.max(compuesto ? d.rir_objetivo.compuestos : d.rir_objetivo.aislamiento, d.rir_minimo);
+  const rir = Math.max(compuesto ? d.rir_objetivo.compuestos : d.rir_objetivo.aislamiento, d.rir_minimo, esLumbarAislado(ej) ? 2 : 0);
   const descanso = ej.tipo === 'core' ? 60 : !compuesto ? 75 : prioridad === 1 ? (fuerza ? 180 : 150) : 120;
   // Cardio agregado a la sesión. El que se anota en pisos o km y tiempo (escaladora, trotadora, caminata, trote): una
   // serie de 10 a 20 minutos. Los demás (saltos de tijera, patinador) van por segundos: 2 a 3 minutos, como al
@@ -822,11 +823,11 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       const descarga = semana === 4;
       const conservadora = semana <= d.semanas_conservadoras;
       // Semana 3, la última antes de la descarga: con experiencia, una repetición menos de reserva (sin bajar de 1 en
-      // los compuestos ni de 0 en los aislados, ni del mínimo del perfil). La exigencia sube dentro del bloque.
+      // los compuestos, de 2 en la espalda baja ni de 0 en los otros aislados, ni del mínimo del perfil). La exigencia sube dentro del bloque.
       const intensificar = semana === 3 && !conservadora && !d.conservador && d.nivel !== 'principiante';
       // El core y lo que se mide en segundos no cambian: una plancha "a 0 de reserva" no tiene sentido.
       const rirSemana = e => (intensificar && e.unidad === 'reps' && porId.get(e.ejercicio_id)?.tipo !== 'core'
-        ? Math.max(e.rir - 1, d.rir_minimo, porId.get(e.ejercicio_id)?.tipo === 'compuesto' ? 1 : 0) : e.rir);
+        ? Math.max(e.rir - 1, d.rir_minimo, reservaMinima(porId.get(e.ejercicio_id))) : e.rir);
       diasPlan.push({
         fecha: sumarDias(lunes, (semana - 1) * 7 + offset), semana, plantilla: x.plantilla, foco: x.foco,
         tipo: 'entrenamiento', firme: x.firme, lugar: lugar.nombre || null,

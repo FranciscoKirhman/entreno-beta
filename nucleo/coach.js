@@ -13,8 +13,10 @@ import { explicarEjercicio } from './explicar.js';
 import { contextoDolor } from './dolor.js';
 import { planDeCuidado } from './cuidado.js';
 import { reconocer } from './importar-plan.js';
-import { articulacionesBloqueadas } from './catalogo.js';
-import { duracionEstimada, cargaSugerida, registrosParaCarga, lugaresDe } from './motor-plan.js';
+import { articulacionesBloqueadas, esAsistido } from './catalogo.js';
+import { duracionEstimada, cargaSugerida, registrosParaCarga, lugaresDe, incrementoPara } from './motor-plan.js';
+import { conFatigaDe } from './fatiga-sesion.js';
+import { reservaAlCambiar } from './reserva-minima.js';
 import { alternativasNoHecha, alternativaEnFecha, fechasLibres, fechaEscrita, semanaDe, firma, diaCorto, calendarioNoHecha } from './sin-registro.js';
 import { semanaDe as semanaDelBloque, adelantarDescarga } from './ciclos.js';
 import { CAMBIOS_SEMANA_A_MEDIAS, cambioSemanaAMedias, confirmarSemanaAMedias } from './semana-a-medias.js';
@@ -326,13 +328,14 @@ export function calcularCambio(accion, ctx) {
       // descarga, más liviano): antes quedaba en blanco y Hoy copiaba el de la vez anterior tal cual.
       const lugares = lugaresDe(ctx.respuestas);
       const lugarDe = x => lugares.find(l => l.nombre === x.lugar) || lugares.find(l => l.principal) || lugares[0] || null;
-      for (const x of dias) x.ejercicios = x.ejercicios.map(e => {
+      // La reserva es la del ejercicio nuevo: no hereda un "al fallo" que no le sirve (nucleo/reserva-minima.js).
+      for (const x of dias) x.ejercicios = conFatigaDe(x.ejercicios.map(e => {
         if (e.ejercicio_id !== accion.de) return e;
-        const nuevoE = { ...e, ejercicio_id: ej.id, nombre: ej.nombre, carga_kg: null };
+        const nuevoE = { ...e, ejercicio_id: ej.id, nombre: ej.nombre, carga_kg: null, rir: reservaAlCambiar(e.rir, ej) };
         nuevoE.carga_kg = cargaSugerida({ e: nuevoE, ej, registros: registrosParaCarga(ctx.historial || [], ej.id, x.fecha), lugar: lugarDe(x) });
         nuevoE.nota = nuevoE.carga_kg != null ? `Cambiado: el peso sale de tu historial con ${ej.nombre}, para estas repeticiones y esta reserva.` : 'Cambiado. Elige un peso con la misma reserva.';
         return nuevoE;
-      });
+      }), ej.id, indice.porId, y => incrementoPara(y, lugarDe(x)), esAsistido);
       const carga = dias[0]?.ejercicios.find(e => e.ejercicio_id === ej.id)?.carga_kg;
       // "Desde hoy en adelante" también vale para los planes nuevos: la app lo anota en las respuestas
       // (nucleo/reemplazos-fijos.js), así el bloque siguiente no devuelve el ejercicio que se sacó.

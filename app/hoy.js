@@ -63,7 +63,7 @@ import { seguir, abrirAjustarHoy } from './cambios-ui.js';
 import { abrirTiempo, etiquetaTiempo, firmaDe, volverAlPlan, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { abrirCalculadoras } from './herramientas-coach.js';
 import { preguntaCardio } from './cardio-guardar-ui.js';
-import { celebrarPremio, cuentaCardio, cuentaPasos, premiosCardioHtml, recordCardioHoy } from './premios-ui.js';
+import { celebrarPremio, cuentaCardio, cuentaPasos, premiosCardioHtml, recordCardioHoy, abrirRachaCardio } from './premios-ui.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
 import { nombreAsistente, asistenteActual, imagenAsistente } from './cuestionario.js';
 import { capasAsistente } from '../nucleo/asistente-capas.js';
@@ -1659,6 +1659,8 @@ function enlazar(ir, dia) {
     if (E.cardioHecho[f]?.texto !== texto) E.cardioHecho[f] = { texto, hecho: false };
     return E.cardioHecho[f];
   };
+  // El fueguito: la racha y lo que falta para completar el mes (app/premios-ui.js).
+  raiz.querySelector('[data-racha-cardio]')?.addEventListener('click', ev => { const m = marcaCardioActual(); abrirRachaCardio(cuentaCardio(m.hecho ? m : null, f, m.texto), ev.currentTarget); });
   // Cardio del plan como fila de Hevy: el visto marca o desmarca; sin nada escrito, usa los valores en gris.
   $('cardio-hecho')?.addEventListener('click', () => {
     const m = marcaCardioActual(), escalera = esEscalera(m.texto);

@@ -8,6 +8,7 @@
 // Se guarda en la nota del ejercicio (respuestas.comprobacion), que ya va a la cuenta con la sesión.
 import { sumarDias } from './agenda.js';
 import { esAsistido } from './catalogo.js';
+import { esLumbarAislado } from './reserva-minima.js';
 
 const CADA = 14, VIGENCIA = 84;
 // Equipos con los que llegar al fallo técnico no tiene riesgo: en los aislados, también mancuernas y barra Z (el banco
@@ -44,9 +45,10 @@ export function punteria(lista = [], hoy) {
 }
 
 /** El ejercicio sirve para ir hasta el fallo técnico sin riesgo: aislado con máquina, polea o mancuernas (o compuesto en
- *  máquina o polea), con carga, de 5 a 15 repeticiones. Nunca sentadilla, peso muerto ni press con barra. */
+ *  máquina o polea), con carga, de 5 a 15 repeticiones. Nunca sentadilla, peso muerto, press con barra ni
+ *  extensión lumbar. */
 export function seguroParaComprobar(e, ej) {
-  if (!ej || ej.propio || ej.extra || esAsistido(ej) || ['seg', 'm'].includes(e?.unidad)) return false;
+  if (!ej || ej.propio || ej.extra || esLumbarAislado(ej) || esAsistido(ej) || ['seg', 'm'].includes(e?.unidad)) return false;
   if (!(Number(e.reps_min) >= 5) || !(Number(e.reps_max) <= 15)) return false;
   const equipo = (ej.equipamiento || []).filter(x => x !== 'banco'), sirve = ej.tipo === 'aislamiento' ? AISLADO : COMPUESTO;
   return equipo.length > 0 && equipo.every(x => sirve.has(x));

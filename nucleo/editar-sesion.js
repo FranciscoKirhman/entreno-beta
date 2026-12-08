@@ -3,7 +3,7 @@
 import { modoCardio } from './unidades.js';
 import { normalizar, tieneEquipo, nivelAlcanza, articulacionesBloqueadas, cargaZonaBloqueada, esAsistido } from './catalogo.js';
 import { prescripcion, comoDescarga, duracionSesion, incrementoPara, lugaresDe, cargaSugerida, registrosParaCarga, delMismoLugar } from './motor-plan.js';
-import { cargasAlReordenar } from './fatiga-sesion.js';
+import { cargasAlReordenar, conFatigaDe } from './fatiga-sesion.js';
 import { validarCambio } from './validador.js';
 import { grupos, ordenSinPartirSuperseries } from './superseries.js';
 import { seriesRetiradas } from './series-retiradas.js';
@@ -96,7 +96,14 @@ export function editarSesion(accion, ctx) {
     ejercicio = nuevoEj(dia, !fueraDelPlan && dia.semana === plan.semana_descarga);
     const posicion = accion.despues ? dia.ejercicios.findIndex(e => e.ejercicio_id === accion.despues) : -1;
     dia.ejercicios.splice(posicion < 0 ? dia.ejercicios.length : posicion + 1, 0, ejercicio);
-    for (const x of siguientes(nuevo, dia, accion)) if (!x.ejercicios.some(e => e.ejercicio_id === ej.id)) { x.ejercicios.push(nuevoEj(x, x.semana === plan.semana_descarga)); afectados++; }
+    // Lo que va antes del mismo músculo también cansa a lo agregado: su peso sale de cuando se hizo fresco.
+    const conFatiga = x => {
+      const lugares = lugaresDe(ctx.respuestas || {}), lugar = lugares.find(l => l.nombre === x.lugar) || lugares.find(l => l.principal) || lugares[0];
+      x.ejercicios = conFatigaDe(x.ejercicios, ej.id, indice.porId, y => incrementoPara(y, lugar), esAsistido);
+    };
+    conFatiga(dia);
+    ejercicio = dia.ejercicios.find(e => e.ejercicio_id === ej.id);
+    for (const x of siguientes(nuevo, dia, accion)) if (!x.ejercicios.some(e => e.ejercicio_id === ej.id)) { x.ejercicios.push(nuevoEj(x, x.semana === plan.semana_descarga)); conFatiga(x); afectados++; }
   } else if (accion.tipo === 'quitar') {
     const k = dia?.ejercicios.findIndex((e, i) => (e.ejercicio_id || `i${i}`) === accion.ejercicio) ?? -1;
     if (k < 0) return { error: 'Ese ejercicio ya no está en la sesión.' };

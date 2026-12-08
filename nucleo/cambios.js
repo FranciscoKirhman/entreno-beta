@@ -2,6 +2,7 @@
 // o copiando y pegando) o el coach Pro. Siempre se aplican sobre una copia y después pasa el validador.
 import { cargaSugerida, registrosParaCarga, seriesDescarga } from './motor-plan.js';
 import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
+import { esLumbarAislado, reservaAlCambiar } from './reserva-minima.js';
 import { coreAlFinal } from './orden-sesion.js';
 
 export const TIPOS = ['reemplazar_ejercicio', 'cambiar_prescripcion', 'agregar_ejercicio', 'quitar_ejercicio', 'mover_dia'];
@@ -53,6 +54,8 @@ export function aplicarCambios(plan, cambios, indice, { historial = [], lugares 
   const nuevo = structuredClone(plan);
   const lugarDe = d => lugares.find(l => l.nombre === d.lugar) || lugares.find(l => l.principal) || lugares[0] || null;
   const conCarga = (e, d) => { if (e.carga_kg == null) e.carga_kg = cargaSugerida({ e, ej: indice.porId.get(e.ejercicio_id), registros: registrosParaCarga(historial, e.ejercicio_id, d.fecha), lugar: lugarDe(d) }); return e; };
+  // La espalda baja no va al fallo, tampoco si lo propone la IA.
+  const reserva = (rir, id) => (esLumbarAislado(indice.porId.get(id)) ? Math.max(2, rir) : rir);
   const aplicados = [], rechazados = [];
   const rechazar = (c, motivo) => rechazados.push({ cambio: c, motivo });
   for (const c of cambios || []) {
@@ -79,7 +82,7 @@ export function aplicarCambios(plan, cambios, indice, { historial = [], lugares 
         d.ejercicios.push(conCarga({
           ejercicio_id: c.ejercicio, nombre: indice.porId.get(c.ejercicio).nombre, orden: d.ejercicios.length,
           prioridad: c.prioridad ?? 3, series: ajustarSeries(c.series ?? 3), reps_min: c.reps_min ?? 8, reps_max: c.reps_max ?? 12,
-          unidad: 'reps', rir: Math.min(RIR_MAXIMO_ESCALA, (c.rir ?? 2) + (descarga ? 2 : 0)), descanso_seg: 90, carga_kg: c.carga_kg ?? null, nota: c.motivo,
+          unidad: 'reps', rir: Math.min(RIR_MAXIMO_ESCALA, reserva(c.rir ?? 2, c.ejercicio) + (descarga ? 2 : 0)), descanso_seg: 90, carga_kg: c.carga_kg ?? null, nota: c.motivo,
         }, d));
         // Lo agregado no queda después del core: pesas, core y cardio, en ese orden.
         d.ejercicios = coreAlFinal(d.ejercicios, indice.porId);
@@ -90,11 +93,11 @@ export function aplicarCambios(plan, cambios, indice, { historial = [], lugares 
       const e = d.ejercicios.find(x => x.ejercicio_id === objetivo);
       if (!e) continue;
       if (c.tipo === 'quitar_ejercicio') d.ejercicios = d.ejercicios.filter(x => x !== e);
-      else if (c.tipo === 'reemplazar_ejercicio') conCarga(Object.assign(e, { ejercicio_id: c.a, nombre: indice.porId.get(c.a).nombre, carga_kg: c.carga_kg ?? null, nota: c.motivo }), d);
+      else if (c.tipo === 'reemplazar_ejercicio') conCarga(Object.assign(e, { ejercicio_id: c.a, nombre: indice.porId.get(c.a).nombre, rir: reservaAlCambiar(e.rir, indice.porId.get(c.a)), carga_kg: c.carga_kg ?? null, nota: c.motivo }), d);
       else {
         for (const k of ['reps_min', 'reps_max', 'carga_kg', 'prioridad']) if (c[k] !== undefined) e[k] = c[k];
         if (c.series !== undefined) e.series = ajustarSeries(c.series);
-        if (c.rir !== undefined) e.rir = Math.min(RIR_MAXIMO_ESCALA, c.rir + (descarga ? 2 : 0));
+        if (c.rir !== undefined) e.rir = Math.min(RIR_MAXIMO_ESCALA, reserva(c.rir, e.ejercicio_id) + (descarga ? 2 : 0));
       }
       // Lo agregado no queda después del core: pesas, core y cardio, en ese orden.
       d.ejercicios = coreAlFinal(d.ejercicios, indice.porId);
