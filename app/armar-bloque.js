@@ -45,9 +45,13 @@ export function abrirArmarBloque({ forzar = false, volver = null, alConfirmar = 
     abrirHoja({ titulo: 'Todavía no puedo armarlo', nota: r.errores.join(' '), opciones: [{ valor: 'no', nombre: 'Entendido' }], alElegir: () => {}, volver });
     return;
   }
-  const ahora = macroActual(), anterior = ahora?.bloques.find(b => b.n === ahora.actual)?.fase || null;
-  const comparar = () => compararInicioBloques(E.plan, r.plan);
-  const h = guionBloque({ plan: r.plan, macro: macroDelPlan(r.plan, ahora, { nivel: r.derivados.nivel }), anterior, nueva: !r.sig, hoy: hoy() });
+  const ahora = macroActual(), anterior = ahora?.bloques.find(b => b.n === ahora.actual - (r.rehacer ? 1 : 0))?.fase || null;
+  // Al elegirlo de nuevo no se compara con el que no alcanzó a empezar: lo nuevo es lo que no viene entrenando.
+  const comparar = () => {
+    const c = compararInicioBloques(E.plan, r.plan);
+    return r.rehacer ? { ...c, antes: { ...c.antes, series: 0 }, entran: c.despues.ejercicios.filter(id => !r.anteriores.has(id)), salen: [] } : c;
+  };
+  const h = guionBloque({ plan: r.plan, macro: macroDelPlan(r.plan, ahora, { nivel: r.derivados.nivel }), anterior, nueva: !r.sig && !r.rehacer, rehacer: r.rehacer, hoy: hoy() });
   const vista = { semana: null, editar: null, detalle: false };
   const perfil = () => ({ ...respuestasDelCiclo(R()), ...memoria.cambios });
   let enviado = false;
@@ -119,7 +123,7 @@ export function abrirArmarBloque({ forzar = false, volver = null, alConfirmar = 
       ];
       return `<ul class="hist-lista arm-resumen">${filas.map(([i, t, d], k) => `<li style="--i:${k}"><span class="hist-insignia-chica">${icono(i)}</span><span><strong>${esc(t)}</strong>${d ? `<small>${esc(d)}</small>` : ''}</span></li>`).join('')}</ul>
         ${r.nv.sube ? `<p class="hist-nota">Subes a nivel ${esc(r.nv.alcanzado)}: el plan suma un poco de trabajo.</p>` : ''}
-        ${forzar && !disp ? `<p class="hist-nota">Lo estás adelantando: las sesiones de tu bloque de ahora desde el ${esc(fechaCorta(r.plan.inicio))} se reemplazan por estas.</p>` : disp?.quedan ? '<p class="hist-nota">Lo que te queda de este bloque no cambia.</p>' : ''}
+        ${r.rehacer ? (r.plan.dias.some(d => !d.semana) ? `<p class="hist-nota">Lo que tienes antes del ${esc(fechaCorta(r.plan.inicio))} no cambia.</p>` : '') : forzar && !disp ? `<p class="hist-nota">Lo estás adelantando: las sesiones de tu bloque de ahora desde el ${esc(fechaCorta(r.plan.inicio))} se reemplazan por estas.</p>` : disp?.quedan ? '<p class="hist-nota">Lo que te queda de este bloque no cambia.</p>' : ''}
         ${r.avisos.length ? `<details class="hist-nota"><summary>Ten en cuenta (${r.avisos.length})</summary><ul>${r.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></details>` : ''}
         <button type="button" class="arm-enlace" data-arm-detalle>Ver los ejercicios</button>`;
     },

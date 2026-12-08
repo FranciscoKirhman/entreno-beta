@@ -12,8 +12,9 @@ import { progresoNivel } from '../nucleo/nivel.js';
 import { validarPlan } from '../nucleo/validador.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { sumarDias } from '../nucleo/agenda.js';
-import { bloqueSiguienteDisponible, conDiasQueQuedan, lunesDesde } from '../nucleo/bloque-siguiente.js';
+import { bloqueSiguienteDisponible, bloquePorEmpezar, conDiasQueQuedan, lunesDesde } from '../nucleo/bloque-siguiente.js';
 import * as nube from './nube.js';
+import { datoCambiado } from './datos-nube.js';
 import { descargaHtml } from './estados-visuales.js';
 import { imagenAsistente } from './cuestionario.js';
 
@@ -92,6 +93,7 @@ export function tarjetaTemporada() {
     </details>
     ${listo ? `<p class="pequeno">${sig ? `Sigue el bloque ${sig.n}, ${esc(sig.nombre.toLowerCase())}.` : 'Terminaste la temporada: puedes empezar otra.'} Parte el ${esc(fechaCorta(parte))} con los pesos que anotaste${disp.quedan ? '; lo que te queda de este bloque no cambia' : ''}.</p>
       <div class="fila-botones"><button type="button" class="boton primario" id="bloque-siguiente">${sig ? `Armar el bloque ${sig.n}` : 'Empezar una temporada nueva'}</button></div>`
+      : bloquePorEmpezar(p, f) ? '<div class="fila-botones"><button type="button" class="boton" id="bloque-siguiente">Elegirlo de nuevo</button></div>'
       : sig && s === p.semana_descarga ? `<p class="pequeno suave">En la última semana del bloque (desde el ${esc(fechaCorta(sumarDias(ultimo, -6)))}) armas el bloque ${sig.n}.</p>` : ''}
   </section>`;
 }
@@ -99,10 +101,23 @@ export function tarjetaTemporada() {
 /** El lunes en que parte un plan armado desde ese día (como nucleo/motor-plan.js). */
 export { lunesDesde };
 
-/** Aviso para Entrenar en la última semana del bloque: armar el siguiente para tener el mes planificado. */
+/** El bloque ya se eligió en la historia (o la persona dijo que así está bien): Entrenar no lo vuelve a preguntar. */
+export function bloqueElegido() {
+  (E.ajustesSesion ||= {}).bloqueElegido = E.plan?.inicio;
+  datoCambiado('ajustes_sesion');
+}
+
+/** Aviso para Entrenar: en la última semana del bloque, armar el siguiente; antes de que parta uno que no se eligió en
+ *  la historia (lo armó el chat, o la app antes de que existiera), elegirlo. Quien recién llega no lo ve. */
 export function avisoBloqueSiguiente() {
   const disp = E.plan?.dias?.length ? bloqueSiguienteDisponible(E.plan, hoy()) : null;
-  if (!disp) return '';
+  if (!disp) {
+    if (!bloquePorEmpezar(E.plan, hoy()) || E.ajustesSesion?.bloqueElegido === E.plan.inicio || !fechasEntrenadas().length) return '';
+    const focos = [...new Set(E.plan.dias.filter(d => d.semana === 1).map(d => d.foco))].join(', ');
+    return `<section class="tarjeta destacada aviso-bloque estado-ilustrado">${imagenAsistente('calendario', 'estado-personaje')}<div class="estado-texto"><h3>Elige tu próximo bloque</h3>
+      <p class="pequeno">Parte el ${esc(fechaCorta(E.plan.inicio))}. Ahora tienes: ${esc(focos)}.</p>
+      <div class="fila-botones"><button type="button" class="boton" data-bloque-asi>Así está bien</button><button type="button" class="boton primario" data-bloque-siguiente>Elegir</button></div></div></section>`;
+  }
   const termino = disp.fin < hoy();
   return `<section class="tarjeta destacada aviso-bloque estado-ilustrado">${imagenAsistente('calendario', 'estado-personaje')}<div class="estado-texto"><h3>${termino ? 'Tu plan terminó' : `Tu plan termina el ${esc(fechaCorta(disp.fin))}`}</h3>
     <p class="pequeno">Te cuento qué viene, eliges lo tuyo y queda listo. Parte el ${esc(fechaCorta(lunesDesde(disp.desde)))}.</p>
@@ -113,35 +128,39 @@ export function avisoBloqueSiguiente() {
  * El bloque siguiente sin guardarlo (para la vista previa de Mi plan). Usa el perfil con el borrador del siguiente
  * ciclo encima (nucleo/ciclo-siguiente.js). `forzar`: armarlo aunque falte más de una semana para que termine el
  * actual; parte el lunes que viene y lo que queda del actual hasta ese día no cambia.
- * @returns {{ plan, sig, nv, anteriores, respuestas, derivados } | { bloqueado: true, mensaje } | null}
+ * Si el bloque del plan todavía no parte, se arma ese mismo de nuevo (`rehacer`), en sus fechas.
+ * @returns {{ plan, sig, nv, anteriores, respuestas, derivados, rehacer } | { bloqueado: true, mensaje } | null}
  */
 export function planBloqueSiguiente({ forzar = false, cambios = null } = {}) {
-  const disp = bloqueSiguienteDisponible(E.plan, hoy()) || (forzar && E.plan?.dias?.length && !E.plan.libre && !E.plan.bloqueado ? { desde: hoy() } : null);
+  const porEmpezar = bloquePorEmpezar(E.plan, hoy()), rehacer = Boolean(porEmpezar);
+  const disp = porEmpezar || bloqueSiguienteDisponible(E.plan, hoy()) || (forzar && E.plan?.dias?.length && !E.plan.libre && !E.plan.bloqueado ? { desde: hoy() } : null);
   if (!disp) return null;
   const m = macroDelPlan(E.plan, E.macro, { nivel: D().nivel });
-  const sig = m?.bloques.find(b => b.n === m.actual + 1);
+  const sig = m?.bloques.find(b => b.n === m.actual + (rehacer ? 0 : 1));
   // El nivel sube entre bloques, con lo que se entrenó.
   const nv = progresoNivel({ respuestas: R(), fechas: fechasEntrenadas(), hoy: hoy() });
   const respuestas = { ...respuestasDelCiclo(R()), ...(cambios || {}), ...(nv.sube ? { nivel_ganado: nv.alcanzado } : {}) };
   const derivados = derivar(respuestas, C, hoy());
   const ctx = { derivados, respuestas, indice, hoy: disp.desde };
   // Si a la persona le gusta variar, el bloque nuevo cambia algunos ejercicios del que termina.
-  const anteriores = new Set((E.plan?.dias || []).flatMap(d => d.ejercicios.map(e => e.ejercicio_id)));
-  const base = generarPlan({ ...ctx, ritmo: ritmoHoy(), historial: historialReciente(), anteriores, previo: E.plan });
+  // Al elegirlo de nuevo, "los de antes" son los que entrenó, no los del bloque que no alcanzó a empezar.
+  const historial = historialReciente();
+  const anteriores = new Set(rehacer ? historial.map(x => x.ejercicio_id) : (E.plan?.dias || []).flatMap(d => d.ejercicios.map(e => e.ejercicio_id)));
+  const base = generarPlan({ ...ctx, ritmo: ritmoHoy(), historial, anteriores, previo: E.plan });
   if (base.bloqueado) return { bloqueado: true, mensaje: base.mensaje };
   let plan = sig ? aplicarFase(base, sig, { minutos: derivados.duracion_min, ritmo: ritmoHoy() }) : base;
   if (sig && !validarPlan(plan, ctx).ok) plan = { ...base, bloque: sig.n }; // si la fase no cabe en tus reglas, el plan base
   // Lo que queda del bloque actual solo sale si cae en un día recién marcado en este cambio: si ya estaba marcado y la
   // sesión sigue ahí, es porque la persona entrena ese día (como en el chat, nucleo/agente-chat.js).
   plan = conDiasQueQuedan(E.plan, plan, hoy(), { respuestas, derivados, indice, noPuedoAntes: R().dias_no_puedo || [] });
-  return { plan, sig, nv, anteriores, respuestas, derivados };
+  return { plan, sig, nv, anteriores, respuestas, derivados, rehacer };
 }
 
 /** Aplica exactamente la propuesta que se acaba de confirmar. `cambios`: lo elegido en la historia (app/armar-bloque.js). */
 export async function armarBloqueSiguiente(r, cambios = {}) {
   if (E.chatPorTraer) { for (const fn of alGuardarPlanCuenta) fn({ bloqueado: 'Sincroniza los cambios del chat antes de modificar el plan.' }); return false; }
   const original = E;
-  const { plan, sig, nv, anteriores } = r;
+  const { plan, sig, nv, anteriores, rehacer } = r;
   // Lo elegido para el siguiente ciclo pasa al perfil (y a la cuenta) junto con el bloque nuevo.
   const elegido = guardarEnBorrador(R(), cambios), tenia = Boolean(borradorCiclo(R()) || borradorCiclo(elegido));
   E.respuestas = aplicarBorrador(elegido, hoy());
@@ -151,8 +170,9 @@ export async function armarBloqueSiguiente(r, cambios = {}) {
   const nuevos = new Set(plan.dias.flatMap(d => d.ejercicios.map(e => e.ejercicio_id)).filter(id => !anteriores.has(id))).size;
   const variedad = nuevos && ['variar', 'algunos'].includes(R().rotacion) ? ` Como te gusta variar, ${nuevos === 1 ? 'cambió 1 ejercicio' : `cambiaron ${nuevos} ejercicios`}.` : '';
   const fin = plan.dias.map(d => d.fecha).sort().at(-1);
-  await cambiarPlan(plan, (sig ? `Bloque ${sig.n} armado: ${sig.nombre.toLowerCase()}. Parte el ${fechaCorta(plan.inicio)} y llega hasta el ${fechaCorta(fin)}, con los pesos que anotaste.` : `Temporada nueva: parte el ${fechaCorta(plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`) + subio + variedad, nube);
+  await cambiarPlan(plan, (sig ? `Bloque ${sig.n} armado: ${sig.nombre.toLowerCase()}. Parte el ${fechaCorta(plan.inicio)} y llega hasta el ${fechaCorta(fin)}, con los pesos que anotaste.` : `${rehacer ? 'Bloque armado' : 'Temporada nueva'}: parte el ${fechaCorta(plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`) + subio + variedad, nube);
   if (E !== original || E.plan !== plan) return false;
+  bloqueElegido();
   if (tenia && nube.conectado()) nube.guardarCuestionario(structuredClone(R())).catch(() => {});
   return true;
 }

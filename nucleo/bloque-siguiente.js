@@ -19,6 +19,16 @@ export function bloqueSiguienteDisponible(plan, hoy) {
   return { fin, quedan: Math.max(0, quedan), desde: fin >= hoy ? sumarDias(fin, 1) : hoy };
 }
 
+/**
+ * Si el bloque del plan todavía no parte: se puede elegir de nuevo, en las mismas fechas (8 de diciembre de 2026). Antes,
+ * quien ya lo había armado no tenía cómo: la app solo ofrecía saltar al bloque que viene después.
+ * @returns {{desde: string}|null} desde: el día que se le pasa al motor
+ */
+export function bloquePorEmpezar(plan, hoy) {
+  if (!Array.isArray(plan?.dias) || !plan.dias.some(d => d.semana >= 1) || plan.bloqueado || plan.libre || !(plan.inicio > hoy)) return null;
+  return { desde: plan.inicio };
+}
+
 /** El lunes en que parte un plan armado desde `f` (el mismo día si ya es lunes), como lo calcula el motor. */
 export const lunesDesde = f => sumarDias(f, (8 - diaSemana(f)) % 7);
 

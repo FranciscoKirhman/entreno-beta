@@ -4,7 +4,7 @@ import { feedHtml, enlazarFeed, modeloFeed } from './feed.js';
 import { E, esc, $, fechaCorta, indice, guardar, D, ahora, mostrarMensaje, hoy } from './comun.js';
 import { checklist } from '../nucleo/suplementos.js';
 import { avisoCheckin } from './checkin.js';
-import { avisoDescargaCorto, avisoBloqueSiguiente } from './temporada.js';
+import { avisoDescargaCorto, avisoBloqueSiguiente, bloqueElegido } from './temporada.js';
 import { abrirArmarBloque } from './armar-bloque.js';
 import { descansoHtml } from './estados-visuales.js';
 import { estadoHoy, empezarHoy } from './hoy.js';
@@ -142,6 +142,7 @@ export function vistaEntrenar(ir) {
     <span class="sobretitulo">${esc(fecha)}</span>
     ${propuestasHtml({ enCurso: s.enCurso })}
     ${hoyHtml(s)}
+    ${avisoBloqueSiguiente()}
     ${filaHistoriasHtml()}
     <div class="entrenar-herramientas"><button type="button" class="boton" id="abrir-rutinas" aria-expanded="${rutinasAbiertas}" aria-controls="rutinas-panel">Rutinas</button><button type="button" class="boton" id="sesion-vacia">Sesión vacía</button></div>
     <div id="rutinas-panel" class="rutinas-panel" ${rutinasAbiertas ? '' : 'hidden'}><h2 class="titulo-seccion">Rutinas</h2>
@@ -156,7 +157,6 @@ export function vistaEntrenar(ir) {
     ${misRutinasHtml()}</div>
     ${D().mensaje_alerta ? `<div class="aviso ojo">${esc(D().mensaje_alerta)}</div>` : ''}
     ${avisoCheckin()}
-    ${avisoBloqueSiguiente()}
     ${avisoDescargaCorto()}
     ${mesHtml(s.f)}
     ${sups.length ? `<section class="tarjeta"><h3>Suplementos</h3><ul class="lista-check">${sups.map(x => `<li class="${x.estado}"><button type="button" class="check" data-toma="${x.suplemento_id}" ${x.estado === 'tomada' ? 'disabled aria-pressed="true"' : 'aria-pressed="false"'} aria-label="Marcar ${esc(x.nombre)} como tomado">${x.estado === 'tomada' ? '✓' : ''}</button><span>${esc(x.nombre)}${x.dosis ? ` · ${esc(x.dosis)}` : ''}</span><span class="suave pequeno">${x.hora || ''}${x.estado === 'atrasada' ? ' · atrasado' : ''}</span></li>`).join('')}</ul></section>` : ''}
@@ -194,6 +194,7 @@ export function vistaEntrenar(ir) {
   $('abrir-revision')?.addEventListener('click', () => ir('coach', { revisar: true }));
   raiz.querySelectorAll('[data-ir-checkin]').forEach(b => b.onclick = () => ir('checkin', b.dataset.irCheckin));
   raiz.querySelectorAll('[data-ir-semana]').forEach(b => b.onclick = () => ir('semana'));
+  raiz.querySelector('[data-bloque-asi]')?.addEventListener('click', () => { bloqueElegido(); vistaEntrenar(ir); });
   raiz.querySelector('[data-bloque-siguiente]')?.addEventListener('click', ev => abrirArmarBloque({ volver: ev.currentTarget, alConfirmar: () => ir('semana') }));
   $('carpeta-plan').onclick = () => { planAbierto = !planAbierto; vistaEntrenar(ir); $('carpeta-plan')?.focus(); };
   // Hacer hoy otra sesión de la semana: el entrenador muestra cómo queda y pregunta (mover o intercambiar los días).

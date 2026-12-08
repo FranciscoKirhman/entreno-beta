@@ -25,7 +25,8 @@ export function faseSimple(fase, objetivo) {
 }
 
 /** Por qué toca este bloque después del que termina. */
-export function porQueAhora(anterior, fase, { nueva = false } = {}) {
+export function porQueAhora(anterior, fase, { nueva = false, rehacer = false } = {}) {
+  if (rehacer) return 'Todavía no empieza, así que lo puedes elegir de nuevo.';
   if (nueva) return 'Terminaste la temporada. Partes otra vuelta, con los pesos que levantas ahora.';
   if (fase === 'mantencion') return 'Vienes de varias semanas de trabajo. Ahora toca aflojar un poco sin perder lo ganado.';
   if (fase === 'intensificacion') return anterior === 'intensificacion' ? 'Otro bloque de peso: sigues desde lo que ya levantas.' : 'Ya juntaste trabajo. Ahora lo usas para mover más peso.';
@@ -54,8 +55,9 @@ const QUE_SEMANA = {
  * @param macro la temporada con el bloque nuevo ya puesto (macroDelPlan con el plan nuevo)
  * @param anterior la fase del bloque que termina, o null
  * @param nueva true si parte otra temporada
+ * @param rehacer true si ya estaba armado, no ha empezado y se elige de nuevo
  */
-export function guionBloque({ plan, macro, anterior = null, nueva = false, hoy }) {
+export function guionBloque({ plan, macro, anterior = null, nueva = false, rehacer = false, hoy }) {
   const b = macro?.bloques.find(x => x.n === macro.actual) || null;
   const fase = b?.fase || plan.fase || 'acumulacion', simple = faseSimple(fase, plan.objetivo);
   const semanas = (semanasDelBloque(plan, hoy) || []).map(w => ({ semana: w.semana, series: w.series, sesiones: w.sesiones, descarga: w.fase === 'descarga', desde: w.desde, titulo: w.fase === 'descarga' ? 'Descarga' : w.fase === 'partida' ? 'Partida' : w.titulo, texto: QUE_SEMANA[w.fase] }));
@@ -71,7 +73,7 @@ export function guionBloque({ plan, macro, anterior = null, nueva = false, hoy }
     },
     pantallas: [
       { id: 'que-viene', tema: 'morado', pose: 'explica', etiqueta: `Tu bloque ${b?.n || 1}${macro?.bloques.length > 1 ? ` de ${macro.bloques.length}` : ''}`, titulo: semanas.length > 1 ? `${semanas.length} semanas para ${simple.meta[0].toLowerCase()}${simple.meta.slice(1)}` : simple.meta, boton: '¿Qué me propones?',
-        detalle: `Un bloque, o mesociclo, son unas semanas con una sola meta. ${simple.notaras}`, semanas, frase: porQueAhora(anterior, fase, { nueva }),
+        detalle: `Un bloque, o mesociclo, son unas semanas con una sola meta. ${simple.notaras}`, semanas, frase: porQueAhora(anterior, fase, { nueva, rehacer }),
         resumen: { titulo: livianas ? `${fuertes} ${fuertes === 1 ? 'semana fuerte' : 'semanas fuertes'} y ${livianas} liviana${livianas === 1 ? '' : 's'}` : `${fuertes} ${fuertes === 1 ? 'semana' : 'semanas'}`, texto: semanas.at(-1)?.descarga ? 'La última es para recuperar.' : 'Toca una para ver qué trae.' } },
       { id: 'propuesta', tema: 'azul', pose: 'pregunta', etiqueta: 'Mi propuesta', titulo: '¿Te calza?', boton: 'Me calza' },
       { id: 'listo', tema: 'naranjo', pose: 'celebra', etiqueta: 'Así queda' },

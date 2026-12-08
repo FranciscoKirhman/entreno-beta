@@ -18,7 +18,7 @@ import { NOMBRE_MUSCULO, mayuscula } from './musculos.js';
 import { macroActual, planBloqueSiguiente, resumenCambiosCicloHtml, lunesDesde, historialReciente, tarjetaDescarga, enlazarTemporada } from './temporada.js';
 import { abrirArmarBloque } from './armar-bloque.js';
 import { semanaDe, aplicarFase } from '../nucleo/ciclos.js';
-import { bloqueSiguienteDisponible } from '../nucleo/bloque-siguiente.js';
+import { bloqueSiguienteDisponible, bloquePorEmpezar } from '../nucleo/bloque-siguiente.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { generarPlan, volumenSemanal, NOMBRE_ZONA } from '../nucleo/motor-plan.js';
 import { minutosDe } from './ritmo.js';
@@ -479,8 +479,9 @@ function vistaCiclo(ir) {
   const p = E.plan;
   if (!p?.dias?.length || p.libre || p.bloqueado) return ir('miplan');
   const m = macroActual();
-  const sig = m?.bloques.find(b => b.n === m.actual + 1);
-  const disp = bloqueSiguienteDisponible(p, hoy());
+  const rehacer = bloquePorEmpezar(p, hoy()); // el bloque armado todavía no parte: se elige ese mismo, no el que viene después
+  const sig = m?.bloques.find(b => b.n === m.actual + (rehacer ? 0 : 1));
+  const disp = rehacer || bloqueSiguienteDisponible(p, hoy());
   const parte = disp ? lunesDesde(disp.desde) : inicioSiguiente();
   const r = respuestasDelCiclo(R());
   const b = borradorCiclo(R()) || {};
@@ -493,11 +494,11 @@ function vistaCiclo(ir) {
     ${volverAjustesHtml()}
     <h1>Siguiente ciclo</h1>
     <section class="tarjeta mp-ciclo">
-      <p class="pequeno suave">${sig ? `Bloque ${sig.n} de ${m.bloques.length}` : 'Temporada nueva'} · parte el ${esc(fechaCorta(parte))}</p>
-      <h3>${esc(sig?.nombre || 'Otra vuelta desde el primer bloque')}</h3>
-      <p class="pequeno">${esc(sig?.enfoque || 'Terminas la temporada: la siguiente parte con tus pesos de ahora.')}</p>
+      <p class="pequeno suave">${sig ? `Bloque ${sig.n} de ${m.bloques.length}` : rehacer ? 'Tu próximo bloque' : 'Temporada nueva'} · parte el ${esc(fechaCorta(parte))}</p>
+      <h3>${esc(sig?.nombre || (rehacer ? 'Tu próximo bloque' : 'Otra vuelta desde el primer bloque'))}</h3>
+      <p class="pequeno">${esc(sig?.enfoque || (rehacer ? 'Todavía no empieza.' : 'Terminas la temporada: la siguiente parte con tus pesos de ahora.'))}</p>
     </section>
-    <p class="pequeno suave">Lo que elijas acá queda guardado y se aplica cuando armes el bloque siguiente. El bloque actual no cambia.</p>
+    <p class="pequeno suave">Lo que elijas acá queda guardado y se aplica cuando ${rehacer ? 'elijas de nuevo este bloque, que todavía no empieza' : 'armes el bloque siguiente. El bloque actual no cambia'}.</p>
     <h2 class="titulo-seccion">Cambios pendientes</h2>
     <section class="tarjeta">${resumenCambiosCicloHtml(R(), { quitar: true })}</section>
     <h2 class="titulo-seccion">Músculos prioridad${cambio('musculos_prioridad')}</h2>
@@ -517,7 +518,7 @@ function vistaCiclo(ir) {
       <p class="pequeno suave">Los ejercicios pueden variar un poco al armarlo, según lo que anotes de aquí a esa fecha.</p>
     </details>`}
     <div class="fila-botones">
-      ${disp ? `<button type="button" class="boton primario" id="mp-armar">${sig ? `Armar el bloque ${sig.n}` : 'Empezar una temporada nueva'}</button>`
+      ${disp ? `<button type="button" class="boton primario" id="mp-armar">${rehacer ? 'Elegirlo de nuevo' : sig ? `Armar el bloque ${sig.n}` : 'Empezar una temporada nueva'}</button>`
         : `<button type="button" class="boton" id="mp-antes">Empezarlo antes, el ${esc(fechaCorta(proximoLunes()))}</button>`}
       ${Object.keys(b).length ? '<button type="button" class="boton" id="mp-borrador-no">Descartar los cambios</button>' : ''}
     </div>

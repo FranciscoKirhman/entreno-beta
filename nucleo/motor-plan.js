@@ -746,6 +746,24 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     }
     if (!puesto) break;
   }
+  // Pantorrilla como prioridad: al menos una vez por semana, en un día de pierna. Va en los huecos de menor prioridad, así
+  // que el tope de ejercicios la dejaba siempre fuera y elegirla no cambiaba nada (8 de diciembre de 2026). Si no cabe,
+  // ocupa el lugar de un accesorio cuyo músculo se trabaja con otro ejercicio en la semana, mejor si es el mismo día.
+  const musculosDe = e => porId.get(e.ejercicio_id).musculos_primarios;
+  if (prioritario('pantorrilla') && !conSemana.some(x => x.ejercicios.some(e => musculosDe(e).includes('pantorrilla')))) {
+    const otros = (lista, e) => lista.some(y => y !== e && musculosDe(y).some(m => musculosDe(e).includes(m)));
+    const todos = conSemana.flatMap(x => x.ejercicios);
+    const opciones = conSemana.filter(x => puede('pantorrilla', x.plantilla) && x.ejercicios.some(e => musculosDe(e).some(m => ['cuadriceps', 'femoral', 'gluteo'].includes(m)))).flatMap(x => {
+      const ej = elegir('pantorrilla', new Set(x.ejercicios.map(e => e.ejercicio_id)), 2);
+      if (!ej) return [];
+      const nuevo = { ...armar(ej, 3, x.ejercicios.length), series: 2 };
+      if (cabeTiempo(x, [nuevo])) return [{ x, nuevo, sale: null, costo: 0 }];
+      return x.ejercicios.filter(e => e.prioridad >= 2 && !favoritos.has(e.ejercicio_id) && porId.get(e.ejercicio_id).tipo === 'aislamiento' && otros(todos, e))
+        .map(e => ({ x, nuevo: { ...nuevo, ...(e.superserie ? { superserie: e.superserie } : {}) }, sale: e, costo: (otros(x.ejercicios, e) ? 1 : 2) * 10 + e.series }));
+    });
+    const [o] = opciones.sort((a, b) => a.costo - b.costo || estimar(a.x.ejercicios) - estimar(b.x.ejercicios));
+    if (o) o.x.ejercicios = [...o.x.ejercicios.filter(e => e !== o.sale), o.nuevo];
+  }
   // Espalda baja directa una vez por semana cuando las sesiones son de 60 minutos o más (Francisco, 10 de noviembre de
   // 2026). Antes solo venía en dos plantillas y con la prioridad más baja: en el barrido faltaba en 3 de cada 4 planes
   // de gimnasio y nunca estaba en semanas de 2 o 3 días. Va con 2 series al final del día con más holgura que no sea de
@@ -810,6 +828,9 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       if (!puesto) sinLugar.add(m);
     }
   }
+  // La única pantorrilla de la semana, si es prioridad, no es lo primero que sale al ajustar el tiempo.
+  const pantorrillas = conSemana.flatMap(x => x.ejercicios).filter(e => musculosDe(e).includes('pantorrilla'));
+  const unicaPantorrilla = e => prioritario('pantorrilla') && pantorrillas.length === 1 && pantorrillas[0].ejercicio_id === e.ejercicio_id;
   for (const x of conSemana) { x.ejercicios = juntarSuperseries(x.ejercicios); x.ejercicios.forEach((e, i) => { e.orden = i; }); }
 
   // Calendario: 4 semanas desde el próximo lunes; la cuarta es de descarga.
@@ -865,7 +886,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       const candidatos = dia.ejercicios.filter(e => !favoritos.has(e.ejercicio_id) || e.series > 2); // con 2 series, lo siguiente es sacarlo: un favorito se queda
       const resguardo = e => (protegido(e) || (principalDe.get(dia.plantilla) === e.ejercicio_id && e.series > 3 && d.nivel === 'avanzado') ? 1 : 0);
       const lista = candidatos.length ? candidatos : dia.ejercicios;
-      const prio = e => (unicoCore(dia.ejercicios, e) ? 1.5 : esLumbar(e) && d.duracion_min >= 60 ? 2.5 : e.prioridad);
+      const prio = e => (unicoCore(dia.ejercicios, e) || unicaPantorrilla(e) ? 1.5 : esLumbar(e) && d.duracion_min >= 60 ? 2.5 : e.prioridad);
       let ultimo = [...lista].sort((a, b) => resguardo(a) - resguardo(b) || prio(b) - prio(a) || b.orden - a.orden)[0];
       // Antes de sacar un básico, el único core del día o algo que deja un músculo bajo su piso, se le quita una serie a
       // otro que tenga más de 2 (el primero del día, si hace falta).
