@@ -3,7 +3,7 @@ import { cambiosDelBorrador } from '../nucleo/resumen-ciclo.js';
 import { NOMBRE_MUSCULO } from './musculos.js';
 // La temporada (macrociclo, nucleo/ciclos.js) en la vista Semana: los bloques con su fase, en qué semana vas,
 // la propuesta de adelantar la descarga cuando vienes cansado y armar el bloque siguiente al terminar.
-import { E, guardar, R, D, C, esc, $, hoy, indice, fechaCorta, cambiarPlan, mostrarSemana, avisar } from './comun.js';
+import { E, guardar, R, D, C, esc, $, hoy, indice, fechaCorta, cambiarPlan, mostrarSemana, avisar, alGuardarPlanCuenta } from './comun.js';
 import { derivar } from '../nucleo/derivar.js';
 import { borradorCiclo, respuestasDelCiclo, aplicarBorrador, guardarEnBorrador } from '../nucleo/ciclo-siguiente.js';
 import { macroDelPlan, semanaDe, propuestaDescarga, adelantarDescarga, aplicarFase } from '../nucleo/ciclos.js';
@@ -139,7 +139,7 @@ export function planBloqueSiguiente({ forzar = false, cambios = null } = {}) {
 
 /** Aplica exactamente la propuesta que se acaba de confirmar. `cambios`: lo elegido en la historia (app/armar-bloque.js). */
 export async function armarBloqueSiguiente(r, cambios = {}) {
-  if (E.chatPorTraer) { avisar('Sincroniza los cambios del chat antes de modificar el plan.'); return false; }
+  if (E.chatPorTraer) { for (const fn of alGuardarPlanCuenta) fn({ bloqueado: 'Sincroniza los cambios del chat antes de modificar el plan.' }); return false; }
   const original = E;
   const { plan, sig, nv, anteriores } = r;
   // Lo elegido para el siguiente ciclo pasa al perfil (y a la cuenta) junto con el bloque nuevo.

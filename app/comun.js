@@ -385,7 +385,9 @@ export async function cambiarPlan(plan, mensaje, nube) {
   const estado = E, usuario = nube?.usuarioId?.();
   if (E.chatPorTraer) {
     const aviso = 'Sincroniza los cambios del chat antes de modificar el plan.';
-    E.mensaje = aviso; guardar(); return aviso;
+    E.mensaje = aviso; guardar();
+    for (const fn of alGuardarPlanCuenta) fn({ bloqueado: aviso });
+    return aviso;
   }
   const remoto = nube?.conectado() && !plan.libre;
   // La base de este cambio: el plan de la cuenta que el teléfono tenía antes de tocarlo. Con un cambio todavía sin

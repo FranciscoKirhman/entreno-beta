@@ -53,7 +53,8 @@ configurarAvisos(cuando => abrirCampana(document.getElementById('campana'), { de
 
 const conPunto = t => { const s = String(t || '').trim(); return /[.!?]$/.test(s) ? s : `${s}.`; };
 // El guardado del plan en la cuenta (app/comun.js, cambiarPlan).
-alGuardarPlanCuenta.add(({ rechazo, sinSenal, guardado }) => {
+alGuardarPlanCuenta.add(({ rechazo, sinSenal, guardado, bloqueado }) => {
+  if (bloqueado) return pedirSincronizar(bloqueado);
   if (guardado) anotarSinc('Tu plan quedó guardado en la cuenta.', { resuelve: 'plan', tipo: 'plan' });
   else if (rechazo) anotarSinc(`El servidor no aceptó el cambio del plan: ${conPunto(rechazo)} Quedó en este teléfono y se vuelve a intentar al sincronizar.`, { problema: true, tipo: 'plan' });
   else if (sinSenal) anotarSinc('El cambio del plan quedó en este teléfono y se sube a tu cuenta al sincronizar.', { tipo: 'plan' });
@@ -94,15 +95,16 @@ function abrirCampana(boton, { desde = null } = {}) {
   const items = lista.length
     ? `<ul class="campana-lista">${lista.map(x => `<li class="${x.problema ? 'problema' : ''}${x.leido ? '' : ' nuevo'}${reciente(x) ? ' reciente' : ''}"><span class="pequeno">${esc(hora(x.cuando))}${reciente(x) ? ' · recién' : ''}</span>${esc(x.texto)}</li>`).join('')}</ul>`
     : '<p class="pequeno campana-vacia">Todo al día. Aquí quedan los avisos de la app y de tu cuenta.</p>';
+  // Arriba y en grande: bajo la lista de avisos no se encontraba.
+  const ahora = nube.conectado() && sincronizar ? '<button type="button" class="boton primario grande campana-ahora" data-elegir="sincronizar">Sincronizar ahora</button>' : '';
   const opciones = [
-    ...(nube.conectado() && sincronizar ? [{ valor: 'sincronizar', letra: '↻', nombre: 'Sincronizar ahora' }] : []),
     ...(cola.total && nube.conectado() ? [{ valor: 'reintentar', letra: '↑', nombre: 'Reintentar la subida' }] : []),
     ...(lista.length ? [{ valor: 'borrar', letra: '×', nombre: 'Borrar avisos' }] : []),
   ];
   lista.forEach(x => { x.leido = true; });
   guardar(); pintarCampana();
   abrirHoja({
-    titulo: 'Avisos', contenido: espera + items, opciones, volver: boton,
+    titulo: 'Avisos', contenido: ahora + espera + items, opciones, volver: boton,
     alElegir: async valor => {
       if (valor === 'borrar') { E.avisosSinc = []; guardar(); pintarCampana(); return; }
       const desde = Date.now(), estado = E;
@@ -113,6 +115,26 @@ function abrirCampana(boton, { desde = null } = {}) {
       } catch (e) { anotarSinc(`No pude sincronizar: ${e.message}. Tus datos del teléfono se conservan.`, { problema: navigator.onLine !== false }); }
       // Lo pidió la persona: el resultado se ve en la campanita, salvo que mientras tanto haya abierto otra hoja o cambiado de cuenta.
       if (E === estado && !document.getElementById('hoja')) abrirCampana(boton, { desde });
+    },
+  });
+}
+
+/** Algo no se puede hacer hasta sincronizar: lo dice en una ventana, con el botón ahí mismo. */
+export function pedirSincronizar(motivo) {
+  if (!sincronizar || !nube.conectado()) { avisar(motivo, 'ojo'); return; }
+  const estado = E;
+  abrirHoja({
+    titulo: 'Falta sincronizar', contenido: `<p class="aviso ojo campana-cola">${esc(motivo)}</p><button type="button" class="boton primario grande campana-ahora" data-elegir="sincronizar">Sincronizar ahora</button>`,
+    opciones: [{ valor: 'no', letra: '×', nombre: 'Ahora no' }],
+    alElegir: async valor => {
+      if (valor !== 'sincronizar') return;
+      const desde = Date.now();
+      avisar('Sincronizando con tu cuenta…');
+      try { await sincronizar(); }
+      catch (e) { anotarSinc(`No pude sincronizar: ${e.message}. Tus datos del teléfono se conservan.`, { problema: navigator.onLine !== false }); }
+      if (E !== estado || document.getElementById('hoja')) return;
+      if (!E.planPendiente && !E.chatPorTraer && !E.pendientes?.some(x => x.tipo === 'indicacion')) avisar('Listo, ya puedes seguir.');
+      else abrirCampana(document.getElementById('campana'), { desde });
     },
   });
 }

@@ -25,9 +25,10 @@ export function propuestaChatHtml(p) {
     </details></div>`;
 }
 
-let ponerAlDia = null;
-/** app.js entrega cómo sincronizar la cuenta. */
-export function configurarAceptar(opciones) { ponerAlDia = opciones.sincronizar; }
+let ponerAlDia = null, alBloquear = null;
+/** app.js entrega cómo sincronizar la cuenta y la ventana que aparece cuando falta sincronizar. */
+export function configurarAceptar(opciones) { ponerAlDia = opciones.sincronizar; alBloquear = opciones.alBloquear; }
+const bloqueado = texto => { alBloquear?.(texto); return new Error(texto); };
 
 /** Trae lo que el servidor confirmó, sin subir copias antiguas del teléfono. */
 export async function confirmarCambioChat(id) {
@@ -37,14 +38,17 @@ export async function confirmarCambioChat(id) {
   // Algo quedó sin subir (mala señal en el gimnasio): se sube solo antes de aceptar. Durante la sesión nada más lo
   // reintenta, y pedirle a la persona que sincronice no le decía dónde ni por qué (8 de diciembre de 2026).
   const falta = () => E.chatPorTraer || E.planPendiente || E.pendientes?.length;
+  // Una sesión o un bienestar que no sube no impide aceptar: siguen en la cola y unirSesiones los conserva al traer la
+  // cuenta. Un plan sin subir chocaría con el de la propuesta, y una indicación médica puede cambiar lo que conviene.
+  const impide = () => E.planPendiente || E.pendientes?.some(x => x.tipo === 'indicacion');
   if (falta() && ponerAlDia) {
     try { await ponerAlDia(); }
-    catch (e) { if (!vigente()) return false; throw new Error(`Primero hay que subir lo que anotaste en este teléfono, y no pude: ${e.message}`); }
+    catch (e) { if (!vigente()) return false; throw bloqueado(`Primero hay que subir lo que cambiaste en este teléfono, y no pude: ${e.message}`); }
     if (!vigente()) return false;
-    if (falta() && E.sincronizacionCuenta?.mensaje) throw new Error(`Todavía no pude aceptar el cambio. ${E.sincronizacionCuenta.mensaje}`);
+    if ((E.chatPorTraer || impide()) && E.sincronizacionCuenta?.mensaje) throw bloqueado(`Todavía no pude aceptar el cambio. ${E.sincronizacionCuenta.mensaje}`);
   }
-  if (E.chatPorTraer) throw new Error('Sincroniza los cambios aceptados en tu cuenta antes de aceptar otra propuesta.');
-  if (E.planPendiente || E.pendientes?.length) throw new Error('Sincroniza lo pendiente en tu cuenta antes de aceptar esta propuesta.');
+  if (E.chatPorTraer) throw bloqueado('Sincroniza los cambios aceptados en tu cuenta antes de aceptar otra propuesta.');
+  if (impide()) throw bloqueado('Sincroniza lo pendiente en tu cuenta antes de aceptar esta propuesta.');
   // También protege una confirmación cuyo recibo se pierde: no se suben copias
   // antiguas mientras no se compruebe qué pasó en la cuenta. Guarda huellas, no copias: una copia de todo el historial
   // duplicaba lo guardado y el iPhone se quedaba sin espacio justo al aceptar.

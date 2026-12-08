@@ -2,6 +2,7 @@
 // sus imágenes), "Ajustar hoy" (poco tiempo, cansancio, no puedo, otra opción, dolor: siempre pregunta antes de cambiar) y
 // cada ejercicio con su miniatura, su ficha (cómo se hace y por qué), el menú ⋯ y la tabla de series: tipo
 // (calentamiento, normal, al fallo, drop set), lo de la vez anterior, cronómetro de descanso y superseries.
+import { conNombres } from '../nucleo/series-retiradas.js';
 import { datoCambiado, cicloCambiado } from './datos-nube.js';
 import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, recordarReemplazo, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo } from './comun.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
@@ -2641,7 +2642,7 @@ function enlazar(ir, dia) {
     for (const [id, retirado] of Object.entries(E.retirados?.[f] || {})) {
       if (cardio && id === `cardio:${cardio.ejercicio_nombre}`) continue; // copia de versiones anteriores: ya va en la marca
       if (dia.ejercicios.some(e => e.ejercicio_id === id)) continue;
-      series.push(...retirado.series.map(s => ({ ...s, orden: orden++ })));
+      series.push(...conNombres(retirado.series, indice.porId).map(s => ({ ...s, orden: orden++ })));
       const n = E.notas[f]?.[id];
       const marca = admiteUnBrazo(indice.porId.get(id)) ? MARCA_TOTAL : null;
       if (n || marca) { const { nota, para_entrenador, ...respuestas } = { ...n, ...marca }; notas.push({ fecha: f, ejercicio_id: id, respuestas, nota: nota || null, para_entrenador: Boolean(para_entrenador) }); }

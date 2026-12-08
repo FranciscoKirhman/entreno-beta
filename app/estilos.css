@@ -53,6 +53,8 @@ input[type=file]{max-width:100%;font-size:14px}
 .campana-lista li.reciente.problema{background:var(--critical-soft)}
 .campana-lista li .pequeno{color:var(--ink-muted)}
 .campana-cola{margin:0 0 12px}
+.campana-ahora{width:100%;margin:0 0 14px}
+.campana-cola+.campana-ahora{margin-top:12px}
 .campana-vacia{text-align:center;color:var(--ink-muted);margin:0 0 14px}
 .marca{display:none}
 .demo{font:600 12px/1 var(--f-texto);color:var(--ink-muted);background:var(--fill);padding:5px 10px;border-radius:999px;min-width:0;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

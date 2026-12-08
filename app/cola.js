@@ -1,7 +1,8 @@
 // Lo que tiene que subir a la cuenta y no pudo (nucleo/cola.js): sesiones e indicaciones médicas. Se reintenta
 // solo al abrir la app, al volver la señal, al volver a la app y después de una espera que va creciendo.
-import { E, guardar, ambitoDatos, modoEjemplo } from './comun.js';
+import { E, guardar, ambitoDatos, modoEjemplo, indice } from './comun.js';
 import { encolar, procesarCola, juntarCola, proximoIntento, detenidos } from '../nucleo/cola.js';
+import { conNombres } from '../nucleo/series-retiradas.js';
 import { leerArchivoLocal, borrarArchivoLocal } from './fotos-local.js';
 import * as nube from './nube.js';
 import { anotarSinc } from './campana.js';
@@ -13,7 +14,7 @@ const sinRed = e => Object.assign(e instanceof Error ? e : new Error(e?.message 
 async function subir({ tipo, clave, datos }) {
   const estado = E;
   try {
-    if (tipo === 'sesion') await nube.registrarSesion({ id: clave, ...datos });
+    if (tipo === 'sesion') await nube.registrarSesion({ id: clave, ...datos, series: conNombres(datos.series, indice?.porId) }); // también repara las que ya esperaban
     else if (tipo === 'bienestar') await nube.guardarBienestar(clave, datos);
     else if (tipo === 'indicacion') {
       const archivo = datos.archivoPendiente ? await leerArchivoLocal(clave) : null;

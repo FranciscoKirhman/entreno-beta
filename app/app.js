@@ -44,7 +44,7 @@ import { programarAvisos } from './avisos.js';
 import { actualizarPantalla, sesionEnCurso } from './pantalla.js';
 import { dejarPendiente, subirPendientes } from './cola.js';
 import { completarCierres } from './cierre-sesion.js';
-import { anotarSinc, pintarCampana, configurarCampana } from './campana.js';
+import { anotarSinc, pintarCampana, configurarCampana, pedirSincronizar } from './campana.js';
 import * as nube from './nube.js';
 import { sinCuenta, abrirEntrar } from './cuenta-ui.js';
 import { abrirCiclo } from './ciclo-ui.js';
@@ -230,7 +230,7 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
   const partes = avisos.map(x => `${x.parte}: ${x.mensaje}`);
   if (E.planPendiente && !avisos.some(x => x.parte === 'Plan')) partes.push('plan pendiente');
   if (E.preferenciasPendientes) partes.push('preferencias pendientes');
-  if (pendientes) partes.push(`${pendientes} elementos pendientes`);
+  if (pendientes) partes.push(pendientes === 1 ? '1 elemento pendiente' : `${pendientes} elementos pendientes`);
   if (Object.entries(E.nubeDatos || {}).some(([k, v]) => v.pendiente && (k !== 'medidas_cuerpo' || E.consentimientos?.medidas_cuerpo === true)) && !avisos.some(x => x.parte === 'Datos del teléfono')) partes.push('datos del teléfono pendientes');
   const completa = !partes.length;
   const textoPlan = planGuardado ? ' Tu plan quedó guardado en la cuenta.' : '';
@@ -516,7 +516,7 @@ async function iniciarEnSegundoPlano() {
 }
 // Dejar que la copia llegue a la pantalla antes de cargar el cliente de cuentas o hacer consultas.
 configurarCampana({ sincronizar: () => sincronizarAlEntrar({ forzar: true }) });
-configurarAceptar({ sincronizar: () => sincronizarAlEntrar({ forzar: true }) });
+configurarAceptar({ sincronizar: () => sincronizarAlEntrar({ forzar: true }), alBloquear: pedirSincronizar });
 configurarMiPlan({ armarPlan });
 requestAnimationFrame(() => setTimeout(() => iniciarEnSegundoPlano().catch(e => console.warn('No pude iniciar la cuenta', e)).finally(() => { ultimaSinc = Date.now(); }), 0));
 // Al volver a la app después de un rato se pone al día con la cuenta, como al abrir: otro dispositivo pudo guardar una
