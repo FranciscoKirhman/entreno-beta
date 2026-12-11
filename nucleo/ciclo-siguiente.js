@@ -127,6 +127,39 @@ export function semanasDesde(actual, nuevo, desde) {
 }
 
 /**
+ * Rehacer a mitad de un bloque (11 de diciembre de 2026): antes armaba un plan nuevo desde el lunes, sin número de bloque,
+ * y el mesociclo volvía al bloque 1 (Base): se perdía la fase en que iba la persona. Ahora las sesiones desde `desde`
+ * (el lunes) toman las del plan nuevo, la k-ésima de cada semana con la k-ésima de su semana pareja (la descarga con la
+ * descarga), y quedan las mismas fechas, semanas, bloque y fase. Pueden cambiar de nombre y de ejercicios (el reparto
+ * nuevo). Si alguna semana no tiene la misma cantidad de sesiones (cambiaron los días por semana), devuelve null: ahí
+ * corresponde un bloque nuevo.
+ * @returns {{plan, cambiados: number} | null}
+ */
+export function rehacerDesde(actual, nuevo, desde) {
+  const plan = structuredClone(actual);
+  const descargaNueva = nuevo.semana_descarga;
+  const ultimaNormal = Math.max(1, (descargaNueva || (nuevo.semanas || 1) + 1) - 1);
+  const semanaNueva = w => (w === actual.semana_descarga && descargaNueva ? descargaNueva : Math.min(w, ultimaNormal));
+  const sesiones = (dias, w) => dias.filter(d => d.semana === w && d.ejercicios?.length).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  const porSemana = new Map();
+  for (const d of plan.dias) if (d.fecha >= desde && d.semana && d.ejercicios?.length) porSemana.set(d.semana, [...(porSemana.get(d.semana) || []), d]);
+  if (!porSemana.size) return null;
+  let cambiados = 0;
+  for (const [w, dias] of porSemana) {
+    // La semana entera, también lo que ya pasó, para emparejar por posición: el lunes de la semana pareja con el lunes.
+    const todas = sesiones(plan.dias, w), pares = sesiones(nuevo.dias, semanaNueva(w));
+    if (todas.length !== pares.length) return null;
+    for (const d of dias) {
+      const par = pares[todas.indexOf(d)];
+      for (const k of ['plantilla', 'foco', 'racional', 'calentamiento', 'estiramiento', 'cardio']) if (par[k] !== undefined) d[k] = structuredClone(par[k]);
+      d.ejercicios = structuredClone(par.ejercicios);
+      cambiados++;
+    }
+  }
+  return { plan, cambiados };
+}
+
+/**
  * Quita del borrador los campos que se acaban de cambiar por otro camino (el chat con proponer_requisitos): lo más
  * nuevo manda y el borrador no lo vuelve a pisar en el siguiente ciclo.
  * @returns nuevas respuestas

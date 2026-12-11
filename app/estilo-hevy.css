@@ -944,3 +944,8 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 #vista-hoy .rescate-series{margin:8px 0 12px}
 #vista-hoy .rescate-series p{margin:0 0 6px}
 #vista-hoy .rescate-series .boton{width:100%;margin-top:6px}
+/* Elegir la sesión de mi semana (app/cambios-ui.js, elegirSesionDeMiSemana): bajo Empezar o Seguir, en una sesión libre
+   o de cuerpo completo. */
+.hoy-mi-semana{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin-top:8px;color:var(--accent);font-weight:600}
+.hoy-mi-semana .icono{flex:none;width:20px;height:20px}
+#vista-hoy .hoy-mi-semana{margin:6px 0 10px;background:var(--surface)}

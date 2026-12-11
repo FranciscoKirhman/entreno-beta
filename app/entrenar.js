@@ -10,7 +10,7 @@ import { descansoHtml } from './estados-visuales.js';
 import { estadoHoy, empezarHoy } from './hoy.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { elegirCardio, ponerCardioHabitual } from './cardio-ui.js';
-import { proponer, elegirDiaPara, elegirSesionDeHoy, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
+import { proponer, elegirDiaPara, elegirSesionDeHoy, elegirSesionDeMiSemana, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
 import { abrirTiempo, minutosDeBoton, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { sufijo } from '../nucleo/unidades.js';
 import { sesionDe } from '../nucleo/agenda.js';
@@ -92,6 +92,7 @@ function hoyHtml(s) {
     ${s.enCurso ? '<button type="button" class="boton primario grande" data-ir-sesion>Seguir la sesión</button>'
       : s.guardada ? '<button type="button" class="boton grande" data-ir-sesion>Ver la sesión</button>'
       : '<button type="button" class="boton primario grande" data-empezar-hoy>Empezar</button>'}
+    ${!s.guardada && (d.libre || /^cuerpo/.test(d.plantilla || '')) ? `<button type="button" class="boton hoy-mi-semana" id="hoy-mi-semana" aria-haspopup="dialog">${icono('calendario')}<span>Elegir la sesión de mi semana</span></button>` : ''}
     ${ajustableHoy(d) && !s.guardada ? `<div class="hoy-entrenar-acciones">
       <button type="button" class="boton hoy-tiempo" id="hoy-ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>Ajustar tiempo</span><b class="num">${esc(minutosDeBoton(d))}</b></button>
       ${!s.enCurso && hayOtraSesionParaHoy() ? `<button type="button" class="boton hoy-cambiar" id="hoy-otra-sesion" aria-haspopup="dialog">${icono('cambiar')}<span>Cambiar sesión</span></button>` : ''}
@@ -175,6 +176,7 @@ export function vistaEntrenar(ir) {
   // "Cambiar" en la lista de ejercicios lleva al banco para reemplazarlo (máquina ocupada), como ⋯ Reemplazar.
   $('hoy-ajustar-tiempo')?.addEventListener('click', ev => abrirTiempo({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir),
     cambiar: id => ir('banco', { desde: 'hoy', despues: null, reemplazar: { id, fecha: hoy() } }) }));
+  $('hoy-mi-semana')?.addEventListener('click', ev => elegirSesionDeMiSemana({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));
   $('hoy-otra-sesion')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ alCambiar: () => { empezarHoy(); ir('hoy', { sesion: true }); } }) }));
   // La persona elige el día: antes marcaba una falta y la sesión podía quedar fuera de la semana.
   $('hoy-mover')?.addEventListener('click', ev => elegirDiaPara(hoy(), { volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));

@@ -62,6 +62,7 @@ html.con-historias,html.con-historias body{overflow:hidden}
 .hist-unidad{margin:6px 0 0;font:700 22px/1.2 var(--f-titulo);text-wrap:balance}
 .hist-detalle{margin:12px 0 0;font-size:17px;line-height:1.4;font-weight:500;text-wrap:pretty}
 .hist-nota{margin:14px 0 0;padding:12px 14px;border-radius:14px;background:var(--hist-tarjeta);font-size:15px;line-height:1.4}
+.hist-nota p{margin:6px 0 0}
 .hist-chip{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;margin:14px 0 0;padding:7px 12px 7px 10px;border-radius:999px;background:var(--hist-tarjeta);font-size:15px;font-weight:700}
 .hist-chip .icono{width:18px;height:18px}
 .hist-meta{margin:16px 0 0;font:800 30px/1.15 var(--f-titulo);letter-spacing:-.01em;text-wrap:balance}

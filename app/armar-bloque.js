@@ -15,6 +15,7 @@ import { bloqueSiguienteDisponible } from '../nucleo/bloque-siguiente.js';
 import { respuestasDelCiclo } from '../nucleo/ciclo-siguiente.js';
 import { compararInicioBloques, primeraSemanaDelBloque, cambiosDelBorrador } from '../nucleo/resumen-ciclo.js';
 import { validarPlan } from '../nucleo/validador.js';
+import { textoCambioReparto } from '../nucleo/division.js';
 import { descansoDelPlan } from '../nucleo/descanso-ejercicio.js';
 import { guionBloque, cambioDeSeries, OPCIONES_EJERCICIOS } from '../nucleo/armar-bloque.js';
 
@@ -123,6 +124,9 @@ export function abrirArmarBloque({ forzar = false, volver = null, alConfirmar = 
         return `${c.entran.length ? `<p class="hist-detalle"><strong>Entran:</strong> ${esc(nombres(c.entran))}.</p>` : ''}${c.salen.length ? `<p class="hist-detalle"><strong>Salen:</strong> ${esc(nombres(c.salen))}.</p>` : ''}${lista('Tus gustos', gustos)}
           ${dias.map(d => `<div class="arm-dia"><strong>${esc(d.foco)}</strong><small>${esc(fechaCorta(d.fecha))} · unos ${minutosDe(d)} min</small><ul>${(d.ejercicios || []).map(e => `<li>${esc(nombreEj(e))}<small>${esc(dosis(e))}</small></li>`).join('')}</ul></div>`).join('')}`;
       }
+      // Si el reparto de la semana cambia, se dice con el antes, el después y el porqué: "Armar mi bloque" es el sí
+      // (nucleo/division.js, 11 de diciembre de 2026).
+      const reparto = textoCambioReparto(r.plan.cambio_reparto);
       // Qué toca cada día va primero: ahí se nota si el bloque sigue lo que la persona prefiere.
       const filas = [
         ['calendario', dias.map(d => d.foco).join(' · '), `${plural(c.despues.sesiones, 'sesión', 'sesiones')} por semana${duracion ? `, ${duracion}` : ''}`],
@@ -130,6 +134,7 @@ export function abrirArmarBloque({ forzar = false, volver = null, alConfirmar = 
         ['cambiar', c.entran.length ? plural(c.entran.length, 'ejercicio nuevo', 'ejercicios nuevos') : 'Los mismos ejercicios', c.entran.length ? 'Los demás siguen, con tus pesos' : 'Con los pesos que ya anotaste'],
       ];
       return `<ul class="hist-lista arm-resumen">${filas.map(([i, t, d], k) => `<li style="--i:${k}"><span class="hist-insignia-chica">${icono(i)}</span><span><strong>${esc(t)}</strong>${d ? `<small>${esc(d)}</small>` : ''}</span></li>`).join('')}</ul>
+        ${reparto ? `<div class="hist-nota" data-arm-reparto><strong>${esc(reparto.titulo)}</strong><p>${esc(reparto.porque)}</p><p>${esc(reparto.antes)}</p><p><strong>${esc(reparto.despues)}</strong></p></div>` : ''}
         ${r.nv.sube ? `<p class="hist-nota">Subes a nivel ${esc(r.nv.alcanzado)}: el plan suma un poco de trabajo.</p>` : ''}
         ${r.rehacer ? (r.plan.dias.some(d => !d.semana) ? `<p class="hist-nota">Lo que tienes antes del ${esc(fechaCorta(r.plan.inicio))} no cambia.</p>` : '') : forzar && !disp ? `<p class="hist-nota">Lo estás adelantando: las sesiones de tu bloque de ahora desde el ${esc(fechaCorta(r.plan.inicio))} se reemplazan por estas.</p>` : disp?.quedan ? '<p class="hist-nota">Lo que te queda de este bloque no cambia.</p>' : ''}
         ${r.avisos.length ? `<details class="hist-nota"><summary>Ten en cuenta (${r.avisos.length})</summary><ul>${r.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></details>` : ''}

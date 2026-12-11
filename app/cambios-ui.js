@@ -13,6 +13,10 @@ import { soltarSesion } from '../nucleo/arrastre-semana.js';
 import { srcMiniatura } from './imagenes.js';
 import { textoSello, ultimasDelUsuario } from './sello-datos.js';
 import * as nube from './nube.js';
+import { indice } from './comun.js';
+import { macroActual, historialReciente } from './temporada.js';
+import { ritmoHoy } from './ritmo.js';
+import { sesionesDelReparto, hoyConSesion } from '../nucleo/sesion-del-reparto.js';
 
 const iconoDe = a => (a.tipo === 'confirmar' ? ['visto', 'confirmar'] : a.tipo === 'nada' ? ['cerrar', 'nada'] : ['flecha', '']);
 
@@ -98,6 +102,38 @@ export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } =
       if (E.plan === r.plan) {
         E.mensaje = null;
         cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto: o.tipo === 'recuperar' ? `La trajiste del ${fechaEnPalabras(o.fecha)}${o.corridas?.length ? `; ${nombreSimple(o.corridas[0].foco)} pasó al ${fechaEnPalabras(o.corridas[0].a)}` : ''}.` : conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasó al ${fechaEnPalabras(o.fecha)}.` : `La adelantaste desde el ${fechaEnPalabras(o.fecha)}.` };
+        alCambiar?.();
+      }
+      const aviso = await guardado;
+      if (aviso) { avisar(aviso); alCambiar?.(); }
+    },
+  });
+}
+
+/**
+ * Hacer hoy una sesión de tu semana (11 de diciembre de 2026): las de tu reparto (por ejemplo Tren superior y tus días de
+ * pierna), armadas con tu historial y la fase del bloque, aunque el plan haya salido en cuerpo completo o hoy sea una
+ * sesión libre. Lo ya anotado hoy se queda y se suma lo que falta (nucleo/sesion-del-reparto.js). Tocar una es el sí;
+ * queda Deshacer en Entrenar, como al hacer hoy otra sesión.
+ */
+export function elegirSesionDeMiSemana({ volver = null, alCambiar } = {}) {
+  const f = hoy(), ctx = ctxNucleo(), m = macroActual(), bloque = m?.bloques.find(b => b.n === m.actual) || null;
+  const dias = sesionesDelReparto({ derivados: ctx.derivados, respuestas: ctx.respuestas, indice, hoy: f, historial: historialReciente(), ritmo: ritmoHoy(), previo: E.plan, bloque });
+  const actual = sesionDe(E.plan, f);
+  const opciones = dias.filter(d => d.foco !== actual?.foco);
+  if (!opciones.length) { avisar('No encontré otra sesión de tu semana para hoy. Puedes cambiar ejercicios desde la sesión.'); return; }
+  abrirHoja({
+    titulo: '¿Qué sesión de tu semana haces hoy?', volver,
+    nota: 'Lo que ya anotaste hoy se queda y se suma lo que falta.',
+    opciones: opciones.map((d, i) => ({ valor: String(i), imagen: d.ejercicios[0]?.ejercicio_id ? srcMiniatura(d.ejercicios[0].ejercicio_id) : null, icono: icono('pesa'),
+      nombre: d.foco, detalle: `${d.ejercicios.length} ejercicios` })),
+    alElegir: async v => {
+      const d = opciones[Number(v)];
+      const plan = hoyConSesion(E.plan, f, d, E, indice.porId);
+      const guardado = cambiarPlan(plan, `Hoy: ${d.foco}, con lo que ya anotaste.`, nube);
+      if (E.plan === plan) {
+        E.mensaje = null;
+        cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto: `Hoy es ${d.foco}.` };
         alCambiar?.();
       }
       const aviso = await guardado;

@@ -61,7 +61,7 @@ import { grupos, unir, separar, deshacer, copiarSuperseries, despuesDeSerie, eti
 import { icono } from './iconos.js';
 import { miniatura } from './imagenes.js';
 import { NOMBRE_MUSCULO, lista, mayuscula, imagenesMusculos } from './musculos.js';
-import { seguir, abrirAjustarHoy } from './cambios-ui.js';
+import { seguir, abrirAjustarHoy, elegirSesionDeMiSemana } from './cambios-ui.js';
 import { abrirTiempo, etiquetaTiempo, firmaDe, volverAlPlan, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { abrirCalculadoras } from './herramientas-coach.js';
 import { preguntaCardio } from './cardio-guardar-ui.js';
@@ -1269,6 +1269,7 @@ function sesionHoy(dia) {
   </section>
   ${ajustableHoy(dia) && !guardada ? `<div class="fila-tiempo"><button type="button" class="boton chico boton-tiempo" id="ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>${esc(etiquetaTiempo(dia))}</span><b>Ajustar tiempo</b></button></div>` : ''}
   ${rescateHtml(dia)}
+  ${!guardada && (dia.libre || /^cuerpo/.test(dia.plantilla || '')) ? `<button type="button" class="boton hoy-mi-semana" data-mi-semana aria-haspopup="dialog">${icono('calendario')}<span>Elegir la sesión de mi semana</span></button>` : ''}
   ${vivaHtml(vivaActual, 'tiempo')}
   ${filaPasosHtml(dia, f, 'cal')}
   ${dia.ejercicios.length || soloCardioHoy(dia) ? '' : `<div class="sesion-vacia-estado">${icono('pesa')}<h2>Comienza</h2><p class="suave">Agrega un ejercicio para empezar tu sesión</p></div>`}
@@ -1679,6 +1680,7 @@ function enlazar(ir, dia) {
     if (aviso) avisar(aviso);
   });
   const repintar = () => vistaHoyMantener(ir);
+  raiz.querySelector('[data-mi-semana]')?.addEventListener('click', ev => elegirSesionDeMiSemana({ volver: ev.currentTarget, alCambiar: repintar }));
   raiz.querySelector('[data-rescatar-series]')?.addEventListener('click', async () => {
     const r = rescatarSeriesFuera(E, f, indice.porId);
     if (!r) return repintar();

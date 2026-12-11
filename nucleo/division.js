@@ -65,16 +65,87 @@ export function divisionDeHistorial(historial, indice, hoy, prioridades = []) {
   return pt > pp ? 'torso' : 'pierna';
 }
 
+/** Las semanas normales de un plan (sin la de descarga ni la semana 0), cada una con sus sesiones por fecha. */
+function semanasNormales(plan) {
+  const normales = (plan?.dias || []).filter(d => d.semana >= 1 && d.semana !== plan.semana_descarga && d.ejercicios?.length);
+  return [...new Set(normales.map(d => d.semana))].map(w => normales.filter(d => d.semana === w).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)));
+}
+
+/** La semana que dice cómo se repartía el plan: la última semana normal con más sesiones; null si no hay. */
+export function semanaDeReferencia(plan) {
+  const semanas = semanasNormales(plan), max = Math.max(0, ...semanas.map(x => x.length));
+  return max ? semanas.filter(x => x.length === max).at(-1) : null;
+}
+
 /**
- * Las sesiones de una semana normal del plan anterior, en su orden: el reparto exacto que la persona hacía. Solo si está
- * repartido (sin cuerpo completo), todas sus plantillas existen y son tantas como los días de ahora.
+ * Las sesiones de una semana normal del plan anterior, en su orden: el reparto exacto que la persona hacía. Solo si
+ * todas sus plantillas existen, no se repiten y son tantas como los días de ahora. Cuerpo completo también se mantiene
+ * (11 de diciembre de 2026): quien lo entrenaba no pidió cambiarlo.
  */
 export function semanaDelPlan(plan, conocidas, dias) {
-  const normales = (plan?.dias || []).filter(d => d.semana >= 1 && d.semana !== plan.semana_descarga && d.ejercicios?.length && d.plantilla);
-  const semanas = [...new Set(normales.map(d => d.semana))].map(w => normales.filter(d => d.semana === w).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)));
-  const semana = semanas.filter(x => x.length === dias).at(-1)?.map(d => d.plantilla);
-  if (!semana || new Set(semana).size !== semana.length || !semana.every(t => conocidas[t]) || semana.some(t => familia(t) === 'cuerpo')) return null;
+  const semana = semanasNormales(plan).filter(x => x.length === dias && x.every(d => d.plantilla)).at(-1)?.map(d => d.plantilla);
+  if (!semana || new Set(semana).size !== semana.length || !semana.every(t => conocidas[t])) return null;
   return semana;
+}
+
+const mismaSemana = (a, b) => [...a].sort().join() === [...b].sort().join();
+
+/**
+ * La regla única del reparto de la semana (11 de diciembre de 2026). Francisco: "un usuario no va a pedir que le cambien
+ * el plan salvo que haya una explicación". Todos los caminos que arman un plan o un bloque pasan por aquí (el motor):
+ *
+ * 1. Se mantiene la semana del plan anterior, sesión por sesión, si tiene los mismos días y cada sesión se puede armar.
+ * 2. Solo cambia si algo lo exige: otra cantidad de días, un lugar sin equipo o una lesión que deja una sesión sin
+ *    ejercicios, sesiones que el motor no conoce (plan importado o hecho a mano), o un plan anterior que salió en cuerpo
+ *    completo cuando lo entrenado fue repartido (el error que se corrige).
+ * 3. Cuando cambia, devuelve el antes, el después y el porqué, para que la app lo muestre y pida el sí (regla 10).
+ *
+ * Sin plan anterior (el primero) no hay cambio que avisar: manda lo que entrenó y, si no, las prioridades.
+ * @param p.hay        si una plantilla se puede armar con el lugar, el nivel, las lesiones y lo que la persona sacó
+ * @param p.hayEquipo  lo mismo mirando solo el lugar y el nivel (para decir si fue el equipo o la lesión)
+ * @returns {{ plantillas: string[], cambio: null | { antes: string[], despues: string[], motivo: string, porque: string } }}
+ */
+export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, dias, derivados: d, conocidas, porDefecto, hay, hayEquipo = hay, lugar = null }) {
+  const ref = semanaDeReferencia(previo);
+  const todoCuerpo = ref?.every(x => familia(x.plantilla) === 'cuerpo');
+  // Un plan anterior en cuerpo completo que la persona entrenó repartido: vuelve a lo que entrenó.
+  const recuperado = dias === 3 && todoCuerpo ? divisionDeHistorial(historial, indice, hoy, d.musculos_prioridad) : null;
+  const igual = recuperado ? null : semanaDelPlan(previo, conocidas, dias);
+  if (igual?.every(hay)) return { plantillas: [...igual], cambio: null };
+
+  let plantillas = [...porDefecto];
+  if (dias === 3) {
+    const previa = recuperado || divisionDe(previo, indice) || divisionDeHistorial(historial, indice, hoy, d.musculos_prioridad);
+    // Con un plan anterior en cuerpo completo que se entrenó así, las prioridades no lo cambian solas.
+    const division = todoCuerpo && !recuperado && ref.length === 3 ? null : divisionTresDias({ previa, prioridades: d.musculos_prioridad, nivel: d.nivel, firmes: d.dias_firmes });
+    const semana = division === 'pierna' ? SEMANA_PIERNA : division === 'torso' ? SEMANA_TORSO : null;
+    if (semana?.every(hay)) plantillas = [...semana];
+  }
+  const antes = (ref || []).map(x => x.plantilla || '');
+  if (!ref || mismaSemana(antes, plantillas)) return { plantillas, cambio: null };
+
+  const foco = x => x.foco || conocidas[x.plantilla]?.foco || x.plantilla || 'Sesión';
+  const cambio = { antes: ref.map(foco), despues: plantillas.map(t => conocidas[t]?.foco || t), motivo: 'otro', porque: '' };
+  const faltan = antes.filter(t => conocidas[t] && !hay(t));
+  if (ref.length !== dias) {
+    cambio.motivo = 'dias';
+    cambio.porque = `Ahora entrenas ${dias} ${dias === 1 ? 'día' : 'días'} por semana y antes ${ref.length}: con otra cantidad de días, las sesiones se reparten de nuevo.`;
+  } else if (recuperado) {
+    cambio.motivo = 'historial';
+    cambio.porque = `Tu plan anterior salió en cuerpo completo, pero en las últimas 4 semanas entrenaste ${recuperado === 'pierna' ? 'dos días de pierna y uno de tren superior' : 'dos días de tren superior y uno de pierna'}: vuelve ese reparto.`;
+  } else if (faltan.length) {
+    const t = faltan[0], porEquipo = !hayEquipo(t);
+    cambio.motivo = porEquipo ? 'equipo' : 'lesion';
+    cambio.porque = porEquipo
+      ? `${lugar ? `En ${lugar}` : 'Donde entrenas'} no hay equipo para armar la sesión ${conocidas[t].foco}, así que la semana se reparte de otra forma.`
+      : `Con tu lesión o los ejercicios que sacaste, la sesión ${conocidas[t].foco} se queda sin ejercicios suficientes, así que la semana se reparte de otra forma.`;
+  } else if (antes.some(t => !conocidas[t])) {
+    cambio.motivo = 'desconocido';
+    cambio.porque = 'Tu plan anterior tenía sesiones hechas a mano o importadas que no puedo repetir tal cual: armé el reparto más parecido.';
+  } else {
+    cambio.porque = 'Tu plan anterior tenía una sesión repetida o sin nombre que no puedo repetir tal cual: armé el reparto más parecido.';
+  }
+  return { plantillas, cambio };
 }
 
 /** Si una zona va en ese día de la semana repartida. El día de cuádriceps recibe también la segunda vuelta de torso. */
@@ -89,4 +160,22 @@ export function divisionTresDias({ previa = null, prioridades = [], nivel, firme
   if (previa) return previa;
   const pierna = prioridades.filter(m => PIERNA.has(m)).length, torso = prioridades.filter(m => TORSO.has(m)).length;
   return nivel !== 'principiante' && firmes >= 3 && pierna >= 2 && pierna > torso ? 'pierna' : null;
+}
+
+const enLista = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
+
+/**
+ * Lo que la app muestra antes de aplicar un cambio de reparto (regla 10 de AGENTS.md): el antes, el después y el porqué.
+ * Texto plano: quien lo pinta lo escapa.
+ */
+export function textoCambioReparto(cambio) {
+  if (!cambio) return null;
+  return {
+    titulo: 'Cambia cómo se reparte tu semana',
+    porque: cambio.porque,
+    antes: `Antes: ${enLista(cambio.antes)}.`,
+    despues: `Ahora: ${enLista(cambio.despues)}.`,
+    si: 'Sí, armarlo así',
+    no: 'No, dejar mi plan como está',
+  };
 }

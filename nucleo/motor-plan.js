@@ -1,4 +1,4 @@
-import { divisionDe, divisionDeHistorial, divisionTresDias, semanaDelPlan, vaEnElDia, SEMANA_PIERNA, SEMANA_TORSO } from './division.js';
+import { repartoDeLaSemana, vaEnElDia } from './division.js';
 import { modoCardio } from './unidades.js';
 import { admiteUnBrazo } from './brazos.js';
 import { duracionEstimada, pesasReales } from './modelo-tiempo.js';
@@ -359,7 +359,7 @@ const CALENTAMIENTO_ZONA = {
  * @param p.historial  series efectivas recientes [{ejercicio_id, carga_kg, reps, rir?, rpe?, fecha}]
  */
 /** @param anteriores ids de los ejercicios del bloque que termina: si a la persona le gusta variar, se cambian algunos.
- *  @param previo el plan que termina: con 3 días se mantiene su reparto (nucleo/division.js).
+ *  @param previo el plan que termina: su reparto de la semana se mantiene salvo que algo lo exija (nucleo/division.js).
  *  @param semanaTipo las plantillas exactas de la semana, para cambiar ejercicios a mitad de bloque sin cambiar los días. */
 export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historial = /** @type {Array<Record<string, any>>} */ ([]), anteriores = null, ritmo = null, previo = /** @type {any} */ (null), semanaTipo = /** @type {string[] | null} */ (null) }) {
   const estimar = (e, cal = 8) => ritmo ? cal + pesasReales(e, ritmo) : duracionEstimada(e, cal);
@@ -385,25 +385,18 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   // Semana tipo
   const nSesiones = Math.min(6, d.dias_meta);
   const dias = elegirDias(nSesiones, r.dias_no_puedo || []);
-  let plantillas = SEMANAS[Math.max(2, dias.length)].slice(0, dias.length);
   // Cada día repartido necesita con qué: al menos 3 movimientos, 2 de ellos grandes. Sin equipo o con una lesión que lo
   // vacía, no se usa.
-  const hay = t => {
+  const alcanza = conLesion => t => {
     const posibles = [...new Set(PLANTILLAS[t].huecos.map(([p]) => p))].map(p => indice.ejercicios.filter(e => e.patron === p && tieneEquipo(e, equipo)
-      && nivelAlcanza(d.nivel, e.nivel_minimo) && !prohibidos.has(e.id) && !cargaZonaBloqueada(e, bloqueadas))).filter(l => l.length);
+      && nivelAlcanza(d.nivel, e.nivel_minimo) && (!conLesion || !prohibidos.has(e.id) && !cargaZonaBloqueada(e, bloqueadas)))).filter(l => l.length);
     return posibles.filter(l => l[0].tipo !== 'core').length >= 3 && posibles.filter(l => l.some(e => e.tipo === 'compuesto')).length >= 2;
   };
-  // El plan anterior manda (Francisco, 11 de diciembre de 2026: "debería tomar en cuenta el plan anterior"): con los
-  // mismos días, el mismo reparto de la semana; los ejercicios se eligen de nuevo.
-  const anterior = semanaDelPlan(previo, PLANTILLAS, dias.length);
-  if (anterior?.every(hay)) plantillas = [...anterior];
-  else if (dias.length === 3) {
-    // Si el plan anterior ya salió revuelto (cuerpo completo) o no hay, el reparto sale de lo que de verdad entrenó.
-    const previa = divisionDe(previo, indice) || divisionDeHistorial(historial, indice, hoy, d.musculos_prioridad);
-    const division = divisionTresDias({ previa, prioridades: d.musculos_prioridad, nivel: d.nivel, firmes: d.dias_firmes });
-    const semana = division === 'pierna' ? SEMANA_PIERNA : division === 'torso' ? SEMANA_TORSO : null;
-    if (semana?.every(hay)) plantillas = [...semana];
-  }
+  // El reparto de la semana: se mantiene el del plan anterior salvo que algo lo exija, y si cambia queda el antes, el
+  // después y el porqué en el plan, para que la app lo muestre y pida el sí (nucleo/division.js, repartoDeLaSemana).
+  const reparto = repartoDeLaSemana({ previo, historial, indice, hoy, dias: dias.length, derivados: d, conocidas: PLANTILLAS,
+    porDefecto: SEMANAS[Math.max(2, dias.length)].slice(0, dias.length), hay: alcanza(true), hayEquipo: alcanza(false), lugar: lugar.nombre || null });
+  let plantillas = reparto.plantillas;
   const fija = semanaTipo?.length === dias.length && semanaTipo.every(t => PLANTILLAS[t]);
   if (fija) plantillas = [...semanaTipo];
   // Los días que no son firmes van al final de la semana: que ahí no quede una sesión de pierna (si se salta, se pierde
@@ -948,6 +941,8 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       adaptados.length ? `${[...new Set(adaptados)].join(' y ')} ${adaptados.length > 1 ? 'suman' : 'suma'} espalda y pierna, porque la lesión deja fuera sus ejercicios grandes.` : '',
       pesados.size ? `Sin subir en las últimas 4 semanas, van en un rango más pesado (5 a 8): ${[...pesados].join(', ')}.` : ''].filter(Boolean).join(' '),
     dias: diasPlan,
+    // Solo si el reparto de la semana cambia respecto del plan anterior (y no a mitad de bloque): la app lo muestra.
+    ...(reparto.cambio && !fija ? { cambio_reparto: reparto.cambio } : {}),
   };
 }
 
