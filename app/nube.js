@@ -447,10 +447,12 @@ export async function cargarConsentimientos() {
 }
 
 // ── Entrenador y alumnos (docs/57-entrenador.md) ───────────────────────────
-// El vínculo y los códigos van por funciones de la base (comprueban quién pide); el panel, por la función entrenador.
+// Los vínculos y las invitaciones van por funciones de la base (comprueban quién pide); el panel, por la función entrenador.
 export const misVinculosEntrenador = async () => ok(await supa.rpc('mis_vinculos_entrenador'));
-export const crearCodigoEntrenador = async (rol, acepta = null) => ok(await supa.rpc('crear_codigo_entrenador', { rol, acepta }));
-export const canjearCodigoEntrenador = async (codigo, acepta = null) => ok(await supa.rpc('canjear_codigo_entrenador', { codigo, acepta }));
+export const misInvitacionesEntrenador = async () => ok(await supa.rpc('mis_invitaciones_entrenador'));
+export const invitarAlumnoEntrenador = async correo => ok(await supa.rpc('invitar_alumno_entrenador', { correo }));
+export const responderInvitacionEntrenador = async (entrenador, acepta = null) =>
+  ok(await supa.rpc('responder_invitacion_entrenador', { entrenador, acepta }));
 export const terminarEntrenador = async otro => ok(await supa.rpc('terminar_entrenador', { otro }));
 export const apodarAlumno = async (alumno, apodo) => ok(await supa.rpc('apodar_alumno', { alumno, apodo }));
 /** Lo que mi entrenador le dejó a mi coach con IA (las veo todas, también las que ya no valen hoy). */

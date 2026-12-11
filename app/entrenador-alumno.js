@@ -1,14 +1,11 @@
 // Perfil, Entrenador (docs/57-entrenador.md): tener un entrenador y ser entrenador de otros.
-// Como alumno: vincularse con el código del entrenador (o crear uno para dárselo), ver qué comparte, qué le pidió su
-// entrenador a la IA y cuándo revisó sus datos, y terminar el vínculo. Como entrenador: crear un código para un alumno,
-// canjear el de un alumno, ser su propio entrenador y abrir el panel.
+// Las invitaciones llegan al perfil de la cuenta y el alumno decide si las acepta.
 import { E, esc, $, mostrarMensaje, indice } from './comun.js';
 import * as nube from './nube.js';
 import { QUE_VE_EL_ENTRENADOR, VERSION_CONSENTIMIENTO_ENTRENADOR as VERSION, instruccionesParaIA, diaLargo } from '../nucleo/panel-entrenador.js';
 
 const fechaDe = iso => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
 const horaDe = iso => new Date(iso).toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit' });
-const codigoLegible = c => `${c.slice(0, 4)} ${c.slice(4)}`;
 
 export function entrenadorHtml() {
   return `<h3>Entrenador</h3>
@@ -26,13 +23,17 @@ function queVeHtml() {
     <label class="casilla pequeno"><input type="checkbox" id="entrenador-acepto"> Leí qué verá mi entrenador y acepto compartirlo.</label>`;
 }
 
-function codigoHtml(c) {
-  return `<div class="entrenador-codigo"><span class="entrenador-codigo-texto" aria-label="Código ${esc(c.codigo.split('').join(' '))}">${esc(codigoLegible(c.codigo))}</span>
-    <span class="pequeno suave">${c.rol === 'entrenador' ? 'Para un alumno' : 'Para tu entrenador'}. Vence el ${esc(diaLargo(fechaDe(c.vence)))}. Sirve una vez.</span>
-    <button type="button" class="boton chico" data-copiar-codigo="${esc(c.codigo)}">Copiar</button></div>`;
+function invitacionHtml(invitacion) {
+  const nombre = invitacion.nombre && invitacion.nombre !== invitacion.correo
+    ? `${invitacion.nombre} (${invitacion.correo})` : invitacion.correo;
+  return `<div class="entrenador-invitacion">
+    <p class="pequeno"><strong>${esc(nombre)}</strong> quiere ser tu entrenador.</p>
+    <div class="fila-botones"><button type="button" class="boton primario" data-aceptar-entrenador="${esc(invitacion.id)}">Aceptar invitación</button>
+      <button type="button" class="boton" data-rechazar-entrenador="${esc(invitacion.id)}">Rechazar</button></div>
+  </div>`;
 }
 
-function estadoHtml(v, instrucciones) {
+function estadoHtml(v, instrucciones, invitaciones) {
   const yo = v.mi_entrenador;
   const alumnosOtros = v.alumnos.filter(a => !a.yo);
   const propio = v.alumnos.some(a => a.yo);
@@ -45,18 +46,17 @@ function estadoHtml(v, instrucciones) {
         ${queVeResumen()}
         <div class="fila-botones"><button type="button" class="boton" data-terminar-entrenador="${esc(yo.id)}">${yo.yo ? 'Dejar de ser mi propio entrenador' : 'Terminar con mi entrenador'}</button></div></section>`
     : `<section class="entrenador-bloque"><h4>Tener un entrenador</h4>
-        <p class="pequeno">Pídele a tu entrenador su código y escríbelo aquí, o crea uno para dárselo tú.</p>
+        ${invitaciones.length ? '' : '<p class="pequeno">Dale a tu entrenador el correo que usas en Entreno. Su invitación aparecerá aquí.</p>'}
         ${queVeHtml()}
-        <form id="form-canjear-alumno" class="fila-chat entrenador-form"><input type="text" id="codigo-de-entrenador" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="Código" aria-label="Código de tu entrenador"><button type="submit" class="boton primario">Vincularme</button></form>
-        <div class="fila-botones"><button type="button" class="boton" id="crear-codigo-alumno">Crear un código para mi entrenador</button>
-          <button type="button" class="boton" id="ser-mi-entrenador">Ser mi propio entrenador</button></div></section>`;
-  // 2. Soy entrenador.
+        ${invitaciones.map(invitacionHtml).join('')}
+        <div class="fila-botones"><button type="button" class="boton" id="ser-mi-entrenador">Ser mi propio entrenador</button></div></section>`;
   const entrenador = `<section class="entrenador-bloque"><h4>Soy entrenador</h4>
-    <p class="pequeno">${alumnosOtros.length ? `Tienes ${alumnosOtros.length} alumno${alumnosOtros.length === 1 ? '' : 's'}${propio ? ' y te entrenas a ti' : ''}: ${alumnosOtros.map(a => esc(a.nombre)).join(', ')}.` : propio ? 'Te entrenas a ti. Crea un código para sumar alumnos.' : 'Crea un código y dáselo a tu alumno, o escribe el código que te dio.'}</p>
+    ${alumnosOtros.length ? `<p class="pequeno">Tienes ${alumnosOtros.length} alumno${alumnosOtros.length === 1 ? '' : 's'}${propio ? ' y te entrenas a ti' : ''}: ${alumnosOtros.map(a => esc(a.nombre)).join(', ')}.</p>` : propio ? '<p class="pequeno">Te entrenas a ti.</p>' : ''}
     ${v.alumnos.length ? '<div class="fila-botones"><button type="button" class="boton primario" id="abrir-panel-entrenador">Abrir el panel del entrenador</button></div>' : ''}
-    <div class="fila-botones"><button type="button" class="boton" id="crear-codigo-entrenador">Crear un código para un alumno</button></div>
-    <form id="form-canjear-entrenador" class="fila-chat entrenador-form"><input type="text" id="codigo-de-alumno" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="Código" aria-label="Código de un alumno"><button type="submit" class="boton">Agregar</button></form>
-    ${v.codigos.length ? `<p class="pequeno"><strong>Códigos vigentes</strong></p>${v.codigos.map(codigoHtml).join('')}` : ''}</section>`;
+    <form id="form-invitar-alumno" class="fila-chat entrenador-form">
+      <input type="email" id="correo-del-alumno" autocomplete="off" maxlength="254" required placeholder="Correo del alumno" aria-label="Correo del alumno">
+      <button type="submit" class="boton">Invitar</button>
+    </form></section>`;
   return mio + entrenador + '<div id="entrenador-salida" role="status"></div>';
 }
 
@@ -76,9 +76,13 @@ export function enlazarEntrenador(ir) {
 
   async function pintar() {
     try {
-      const [v, instrucciones] = await Promise.all([nube.misVinculosEntrenador(), nube.instruccionesDeMiEntrenador().catch(() => [])]);
+      const [v, instrucciones, invitaciones] = await Promise.all([
+        nube.misVinculosEntrenador(),
+        nube.instruccionesDeMiEntrenador().catch(() => []),
+        nube.misInvitacionesEntrenador()
+      ]);
       if (!vigente()) return;
-      caja.innerHTML = estadoHtml(v, instrucciones || []);
+      caja.innerHTML = estadoHtml(v, instrucciones || [], invitaciones);
       enlazar(v);
     } catch {
       if (vigente()) caja.innerHTML = '<p class="pequeno">No pude revisar tu entrenador. Revisa tu conexión e intenta de nuevo.</p><div class="fila-botones"><button type="button" class="boton" id="entrenador-reintentar">Reintentar</button></div>';
@@ -89,7 +93,12 @@ export function enlazarEntrenador(ir) {
   /** Ejecuta una acción con el botón deshabilitado y vuelve a pintar; el error de la base se muestra tal cual. */
   async function hacer(boton, accion, texto) {
     if (boton) boton.disabled = true;
-    try { const r = await accion(); if (r === false) return; if (texto) avisar(typeof texto === 'function' ? texto(r) : texto); await pintar(); }
+    try {
+      await accion();
+      if (!vigente()) return;
+      if (texto) avisar(texto);
+      await pintar();
+    }
     catch (e) { if (vigente()) salida(e?.message || 'No pude completar eso. Intenta de nuevo.'); }
     finally { if (boton?.isConnected) boton.disabled = false; }
   }
@@ -101,33 +110,26 @@ export function enlazarEntrenador(ir) {
 
   function enlazar(v) {
     $('abrir-panel-entrenador')?.addEventListener('click', () => ir?.('entrenador'));
-    $('crear-codigo-entrenador')?.addEventListener('click', ev => hacer(ev.currentTarget, () => nube.crearCodigoEntrenador('entrenador'), r => `Tu código para un alumno: ${codigoLegible(r.codigo)}. Vence en 7 días.`));
-    $('crear-codigo-alumno')?.addEventListener('click', ev => { const a = acepto(); if (a) hacer(ev.currentTarget, () => nube.crearCodigoEntrenador('alumno', a), r => `Dale este código a tu entrenador: ${codigoLegible(r.codigo)}.`); });
-    // Ser su propio entrenador: crea un código de entrenador y lo canjea como alumno, con el mismo consentimiento.
     $('ser-mi-entrenador')?.addEventListener('click', ev => {
       const a = acepto();
-      if (a) hacer(ev.currentTarget, async () => { const c = await nube.crearCodigoEntrenador('entrenador'); return nube.canjearCodigoEntrenador(c.codigo, a); }, 'Ahora eres tu propio entrenador. Abre el panel desde aquí.');
+      if (a) hacer(ev.currentTarget, () => nube.responderInvitacionEntrenador(uid, a), 'Ahora eres tu propio entrenador.');
     });
-    $('form-canjear-alumno')?.addEventListener('submit', ev => {
+    $('form-invitar-alumno')?.addEventListener('submit', ev => {
       ev.preventDefault();
-      const codigo = $('codigo-de-entrenador').value.trim(), a = codigo ? acepto() : null;
-      if (!codigo) return salida('Escribe el código de tu entrenador.');
-      if (a) hacer(ev.submitter, () => nube.canjearCodigoEntrenador(codigo, a), 'Listo: ya tienes entrenador.');
+      const correo = $('correo-del-alumno').value.trim();
+      hacer(ev.submitter, () => nube.invitarAlumnoEntrenador(correo),
+        'Si esa cuenta puede vincularse, verá la invitación en Perfil, Entrenador.');
     });
-    $('form-canjear-entrenador')?.addEventListener('submit', ev => {
-      ev.preventDefault();
-      const codigo = $('codigo-de-alumno').value.trim();
-      if (!codigo) return salida('Escribe el código que te dio tu alumno.');
-      hacer(ev.submitter, () => nube.canjearCodigoEntrenador(codigo), 'Listo: sumaste un alumno. Lo ves en el panel del entrenador.');
-    });
+    caja.querySelectorAll('[data-aceptar-entrenador]').forEach(b => b.addEventListener('click', () => {
+      const a = acepto();
+      if (a) hacer(b, () => nube.responderInvitacionEntrenador(b.dataset.aceptarEntrenador, a), 'Listo, ya tienes entrenador.');
+    }));
+    caja.querySelectorAll('[data-rechazar-entrenador]').forEach(b => b.addEventListener('click', () =>
+      hacer(b, () => nube.responderInvitacionEntrenador(b.dataset.rechazarEntrenador), 'Rechazaste la invitación.')));
     caja.querySelectorAll('[data-terminar-entrenador]').forEach(b => b.addEventListener('click', () => {
       const propio = v.mi_entrenador?.yo;
       if (!confirm(propio ? '¿Dejar de ser tu propio entrenador? Se apagan las instrucciones que dejaste para tu coach.' : '¿Terminar con tu entrenador? Desde ahora deja de ver tus datos y se apagan sus instrucciones para tu coach.')) return;
       hacer(b, () => nube.terminarEntrenador(b.dataset.terminarEntrenador), propio ? 'Ya no eres tu propio entrenador.' : 'Terminaste con tu entrenador: ya no ve tus datos.');
-    }));
-    caja.querySelectorAll('[data-copiar-codigo]').forEach(b => b.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copiarCodigo); b.textContent = 'Copiado'; }
-      catch { b.textContent = codigoLegible(b.dataset.copiarCodigo); }
     }));
   }
   pintar();
