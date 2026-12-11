@@ -14,6 +14,7 @@ import { sesionDe, sumarDias, diaSemana, nombreDia, moverSesion, marcarFaltada, 
 import { SERIES_SESION, cargasAlReordenar } from './fatiga-sesion.js';
 import { comoDescarga, incrementoPara } from './motor-plan.js';
 import { esAsistido } from './catalogo.js';
+import { soltar } from './superseries.js';
 
 const POR_REVISAR = new Set(['pendiente', 'sin_datos']);
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -243,7 +244,8 @@ export function repartir(plan, fecha, { hoy, hechas = [], porId, porSesion = 2, 
       && (!cuenta(e.ejercicio_id) || ms.every(m => seriesDe(x, m) + series <= SERIES_SESION.aviso)))
       .sort((a, b) => comparte(b) - comparte(a) || puestos.get(a.fecha).length - puestos.get(b.fecha).length || (a.fecha < b.fecha ? -1 : 1))[0];
     if (!d) { quedan.push(ej(e.ejercicio_id).nombre); continue; }
-    const sumado = { ...structuredClone(e), series, prioridad: 3, superserie: null };
+    // Va solo a otra sesión: si traía el 0 de una superserie, vuelve con descanso (superseries.js, soltar).
+    const sumado = { ...soltar({ ...structuredClone(e), series, prioridad: 3 }, 0), superserie: null };
     // Sin reserva anotada (por ejemplo, una plancha por tiempo) solo bajan las series.
     const descarga = enDescarga(d), conReserva = sumado.rir != null && Number.isFinite(Number(sumado.rir));
     const final = !descarga ? sumado : conReserva ? comoDescarga({ ...sumado, rir: Number(sumado.rir) }) : { ...comoDescarga({ ...sumado, rir: 0 }), rir: sumado.rir };

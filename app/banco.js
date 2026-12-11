@@ -15,6 +15,7 @@ import { icono } from './iconos.js';
 import { proponerEdicion, agregarVarios } from './editar-sesion-ui.js';
 import { elegirCardio } from './cardio-ui.js';
 import { pintarRecomendaciones } from './recomendaciones-ui.js';
+import { selloDatos, ultimasDelUsuario } from './sello-datos.js';
 import { agregarARutina } from './rutinas.js';
 
 let despuesDe = null;
@@ -86,6 +87,8 @@ export function vistaBanco(ir, entrada = {}) {
     ${sesion ? '<div class="banco-elegidos" id="banco-elegidos" hidden></div>' : ''}
   </div>`;
   const letra = e => e.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').charAt(0).toUpperCase();
+  // La última vez de cada ejercicio (sello verde): se calcula una vez por dibujo, en pintar.
+  let ultimas = new Map();
   const fila = (e, ctx) => {
     const motivo = motivoNoAgregar(e, ctx);
     const detalle = [e.musculos_primarios.map(m => mayuscula(NOMBRE_MUSCULO[m] || m)).slice(0, 2).join(', '), e.equipamiento.includes('kettlebells') ? EQUIPO.kettlebells : NOMBRE_TIPO[tipoDeCarga(e)] || e.equipamiento.map(nombreEquipo).slice(0, 2).join(', ') || 'Peso corporal'].filter(Boolean).join(' · ');
@@ -98,7 +101,7 @@ export function vistaBanco(ir, entrada = {}) {
     const calza = n => palabras.every(p => normalizar(n).includes(p));
     const otro = palabras.length && !calza(e.nombre) ? [e.nombre_hevy, ...(e.alias || [])].find(n => n && calza(n)) : null;
     const otroHtml = otro ? `<small class="banco-otro-nombre">${otro === e.nombre_hevy ? 'En inglés' : 'También'}: ${esc(otro)}</small>` : nombreIngles(e) ? `<small class="banco-ingles" lang="en">${esc(nombreIngles(e))}</small>` : '';
-    const textoFila = `${miniatura(e.id).replace('<img ', '<img loading="lazy" ')}<span class="banco-item-texto"><strong>${esc(e.nombre)}${e.propio ? ' <span class="chip">Tuyo</span>' : e.extra ? ' <span class="chip chip-sin-revision">Sin revisión</span>' : ''}</strong>${otroHtml}${mismo}<small>${esc(detalle)}</small>${motivo ? `<small class="banco-motivo">${esc(motivo)}</small>` : ''}</span>`;
+    const textoFila = `${miniatura(e.id).replace('<img ', '<img loading="lazy" ')}<span class="banco-item-texto"><strong>${esc(e.nombre)}${e.propio ? ' <span class="chip">Tuyo</span>' : e.extra ? ' <span class="chip chip-sin-revision">Sin revisión</span>' : ''}</strong>${otroHtml}${mismo}${selloDatos(e.id, ultimas)}<small>${esc(detalle)}</small>${motivo ? `<small class="banco-motivo">${esc(motivo)}</small>` : ''}</span>`;
     // En la sesión, tocar la fila la elige (como Hevy) y la ficha queda en el botón de información.
     if (sesion) return `<li class="banco-item${elegidos.has(e.id) ? ' elegido' : ''}">
       <button type="button" class="banco-item-ficha" data-banco-elegir="${e.id}" aria-pressed="${elegidos.has(e.id)}"${motivo ? ' disabled' : ''} aria-label="${esc(motivo ? `${e.nombre}: ${motivo}` : `Elegir ${e.nombre}`)}">${textoFila}</button>
@@ -119,6 +122,7 @@ export function vistaBanco(ir, entrada = {}) {
     // Al reemplazar, lo que ya está hoy nunca se ofrece (quedaría repetido).
     const motivos = new Map(), disponible = e => { if (!motivos.has(e.id)) motivos.set(e.id, motivoNoAgregar(e, ctx)); return !motivos.get(e.id); };
     const usos = usosDe(E.sesiones), favoritos = E.respuestas?.favoritos || [];
+    ultimas = ultimasDelUsuario();
     const visible = e => (!(soloFuera || base) || !enHoy.has(e.id)) && (conAmpliado || !e.extra);
     const sinTipo = buscarEjercicios(indice, { texto, musculo, equipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).filter(visible);
     let xs = tipo ? sinTipo.filter(e => tipoDeCarga(e) === tipo) : sinTipo;

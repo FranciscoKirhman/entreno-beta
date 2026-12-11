@@ -316,7 +316,7 @@ function conexionesHtml() {
         ${importadas.length ? `<p class="pequeno">Importadas: ${importadas.length} ${importadas.length === 1 ? 'sesión' : 'sesiones'} (la última, ${esc(fechaCorta(ultima))}). <button type="button" class="enlace" id="quitar-hevy">Quitar lo importado</button></p>` : ''}
         <details class="extra"${claveHevy() ? ' open' : ''}><summary>Con Hevy Pro, que entren solas</summary>
           <p class="pequeno suave">Con la clave de la API de Hevy (en Hevy: Ajustes, Desarrollador), al abrir la app se traen tus entrenamientos nuevos, sin exportar el archivo. La clave queda solo en este teléfono: no va en el respaldo ni a tu cuenta.</p>
-          ${claveHevy() ? `<p class="pequeno">Clave guardada.${ultimaHevy() ? ` Última revisión: ${esc(new Date(ultimaHevy()).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}.` : ''}</p>
+          ${claveHevy() ? `<p class="pequeno">Clave guardada.${ultimaHevy() ? ` Última revisión: ${esc(new Date(ultimaHevy()).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(/\./g, ''))}.` : ''}</p>
             <div class="fila-botones"><button type="button" class="boton" id="hevy-traer">Traer ahora</button><button type="button" class="enlace" id="hevy-quitar-clave">Quitar la clave</button></div>`
           : `<form id="form-hevy-clave" class="fila-chat"><input type="password" id="hevy-clave" autocomplete="off" placeholder="Clave de la API de Hevy" aria-label="Clave de la API de Hevy" required><button type="submit" class="boton primario">Guardar y traer</button></form>`}
         </details>

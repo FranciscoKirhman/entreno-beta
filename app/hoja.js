@@ -1,6 +1,9 @@
 // Hoja que sube desde abajo con opciones, como el "tipo de serie" de Hevy. Cada opción puede traer un botón "?" que
 // despliega su explicación sin elegirla. Se cierra tocando afuera, con Escape, al elegir o arrastrándola hacia abajo.
 import { esc } from './comun.js';
+import { icono } from './iconos.js';
+// El sello verde de una opción (o.sello: "Última vez: 3 dic"), como en el banco (app/sello-datos.js).
+const SELLO = icono('visto');
 import { sinMovimiento } from './movimiento.js';
 import { retirarFondo, vigilarFondo } from '../nucleo/retirar-fondo.js';
 
@@ -97,7 +100,7 @@ export function abrirHoja({ titulo, nota = '', notaOculta = false, contenido = '
     ${contenido}
     <ul class="opciones-hoja">${opciones.map((o, i) => `<li${i && o.grupo !== opciones[i - 1].grupo ? ' class="grupo-nuevo"' : ''}>
       <div class="opcion-hoja">
-        <button type="button" class="elegir${o.peligro ? ' peligro' : ''}" data-elegir="${esc(o.valor)}">${o.imagen ? `<img class="imagen-opcion" src="${esc(o.imagen)}" alt="" width="64" height="64">` : o.icono ? `<span class="letra icono-hoja ${esc(o.clase || '')}">${o.icono}</span>` : `<span class="letra ${esc(o.clase || '')}">${esc(o.letra)}</span>`}${o.detalle ? `<span class="opcion-textos"><span>${esc(o.nombre)}</span><small>${esc(o.detalle)}</small></span>` : esc(o.nombre)}</button>
+        <button type="button" class="elegir${o.peligro ? ' peligro' : ''}" data-elegir="${esc(o.valor)}">${o.imagen ? `<img class="imagen-opcion" src="${esc(o.imagen)}" alt="" width="64" height="64">` : o.icono ? `<span class="letra icono-hoja ${esc(o.clase || '')}">${o.icono}</span>` : `<span class="letra ${esc(o.clase || '')}">${esc(o.letra)}</span>`}${o.detalle || o.sello ? `<span class="opcion-textos"><span>${esc(o.nombre)}</span>${o.sello ? `<span class="sello-datos">${SELLO}${esc(o.sello)}</span>` : ''}${o.detalle ? `<small>${esc(o.detalle)}</small>` : ''}</span>` : esc(o.nombre)}</button>
         ${o.ayuda ? `<button type="button" class="ayuda" data-ayuda="${esc(o.valor)}" aria-expanded="false" aria-label="¿Qué es ${esc(o.nombre.toLowerCase())}?">?</button>` : ''}
       </div>
       ${o.ayuda ? `<p class="explicacion pequeno" data-explica="${esc(o.valor)}" hidden>${esc(o.ayuda)}</p>` : ''}

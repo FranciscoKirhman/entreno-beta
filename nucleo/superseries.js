@@ -24,12 +24,35 @@ export function grupos(ejercicios) {
   return out;
 }
 
-/** Deja solo las superseries válidas (seguidas, de 2 o más) y renumera el orden. */
-function limpiar(ejercicios) {
+/** El descanso de la vuelta de cada letra: el más largo de sus ejercicios (el de la vuelta va en el último). */
+export function vueltas(ejercicios) {
+  const m = new Map();
+  for (const e of ejercicios) if (e.superserie) m.set(e.superserie, Math.max(m.get(e.superserie) || 0, Number(e.descanso_seg) || 0));
+  return m;
+}
+
+/**
+ * Saca un ejercicio de su superserie (lo cambia en el lugar). Dentro de una superserie, un descanso 0 quiere decir
+ * "sigue con el siguiente"; solo, sería "apagado": vuelve con el descanso de la vuelta, o 1 min 30 s si no hay.
+ * Antes el 0 se quedaba y el ejercicio, ya solo, salía sin descanso, también en sus calentamientos (11 de noviembre
+ * de 2026). Una serie única (cardio) conserva su 0.
+ * @param vuelta descanso de la vuelta de la superserie de donde sale (vueltas)
+ */
+export function soltar(e, vuelta = 0) {
+  delete e.superserie;
+  if (e.descanso_seg === 0 && (e.series ?? 2) > 1) e.descanso_seg = vuelta > 0 ? vuelta : 90;
+  return e;
+}
+
+/**
+ * Deja solo las superseries válidas (seguidas, de 2 o más) y renumera el orden. El que queda suelto vuelve con el
+ * descanso de la vuelta de antes del cambio (v): calculado después, ya sin el que salió, podía ser 0.
+ */
+function limpiar(ejercicios, v = vueltas(ejercicios)) {
   const g = grupos(ejercicios);
   return ejercicios.map((e, i) => {
     const x = { ...e, orden: i };
-    if (g[i]) x.superserie = g[i].letra; else delete x.superserie;
+    if (g[i]) x.superserie = g[i].letra; else if (x.superserie) soltar(x, v.get(x.superserie)); else delete x.superserie;
     return x;
   });
 }
@@ -52,7 +75,7 @@ export function unir(ejercicios, i, j) {
   const sin = lista.filter((_, n) => n !== j);
   const ultimo = sin.reduce((u, e, n) => (e.superserie === letra && e !== mover ? n : u), -1);
   sin.splice(ultimo + 1, 0, mover);
-  return limpiar(sin);
+  return limpiar(sin, vueltas(ejercicios));
 }
 
 /** Saca el ejercicio i de su superserie; si queda uno solo, la superserie se deshace. Va al final de la que era. */
@@ -60,11 +83,12 @@ export function separar(ejercicios, i) {
   const g = grupos(ejercicios)[i];
   if (!g) return ejercicios;
   const lista = ejercicios.map(e => ({ ...e }));
+  const v = vueltas(ejercicios);
   const [sale] = lista.splice(i, 1);
-  delete sale.superserie;
+  soltar(sale, v.get(g.letra));
   const fin = g.miembros.at(-1) - 1; // la superserie se corrió un lugar
   lista.splice(fin + 1, 0, sale);
-  return limpiar(lista);
+  return limpiar(lista, v);
 }
 
 /**
@@ -72,11 +96,12 @@ export function separar(ejercicios, i) {
  * propio descanso. Las demás superseries quedan como estaban. Para "Separar" (Francisco, 28 de octubre de 2026).
  */
 export function deshacer(ejercicios, ids) {
+  const v = vueltas(ejercicios);
   return limpiar(ejercicios.map(e => {
     const x = { ...e };
-    if (ids.has(e.ejercicio_id)) delete x.superserie;
+    if (ids.has(e.ejercicio_id) && x.superserie) soltar(x, v.get(x.superserie));
     return x;
-  }));
+  }), v);
 }
 
 /**
@@ -86,9 +111,10 @@ export function deshacer(ejercicios, ids) {
 export function copiarSuperseries(origen, destino) {
   const g = grupos(origen);
   const letraDe = new Map(origen.map((e, i) => [e.ejercicio_id, g[i]?.letra || null]));
+  const v = vueltas(destino);
   const lista = destino.map(e => {
     const x = { ...e };
-    if (letraDe.has(e.ejercicio_id)) { if (letraDe.get(e.ejercicio_id)) x.superserie = letraDe.get(e.ejercicio_id); else delete x.superserie; }
+    if (letraDe.has(e.ejercicio_id)) { if (letraDe.get(e.ejercicio_id)) x.superserie = letraDe.get(e.ejercicio_id); else if (x.superserie) soltar(x, v.get(x.superserie)); }
     return x;
   });
   // Junta a cada superserie donde está su primer ejercicio, en el orden del día de origen.

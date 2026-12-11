@@ -8,6 +8,7 @@ import { sincronizarDatosTelefono, limpiarProgresionSesion } from './datos-nube.
 import { revisarSesionEnCuenta, alReponerSesion } from './sesion-nube.js';
 import { hevyAlAbrir } from './hevy-auto.js';
 import { conPropios, idsPropios } from '../nucleo/propios.js';
+import { planAlSincronizar } from '../nucleo/plan-al-sincronizar.js';
 import { reservaEnEscala } from '../nucleo/esfuerzo.js';
 import { baseParaGuardar, conservarPlanLocal, MENSAJE_CONFLICTO } from '../nucleo/base-plan.js';
 import { C, E, guardar, R, esc, $, hoy, indice, mostrarMensaje, empezarDeNuevo, entrarEjemplo, salirEjemplo, modoEjemplo, errorGuardado, errorRetornoCuenta, activarCuenta, perfilDePrueba, recuperarCopia, claveSesionCuenta, marcarCuentaRecuperada, EXTRAS, asegurarExtras, usaExtras } from './comun.js';
@@ -66,6 +67,10 @@ import { anotarApertura } from './medicion.js';
 /** Arma (o rehace) el plan con las respuestas y muestra la pantalla "Tu plan". */
 async function armarPlan({ mensaje = null } = {}) {
   const estado = E, usuario = nube.usuarioId();
+  // El plan de antes queda en Cambios del plan: la hoja de Rehacer dice que se puede deshacer, y antes no se podía
+  // (11 de diciembre de 2026). También es el plan anterior que el motor toma en cuenta para el reparto de la semana.
+  const anterior = E.plan?.dias?.length && !E.plan.libre && !E.plan.bloqueado ? structuredClone(E.plan) : null;
+  if (anterior) E.cambiosPlan = [{ cuando: new Date().toISOString(), mensaje: 'Antes de rehacer el plan', plan: anterior }, ...(E.cambiosPlan || [])].slice(0, 3);
   // Un plan nuevo es un ciclo nuevo: lo elegido en Mi plan para el siguiente ciclo pasa al perfil (nucleo/ciclo-siguiente.js).
   if (borradorCiclo(R())) E.respuestas = aplicarBorrador(R(), hoy());
   const r = R();
@@ -100,7 +105,7 @@ async function armarPlan({ mensaje = null } = {}) {
   }
   // Parte con los pesos ya anotados y conserva lo que queda del plan actual hasta el lunes (semana 0).
   const derivados = derivar(r, C, hoy());
-  const nuevo = generarPlan({ derivados, respuestas: r, indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente() });
+  const nuevo = generarPlan({ derivados, respuestas: r, indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente(), previo: anterior });
   E.plan = nuevo.bloqueado ? nuevo : conDiasQueQuedan(E.plan, nuevo, hoy(), { respuestas: r, derivados, indice });
   guardar();
   ir(E.plan.bloqueado ? 'hoy' : 'plan', { nuevo: true });
@@ -168,7 +173,13 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
     if (!E.planPendiente && !borrador && JSON.stringify(E.respuestas) === respuestasAlEntrar) E.respuestas = { ...respuestas, escala_esfuerzo: R().escala_esfuerzo ?? respuestas.escala_esfuerzo, mancuernas: R().mancuernas ?? respuestas.mancuernas };
   }
   if (plan) {
-    if (!E.planPendiente && JSON.stringify(E.plan) === planAlEntrar) { E.plan = conPropios(plan, E.plan); E.planBase = plan.id; }
+    // Lo que tiene la persona se guarda: en cada día con datos suyos se juntan su sesión y la de la cuenta (se suman los
+    // ejercicios que faltan y quedan los suyos con datos, con lo que anotó; nucleo/plan-al-sincronizar.js). Antes
+    // Sincronizar ponía el plan de la cuenta tal cual y lo anotado de la sesión dejaba de verse (9 de diciembre de 2026).
+    if (!E.planPendiente && JSON.stringify(E.plan) === planAlEntrar) {
+      const r = planAlSincronizar(conPropios(plan, E.plan), E);
+      E.plan = r.plan; E.retirados = r.retirados; E.planBase = plan.id;
+    }
     if (conflictoPlan) { E.mensaje = MENSAJE_CONFLICTO; avisos.push({ parte: 'Plan', mensaje: MENSAJE_CONFLICTO }); }
   }
   else if (!planIntentado && !E.planPendiente && R().objetivo_principal && E.plan?.dias?.length && !E.plan.bloqueado && !E.plan.id && !E.plan.libre) {

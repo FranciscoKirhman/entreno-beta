@@ -62,7 +62,9 @@ export const hoy = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Ame
 export const ahora = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Santiago' }).replace(' ', 'T').slice(0, 16);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const $ = id => document.getElementById(id);
-export const fechaCorta = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+// Sin el punto de las abreviaturas: Safari escribe "lun., 16 nov." y, al final de una frase, quedaba "16 nov.."
+// (beta, 11 de noviembre de 2026). Así lo hacían ya los gráficos y Mi plan.
+export const fechaCorta = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/\./g, '');
 export const presc = e => `${e.series} × ${e.reps_min}${e.reps_max !== e.reps_min ? ` a ${e.reps_max}` : ''}${sufijo(e)}${e.unidad === 'm' ? '' : ` · RIR ${e.rir}`}${e.carga_kg ? ` · ${peso(e.carga_kg)}` : ''}`;
 
 // ── Unidad de peso: se guarda siempre en kilos; se muestra y se escribe en la unidad de la persona ─

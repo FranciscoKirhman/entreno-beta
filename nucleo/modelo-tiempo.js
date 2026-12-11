@@ -4,7 +4,10 @@ import { modoCardio } from './unidades.js';
 // El dato medido ajusta la prescripción, sin igualar descansos de ejercicios ni fases distintas.
 export const ESCALA_DESCANSO = { min: 0.5, max: 3, segundosMax: 480 };
 export function descansoEstimado(e, ritmo = null) {
-  const pedido = e.descanso_seg ?? 90, tipo = ritmo?.tipos?.[e.ejercicio_id];
+  // Un 0 en un ejercicio de varias series que va solo es un resto de superserie o de un import (descanso-ejercicio.js):
+  // se descansa igual, así que cuenta 1 min 30 s. El cardio (una serie) y las superseries conservan su 0.
+  const resto = e.descanso_seg === 0 && !e.superserie && (e.series ?? 1) > 1 && (e.unidad ?? 'reps') === 'reps';
+  const pedido = resto ? 90 : e.descanso_seg ?? 90, tipo = ritmo?.tipos?.[e.ejercicio_id];
   const dato = tipo === 'compuesto' ? ritmo?.descansos?.basicos : tipo ? ritmo?.descansos?.accesorios : null;
   if (!Number.isFinite(dato?.real) || !Number.isFinite(dato?.pedido) || dato.real <= 0 || dato.pedido <= 0) return pedido;
   const factor = Math.min(ESCALA_DESCANSO.max, Math.max(ESCALA_DESCANSO.min, dato.real / dato.pedido));

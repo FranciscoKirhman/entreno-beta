@@ -92,3 +92,15 @@
 /* La flecha de los botones de Más va encima del botón: se le reserva su espacio para que no pise la última letra. */
 #vista-miplan .mp-tablero .tablero-boton{padding-right:32px}
 #vista-miplan .mp-tablero .tablero-boton>span{min-width:0;overflow-wrap:anywhere}
+/* Cambiar una sesión de día manteniéndola apretada (app/ordenar-sesiones.js), como los ejercicios de Hoy. Mientras se
+   espera no aparece el menú del iPhone ni se selecciona el texto; levantada, flota sobre las demás. */
+#vista-miplan [data-mp-ordenable]>summary{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#vista-miplan .mp-sesiones.mp-reordenando{overflow:visible}
+#vista-miplan .mp-reordenando .mp-sesion{transition:transform .18s ease;background:var(--surface)}
+#vista-miplan .mp-reordenando .mp-sesion:first-child{border-radius:16px 16px 0 0}
+#vista-miplan .mp-reordenando .mp-sesion:last-child{border-radius:0 0 16px 16px}
+#vista-miplan .mp-sesion.mp-levantada{position:relative;z-index:3;transition:none;border-radius:14px;box-shadow:0 10px 28px rgba(0,0,0,.18),0 0 0 2px var(--accent)}
+#vista-miplan .mp-cambio{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 4px 0;color:var(--ink-muted)}
+#vista-miplan .mp-cambio .enlace{flex-shrink:0;min-height:44px;padding:0 4px}
+#vista-miplan .mp-acciones{display:flex;gap:16px;align-items:center}
+@media (prefers-reduced-motion:reduce){#vista-miplan .mp-reordenando .mp-sesion{transition:none}}

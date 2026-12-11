@@ -11,6 +11,7 @@ import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
 import { soltarSesion } from '../nucleo/arrastre-semana.js';
 import { srcMiniatura } from './imagenes.js';
+import { textoSello, ultimasDelUsuario } from './sello-datos.js';
 import * as nube from './nube.js';
 
 const iconoDe = a => (a.tipo === 'confirmar' ? ['visto', 'confirmar'] : a.tipo === 'nada' ? ['cerrar', 'nada'] : ['flecha', '']);
@@ -32,6 +33,7 @@ export async function seguir(r, { titulo, alCambiar, volver = null }) {
   }
   if (!r.opciones?.length) { avisar(r.texto); return; }
   const confirma = r.opciones.some(o => o.accion?.tipo === 'confirmar');
+  const ultimas = ultimasDelUsuario();
   abrirHoja({
     titulo: r.titulo || (confirma ? '¿Lo cambio?' : titulo),
     nota: r.texto,
@@ -41,7 +43,8 @@ export async function seguir(r, { titulo, alCambiar, volver = null }) {
       // Al elegir con qué cambiar un ejercicio, se ve su dibujo o su máquina (también cuando elegirlo ya lo confirma).
       const cambio = o.accion?.tipo === 'confirmar' ? o.accion.accion : o.accion;
       const imagen = cambio?.tipo === 'reemplazar_hoy' ? srcMiniatura(cambio.a) : null;
-      return { valor: String(i), ...(imagen ? { imagen } : { icono: icono(ic) }), clase, nombre: o.etiqueta, ...(o.nota ? { detalle: o.nota } : {}) };
+      const sello = cambio?.tipo === 'reemplazar_hoy' ? textoSello(cambio.a, ultimas) : '';
+      return { valor: String(i), ...(imagen ? { imagen } : { icono: icono(ic) }), clase, nombre: o.etiqueta, ...(sello ? { sello } : {}), ...(o.nota ? { detalle: o.nota } : {}) };
     }),
     alElegir: v => seguir(aplicarOpcion(r.opciones[Number(v)].accion, ctxNucleo()), { titulo, alCambiar, volver }),
   });

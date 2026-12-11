@@ -25,7 +25,7 @@ export function familia(plantilla) {
   return plantilla || 'otro';
 }
 // Qué grupos chocan entre sí en días seguidos (cuerpo completo choca con todo).
-const chocan = (a, b) => a === b || a === 'cuerpo' || b === 'cuerpo';
+export const chocan = (a, b) => a === b || a === 'cuerpo' || b === 'cuerpo';
 
 export const sesionDe = (plan, fecha) => plan.dias.find(d => d.fecha === fecha) || null;
 /**

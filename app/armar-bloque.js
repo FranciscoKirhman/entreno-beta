@@ -15,6 +15,7 @@ import { bloqueSiguienteDisponible } from '../nucleo/bloque-siguiente.js';
 import { respuestasDelCiclo } from '../nucleo/ciclo-siguiente.js';
 import { compararInicioBloques, primeraSemanaDelBloque, cambiosDelBorrador } from '../nucleo/resumen-ciclo.js';
 import { validarPlan } from '../nucleo/validador.js';
+import { descansoDelPlan } from '../nucleo/descanso-ejercicio.js';
 import { guionBloque, cambioDeSeries, OPCIONES_EJERCICIOS } from '../nucleo/armar-bloque.js';
 
 // Lo elegido y aún sin confirmar. Vale para este perfil, este bloque y estas preferencias: si después se cambian en Mi
@@ -23,7 +24,14 @@ const clavePreferencias = () => { const r = respuestasDelCiclo(R()); return JSON
 let memoria = { de: null, clave: null, cambios: {} };
 
 const nombreEj = e => indice.porId.get(e.ejercicio_id)?.nombre || e.nombre || 'Ejercicio';
-const dosis = e => `${e.series} × ${e.reps_min} a ${e.reps_max}${e.unidad === 'seg' ? ' s' : e.unidad === 'm' ? ' m' : ''}${e.carga_kg ? ` · ${peso(e.carga_kg)}` : ''} · ${e.rir} en reserva · descanso ${e.descanso_seg} s`;
+// El descanso como lo usa la sesión: un 0 que sobró de una superserie no es "descanso 0 s" (nucleo/descanso-ejercicio.js).
+const descansoTexto = e => {
+  const d = descansoDelPlan(e, indice.porId.get(e.ejercicio_id), { enSuperserie: Boolean(e.superserie) });
+  if (!d) return d === 0 && e.superserie ? ' · en superserie' : '';
+  const min = Math.floor(d / 60), seg = d % 60;
+  return ` · descanso ${min ? `${min} min` : ''}${min && seg ? ' ' : ''}${seg ? `${seg} s` : ''}`;
+};
+const dosis = e => `${e.series} × ${e.reps_min} a ${e.reps_max}${e.unidad === 'seg' ? ' s' : e.unidad === 'm' ? ' m' : ''}${e.carga_kg ? ` · ${peso(e.carga_kg)}` : ''} · ${e.rir} en reserva${descansoTexto(e)}`;
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 /** El plan con lo elegido, revisado. */

@@ -35,7 +35,9 @@ import { borradorCiclo, respuestasDelCiclo, guardarEnBorrador, guardarCambioEjer
 import { suplementosHtml, indicacionesHtml, notasEntrenadorHtml, enlazarCuidados } from './cuidados.js';
 import { abrirCambiosPlan, hayCambiosPlan } from './cambios-plan.js';
 import { abrirHoja } from './hoja.js';
-import { seguir } from './cambios-ui.js';
+import { seguir, elegirDiaPara } from './cambios-ui.js';
+import { enlazarOrdenSesiones } from './ordenar-sesiones.js';
+import { ordenarSesiones } from '../nucleo/arrastre-semana.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
@@ -63,6 +65,16 @@ let verPasadas = false;
 // Semanas que la persona abrió o cerró (lunes: true o false); se recuerdan mientras siga en la app. La que parte abierta
 // la elige nucleo/semanas-mi-plan.js. destinoPlan es la sesión a la que se llegó buscando, si la hay.
 let semanasElegidas = {}, destinoPlan = null;
+// La última semana ordenada con el dedo: su línea gris con Deshacer se ve mientras sea el último cambio del plan.
+let ultimoOrden = null;
+const ordenVigente = () => (ultimoOrden && E.cambiosPlan?.[0]?.cuando === ultimoOrden.cuando ? ultimoOrden : null);
+/** Lo empezado hoy (la hora de inicio o una serie marcada o escrita) se queda en su día: sus series son de esa fecha. */
+function fechasQuietas() {
+  const f = hoy(), inicio = E.inicioSesion?.[f];
+  const empezada = (Number.isFinite(inicio) && inicio > 0)
+    || Object.values(E.registro?.[f] || {}).some(filas => Array.isArray(filas) && filas.some(x => x?.hecho || x?.kg != null || x?.reps != null));
+  return new Set([...E.sesiones.map(x => x.fecha), ...(empezada ? [f] : [])]);
+}
 
 /** Lunes de la semana de f. */
 const lunesDe = f => sumarDias(f, -((new Date(f + 'T12:00:00Z').getUTCDay() + 6) % 7));
@@ -104,6 +116,9 @@ export function vistaMiPlan(ir, extra = {}) {
   raiz.querySelectorAll('[data-mp-resumen]').forEach(b => b.onclick = () => ir('resumen', { id: b.dataset.mpResumen, desde: 'miplan' }));
   raiz.querySelectorAll('[data-mp-hoy]').forEach(b => b.onclick = () => ir('hoy', { sesion: true }));
   raiz.querySelectorAll('[data-mp-rehacer]').forEach(b => b.onclick = () => armarPlanFn?.());
+  raiz.querySelectorAll('[data-mp-mover]').forEach(b => b.onclick = () => elegirDiaPara(b.dataset.mpMover, { volver: b, alCambiar: repintar }));
+  raiz.querySelector('[data-mp-deshacer]')?.addEventListener('click', () => deshacerOrden(repintar));
+  raiz.querySelectorAll('details.mp-sem .mp-sesiones').forEach(lista => enlazarOrdenSesiones(lista, { alCorrer: rotularLugares, alSoltar: orden => guardarOrden(lista, orden, repintar) }));
   enlazarTemporada(repintar);
   sesionesMovidas(raiz);
   mostrarMensaje();
@@ -112,6 +127,55 @@ export function vistaMiPlan(ir, extra = {}) {
 // Una sesión que cambió de día desde la última vez que se vio Mi plan (la movió el coach, "Mover" o "Hacer hoy"): llega
 // deslizándose desde el lado de su día anterior, con un halo, y un aviso corto dice de qué día a qué día.
 const fechaVista = new Map();
+/**
+ * Mientras se arrastra, cada fila muestra el día del lugar donde quedaría: las fechas no se mueven, se mueven las
+ * sesiones. "Hoy" va con el día; "Opcional", con la sesión.
+ */
+function rotularLugares(filas, orden) {
+  const fechas = filas.map(x => x.dataset.mpDia), f = hoy();
+  orden.forEach((k, lugar) => {
+    const fila = filas[k], fecha = fechas[lugar], esHoy = fecha === f;
+    fila.querySelector('.mp-fecha').textContent = diaCorto(fecha);
+    fila.classList.toggle('hoy', esHoy);
+    const chip = esHoy ? 'Hoy' : fila.hasAttribute('data-mp-opcional') ? 'Opcional' : '';
+    let el = fila.querySelector('.mp-chip');
+    if (!chip) { el?.remove(); return; }
+    if (!el) { el = document.createElement('span'); fila.querySelector('.mp-foco').after(el); }
+    el.className = `chip mp-chip${esHoy ? ' hoy' : ''}`;
+    el.textContent = chip;
+  });
+}
+
+/** Al soltar: el orden nuevo de la semana se guarda al tiro, como el de los ejercicios de Hoy, y queda Deshacer. */
+async function guardarOrden(lista, orden, repintar) {
+  const fechas = [...orden].sort();
+  const r = ordenarSesiones(E.plan, fechas, orden, { hoy: hoy(), bloqueadas: fechasQuietas() });
+  if (!r.ok) { if (r.error) avisar(r.error, 'ojo'); return repintar(); }
+  // Las filas ya quedaron donde se soltaron: sin la animación de "sesión movida" (sesionesMovidas) encima.
+  for (const d of r.plan.dias) if (r.movidas.some(m => m.a === d.fecha)) fechaVista.set(`${d.semana ?? ''}|${d.plantilla || d.foco || ''}`, d.fecha);
+  const guardando = cambiarPlan(r.plan, `Semana ordenada: ${r.texto}`, nube);
+  if (E.plan === r.plan) {
+    E.mensaje = null;
+    ultimoOrden = { cuando: E.cambiosPlan?.[0]?.cuando, lunes: lista.closest('[data-mp-sem]')?.dataset.mpSem, avisos: r.avisos };
+  }
+  repintar();
+  const aviso = await guardando;
+  if (aviso) { avisar(aviso); repintar(); }
+}
+
+/** Deshacer el último orden: vuelve la copia del plan de antes, mientras siga siendo el último cambio. */
+async function deshacerOrden(repintar) {
+  const copia = E.cambiosPlan?.[0];
+  if (!ordenVigente() || !copia) return;
+  ultimoOrden = null;
+  for (const d of copia.plan.dias) fechaVista.set(`${d.semana ?? ''}|${d.plantilla || d.foco || ''}`, d.fecha);
+  const guardando = cambiarPlan(structuredClone(copia.plan), 'Orden de la semana deshecho.', nube);
+  E.mensaje = null;
+  repintar();
+  const aviso = await guardando;
+  if (aviso) { avisar(aviso); repintar(); }
+}
+
 function sesionesMovidas(raiz) {
   const movidas = [];
   for (const el of raiz.querySelectorAll('[data-mp-clave]')) {
@@ -177,17 +241,20 @@ function porSemana(dias) {
 }
 
 /** Una sesión en una fila (día y nombre); al tocarla se abren sus ejercicios. */
-function sesionHtml(d, estado, pasada) {
+function sesionHtml(d, estado, pasada, quietas = null) {
   const esHoy = d.fecha === hoy();
+  // Una por hacer, de hoy en adelante y sin empezar, se cambia de día manteniéndola apretada (app/ordenar-sesiones.js) o
+  // con "Cambiar de día", que muestra los días y pide el sí (app/cambios-ui.js).
+  const ordenable = !pasada && quietas && d.fecha >= hoy() && !quietas.has(d.fecha);
   const hecha = HECHA.includes(estado?.t);
   const chip = pasada ? ESTADO_PASADA[estado?.t] || 'No se hizo' : esHoy ? 'Hoy' : d.firme === false ? 'Opcional' : '';
   const clase = pasada ? (hecha ? 'hecha' : 'falta') : esHoy ? 'hoy' : '';
   const accion = pasada ? (estado?.sesion?.id ? `<button type="button" class="enlace" data-mp-resumen="${esc(estado.sesion.id)}">Ver lo que hiciste</button>` : '')
-    : esHoy ? '<button type="button" class="enlace" data-mp-hoy>Ir a la sesión</button>' : '';
+    : ordenable || esHoy ? `<span class="mp-acciones">${ordenable ? `<button type="button" class="enlace" data-mp-mover="${esc(d.fecha)}">Cambiar de día</button>` : ''}${esHoy ? '<button type="button" class="enlace" data-mp-hoy>Ir a la sesión</button>' : ''}</span>` : '';
   const ejercicios = (d.ejercicios || []).map(e => `<li><span>${esc(e.nombre || nombreEj(e.ejercicio_id))}</span><span class="num">${esc(dosis(e))}</span></li>`).join('');
   // En una sesión ya hecha va el cardio que se guardó, no el que traía el plan (Francisco, 7 de diciembre de 2026).
   const cardio = hecha && estado?.sesion ? cardioGuardado(estado.sesion) : d.cardio;
-  return `<details class="mp-sesion${esHoy ? ' hoy' : ''}" data-mp-dia="${esc(d.fecha)}" data-mp-clave="${esc(`${d.semana ?? ''}|${d.plantilla || d.foco || ''}`)}"${!pasada && d.fecha === destinoPlan ? ' open' : ''}>
+  return `<details class="mp-sesion${esHoy ? ' hoy' : ''}" data-mp-dia="${esc(d.fecha)}"${ordenable ? ' data-mp-ordenable' : ''}${d.firme === false ? ' data-mp-opcional' : ''} data-mp-clave="${esc(`${d.semana ?? ''}|${d.plantilla || d.foco || ''}`)}"${!pasada && d.fecha === destinoPlan ? ' open' : ''}>
     <summary><span class="mp-fecha">${esc(diaCorto(d.fecha))}</span><span class="mp-foco">${esc(d.foco)}</span>${chip ? `<span class="chip mp-chip ${clase}">${esc(chip)}</span>` : ''}</summary>
     <div class="mp-detalle">${ejercicios ? `<ul class="mp-ejs">${ejercicios}</ul>` : ''}${cardio ? `<p class="pequeno">${esc(cardio)}</p>` : ''}
       <p class="pequeno suave mp-pie"><span>~${minutosDe(d)} min</span>${accion}</p></div>
@@ -207,9 +274,11 @@ function calendarioHtml() {
   // Lo que viene: la primera semana con sesiones abierta y las demás en una fila con sus nombres en gris. Cada semana
   // es un details nativo: abrirla no repinta, no mueve la pantalla ni cierra otra.
   const abierta = semanaAbierta(proximas.map(d => d.fecha), { hoy: f, destino: destinoPlan });
+  const quietas = fechasQuietas(), orden = ordenVigente();
   const semanas = dias => porSemana(dias).map(([titulo, ds, l]) => `<details class="mp-sem" data-mp-sem="${l}"${estaAbierta(l, abierta, semanasElegidas) ? ' open' : ''}>
     <summary><span class="mp-sem-textos"><span class="mp-sem-titulo">${esc(titulo)}</span><span class="mp-sem-nombres">${esc(ds.map(d => d.foco).filter(Boolean).join(', '))}</span></span></summary>
-    <div class="mp-sesiones">${ds.map(d => sesionHtml(d, reg.porDia.get(d.fecha), false)).join('')}</div>
+    <div class="mp-sesiones">${ds.map(d => sesionHtml(d, reg.porDia.get(d.fecha), false, quietas)).join('')}</div>
+    ${orden?.lunes === l ? `<p class="mp-cambio pequeno" role="status"><span>Semana ordenada.${orden.avisos.length ? ` Ojo: ${esc(orden.avisos.join(' '))}` : ''}</span><button type="button" class="enlace" data-mp-deshacer>Deshacer</button></p>` : ''}
   </details>`).join('');
   return `<h2 class="titulo-seccion">Próximas sesiones</h2>
     ${proximas.length ? semanas(proximas) : '<p class="pequeno suave mp-vacio">No te quedan sesiones en este bloque.</p>'}
@@ -352,6 +421,9 @@ export function configurarMiPlan({ armarPlan }) { armarPlanFn = armarPlan; }
 function enlazarAjustes(ir, raiz) {
   const aSeccion = id => { E.seccionPerfil = id; E.seccionDesde = 'miplan'; guardar(); ir('seccion'); };
   raiz.querySelectorAll('[data-mp-rehacer]').forEach(b => b.onclick = () => armarPlanFn?.());
+  raiz.querySelectorAll('[data-mp-mover]').forEach(b => b.onclick = () => elegirDiaPara(b.dataset.mpMover, { volver: b, alCambiar: repintar }));
+  raiz.querySelector('[data-mp-deshacer]')?.addEventListener('click', () => deshacerOrden(repintar));
+  raiz.querySelectorAll('details.mp-sem .mp-sesiones').forEach(lista => enlazarOrdenSesiones(lista, { alCorrer: rotularLugares, alSoltar: orden => guardarOrden(lista, orden, repintar) }));
   raiz.querySelectorAll('[data-mp-ajuste]').forEach(b => b.onclick = async () => {
     const v = b.dataset.mpAjuste;
     if (['objetivo', 'tiempo', 'lugar'].includes(v)) return aSeccion(v);

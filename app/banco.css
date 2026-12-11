@@ -82,3 +82,9 @@
 .banco-mismos-titulo{margin:0 0 8px;font:600 20px/1.2 var(--f-titulo)}
 .banco-item-texto .banco-mismo-musculo{color:var(--accent);font-weight:600}
 .banco-item-texto .banco-otro-nombre{color:var(--ink);font-style:italic}
+/* Sello verde de lo que ya hiciste (app/sello-datos.js): en el banco, en las opciones para reemplazar y en los
+   recomendados. Verde y con su visto, en claro y en oscuro. */
+.sello-datos{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;width:fit-content;margin:3px 0 2px;padding:2px 8px 2px 6px;border-radius:999px;background:var(--good-soft);color:var(--good);font:600 12px/1.4 var(--f-texto);white-space:nowrap}
+.sello-datos .icono{width:13px;height:13px;flex-shrink:0;stroke-width:2.6}
+.opcion-textos .sello-datos{margin:4px 0 1px}
+.recomendacion-ejercicio .banco-ficha>span{display:flex;flex-direction:column;align-items:flex-start;min-width:0}

@@ -6,7 +6,7 @@ import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 
-const cuando = iso => new Date(iso).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const cuando = iso => new Date(iso).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(/\./g, '');
 const sinPunto = t => String(t || 'Cambio del plan').replace(/^Listo:\s*/i, '').replace(/\.$/, '');
 
 export const hayCambiosPlan = () => Boolean(E.cambiosPlan?.length);

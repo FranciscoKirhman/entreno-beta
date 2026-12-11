@@ -1,4 +1,4 @@
-import { unir, deshacer } from './superseries.js';
+import { unir, deshacer, soltar, vueltas } from './superseries.js';
 import { pesasReales } from './modelo-tiempo.js';
 import { tendenciaDescansos } from './descansos.js';
 // La sesión de hoy armada para el tiempo que la persona tiene, elegido con la rueda de "Ajustar el tiempo" (como Down
@@ -165,8 +165,12 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
   const quitar = e => {
     lista = lista.filter(x => x !== e);
     quitados.push(e.ejercicio_id);
-    // Su pareja de superserie queda como serie normal: sola no es superserie.
-    if (e.superserie && lista.filter(x => x.superserie === e.superserie).length < 2) lista.forEach(x => { if (x.superserie === e.superserie) x.superserie = null; });
+    // Su pareja de superserie queda como serie normal: sola no es superserie, y vuelve con el descanso de la vuelta
+    // (superseries.js, soltar) en vez de quedar sin descanso.
+    if (e.superserie && lista.filter(x => x.superserie === e.superserie).length < 2) {
+      const vuelta = vueltas([...lista, e]).get(e.superserie);
+      lista.forEach(x => { if (x.superserie === e.superserie) { soltar(x, vuelta); x.superserie = null; } });
+    }
   };
   const sobra = () => minutos != null && estimar() > minutos;
   // Lo que la persona eligió en la hoja manda sobre lo que sugiere la app (Francisco, 4 de diciembre de 2026: "en los

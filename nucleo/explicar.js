@@ -1,4 +1,5 @@
 import { prioridadEsfuerzo } from './series.js';
+import { descansoDelPlan } from './descanso-ejercicio.js';
 
 // Botón "¿Por qué?": para cada ejercicio del plan, qué decisión se tomó y qué texto y qué paper la respaldan.
 // Las respuestas salen de contenido/evidencia.json (los mismos textos que lee la persona en la biblioteca), así
@@ -76,7 +77,8 @@ export function explicarEjercicio(p) {
   agregar('¿Qué priorizo si no me salen las repeticiones?', pr.texto, seccion(evidencia, P, 'Cerca del fallo'));
 
   // Descanso
-  if (e.descanso_seg) agregar(`¿Por qué descansar ${String(Math.round(e.descanso_seg / 60 * 10) / 10).replace('.', ',')} minutos?`, 'Con descansos cortos la serie siguiente sale con menos repeticiones.', seccion(evidencia, P, 'Descansar'));
+  const descanso = descansoDelPlan(e, ej);
+  if (descanso) agregar(`¿Por qué descansar ${String(Math.round(descanso / 60 * 10) / 10).replace('.', ',')} minutos?`, 'Con descansos cortos la serie siguiente sale con menos repeticiones.', seccion(evidencia, P, 'Descansar'));
 
   // Carga y progresión
   if (e.unidad === 'm') agregar('¿Cuándo subo el peso?', 'Cuando completes todas las series en el tope de metros sin soltar ni parar. Antes, apunta a unos metros más con el mismo peso.', seccion(evidencia, P, 'Progresar de a poco'));

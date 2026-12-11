@@ -5,7 +5,7 @@ import { normalizar, tieneEquipo, nivelAlcanza, articulacionesBloqueadas, cargaZ
 import { prescripcion, comoDescarga, duracionSesion, incrementoPara, lugaresDe, cargaSugerida, registrosParaCarga, delMismoLugar } from './motor-plan.js';
 import { cargasAlReordenar, conFatigaDe } from './fatiga-sesion.js';
 import { validarCambio } from './validador.js';
-import { grupos, ordenSinPartirSuperseries } from './superseries.js';
+import { grupos, ordenSinPartirSuperseries, soltar, vueltas } from './superseries.js';
 import { seriesRetiradas } from './series-retiradas.js';
 import { calentamientoDeSesion } from './calentamiento-sesion.js';
 import { ordenarBanco, textoMusculo, tienePalabra, tipoDeCarga } from './orden-banco.js';
@@ -45,9 +45,10 @@ export function motivoNoAgregar(ej, ctx) {
 }
 
 // Superseries: si al quitar u ordenar un ejercicio queda solo o separado de su pareja, se hace como serie normal.
-function sinSuperseriesSueltas(dia) {
+// v: el descanso de cada vuelta antes de quitar (si sale el último de la superserie, se llevaba el de la vuelta).
+function sinSuperseriesSueltas(dia, v = vueltas(dia.ejercicios)) {
   const g = grupos(dia.ejercicios);
-  dia.ejercicios.forEach((e, i) => { e.orden = i; if (!g[i]) delete e.superserie; });
+  dia.ejercicios.forEach((e, i) => { e.orden = i; if (!g[i] && e.superserie) soltar(e, v.get(e.superserie)); });
 }
 /** "Desde hoy en adelante": las sesiones que vienen con la misma plantilla que hoy (la sesión libre no tiene). */
 export const siguientes = (plan, dia, accion = { alcance: 'adelante' }) => (accion.alcance === 'adelante' && dia?.plantilla
@@ -109,11 +110,12 @@ export function editarSesion(accion, ctx) {
     if (k < 0) return { error: 'Ese ejercicio ya no está en la sesión.' };
     ejercicio = dia.ejercicios[k];
     if (ejercicio.indicacion) return { error: 'Este ejercicio forma parte de una indicación profesional.' };
+    const vueltasAntes = vueltas(dia.ejercicios);
     dia.ejercicios.splice(k, 1);
-    sinSuperseriesSueltas(dia);
+    sinSuperseriesSueltas(dia, vueltasAntes);
     for (const x of siguientes(nuevo, dia, accion)) {
       const j = x.ejercicios.findIndex(e => e.ejercicio_id === ejercicio.ejercicio_id && !e.indicacion);
-      if (j >= 0 && ejercicio.ejercicio_id) { x.ejercicios.splice(j, 1); sinSuperseriesSueltas(x); afectados++; }
+      if (j >= 0 && ejercicio.ejercicio_id) { const v = vueltas(x.ejercicios); x.ejercicios.splice(j, 1); sinSuperseriesSueltas(x, v); afectados++; }
     }
   } else if (accion.tipo === 'ordenar') {
     // El orden nuevo, por id. Lo que no venga en la lista queda al final, en su orden de antes.

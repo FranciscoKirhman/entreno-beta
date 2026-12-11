@@ -3,7 +3,7 @@
 // quedan del actual se conservan (como semana 0, fuera del volumen del bloque nuevo).
 import { sumarDias, diaSemana } from './agenda.js';
 import { tieneEquipo, articulacionesBloqueadas, cargaZonaBloqueada } from './catalogo.js';
-import { grupos } from './superseries.js';
+import { grupos, soltar, vueltas } from './superseries.js';
 
 const dias = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
 
@@ -73,8 +73,8 @@ export function diasQueQuedan(actual, nuevo, hoy, ctx = null) {
     }
     if ((dia.ejercicios || []).length && !ejercicios.length) { descartados.push({ fecha: dia.fecha, foco: dia.foco, motivo: 'no le quedan ejercicios' }); continue; }
     // Una superserie a la que le sacaron un ejercicio se hace como series normales.
-    const g = grupos(ejercicios);
-    dia.ejercicios = ejercicios.map((e, i) => { const x = { ...e, orden: i }; if (x.superserie && !g[i]) delete x.superserie; return x; });
+    const g = grupos(ejercicios), v = vueltas(dia.ejercicios || []);
+    dia.ejercicios = ejercicios.map((e, i) => { const x = { ...e, orden: i }; if (x.superserie && !g[i]) soltar(x, v.get(x.superserie)); return x; });
     dias.push(dia);
   }
   return { dias, descartados, quitados };

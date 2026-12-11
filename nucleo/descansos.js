@@ -14,6 +14,8 @@ import { porLados } from './lados.js';
 // cuentan aparte. En una superserie, el descanso es el de cada vuelta (de la última serie de la vuelta a la primera de
 // la siguiente); el paso de un ejercicio a otro dentro de la vuelta no es descanso.
 
+import { descansoDelPlan } from './descanso-ejercicio.js';
+
 export const DESCANSOS = { minimo: 15, maximo: 480, cambioModelo: 60, segPorRep: 4, preparacion: 20, minimoMedidos: 4 };
 
 const mediana = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return Math.round(s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2); };
@@ -55,6 +57,8 @@ export function descansosDeSesion({ ejercicios = [], filas = [], tipoDe, porId }
   hechas.sort((a, b) => a.t - b.t);
   const grupo = e => (e.superserie ? ejercicios.filter(x => x.superserie === e.superserie) : null);
   const esBasico = e => porId.get(e.ejercicio_id)?.tipo === 'compuesto';
+  // Lo pedido para un ejercicio: un 0 que sobró de una superserie vale su descanso típico (descanso-ejercicio.js).
+  const pedidoDe = e => descansoDelPlan(e, porId.get(e.ejercicio_id)) || 90;
   const medidas = { basicos: [], accesorios: [], pedidoBasicos: [], pedidoAccesorios: [], cambios: [] };
   const porEj = new Map();
   let extra = 0, largas = 0;
@@ -66,14 +70,14 @@ export function descansosDeSesion({ ejercicios = [], filas = [], tipoDe, porId }
     const real = Math.max(0, intervalo - duracionSerie(b.e, b.fila, porId.get(b.e.ejercicio_id)));
     const g = grupo(b.e), mismoGrupo = g && a.e.superserie === b.e.superserie;
     let pedido;
-    if (a.k === b.k) pedido = Number(a.e.descanso_seg) || 90;
+    if (a.k === b.k) pedido = pedidoDe(a.e);
     else if (mismoGrupo) {
       // Superserie: descanso solo al volver al primero de la vuelta; el resto es pasar de un ejercicio al otro.
       if (b.k !== Math.min(...g.map(x => ejercicios.indexOf(x)))) continue;
       pedido = Math.max(...g.map(x => Number(x.descanso_seg) || 90));
     } else {
       // Cambio de ejercicio: el modelo da el descanso del anterior y un minuto para cambiar.
-      const permitido = (Number(a.e.descanso_seg) || 90) + DESCANSOS.cambioModelo;
+      const permitido = pedidoDe(a.e) + DESCANSOS.cambioModelo;
       medidas.cambios.push(real);
       extra += Math.max(0, real - permitido);
       continue;

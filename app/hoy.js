@@ -45,6 +45,8 @@ import { ESCALERAS, NIVEL_INICIAL, nivelDeEscalera, anotarEscalera, pasoDeEscale
 import { cierreEjercicioHtml, esCierre } from './cierre-ejercicio.js';
 import { celebrarAlDibujar, enlazarCierres } from './cierre-animacion.js';
 import { tramosDePaso, tramosDeCardio, seriesDeCalentamiento, descansoCalentamiento, rangoDescansoCalentamiento, modoCalentamiento, textoCalentamientoCorporal, CAMBIO_DE_LADO_SEG, consejoPrueba } from '../nucleo/calentamiento.js';
+import { descansoDelPlan, descansoTipico, baseCalentamiento } from '../nucleo/descanso-ejercicio.js';
+import { seriesFuera, rescatarSeriesFuera } from '../nucleo/plan-al-sincronizar.js';
 import { calentamientoDeSesion, minutosCalentamiento, partePaso, aproximacionesDelPlan, conAproximaciones, nivelesAproximacion, zonasDeSesion } from '../nucleo/calentamiento-sesion.js';
 import { estiramientoDeSesion, pasoEstiramiento, musculoEstiramiento, NIVEL_INICIAL_ESTIRAMIENTO } from '../nucleo/estiramiento-sesion.js';
 import { articulacionesBloqueadas } from '../nucleo/catalogo.js';
@@ -612,9 +614,19 @@ function ponerAproximaciones(dia, f) {
   });
   if (cambio) guardar();
 }
-const descansoDe = (e, k) => E.descansos?.[idDe(e, k)] ?? e.descanso_seg ?? ajuste('descanso');
-/** Descanso de la vuelta de una superserie: el que eligió en el último ejercicio o, si no, el más largo del plan. */
-const descansoVuelta = (ejs, g) => { const u = ejs[g.miembros.at(-1)]; return E.descansos?.[idDe(u, g.miembros.at(-1))] ?? Math.max(...g.miembros.map(m => ejs[m].descanso_seg ?? ajuste('descanso'))); };
+/** Descanso de un ejercicio: el que eligió la persona para él o el del plan (nucleo/descanso-ejercicio.js: un 0 que sobró
+ *  en un ejercicio de fuerza que va solo vale su descanso típico) o, sin dato, el descanso por defecto. */
+const descansoDe = (e, k, dia) => E.descansos?.[idDe(e, k)]
+  ?? descansoDelPlan(e, indice.porId.get(e.ejercicio_id), { enSuperserie: Boolean(dia && grupos(dia.ejercicios)[k]), rutina: Boolean(dia?.rutina) })
+  ?? ajuste('descanso');
+/** Descanso de la vuelta de una superserie: el que eligió en el último ejercicio o, si no, el más largo del plan. Una
+ *  vuelta con todo en 0 (un import) descansa lo típico del ejercicio más exigente, salvo en una rutina de la persona. */
+const descansoVuelta = (ejs, g, dia) => {
+  const u = ejs[g.miembros.at(-1)], elegido = E.descansos?.[idDe(u, g.miembros.at(-1))];
+  if (elegido != null) return elegido;
+  return Math.max(...g.miembros.map(m => ejs[m].descanso_seg ?? ajuste('descanso')))
+    || (dia?.rutina ? 0 : Math.max(...g.miembros.map(m => descansoTipico(indice.porId.get(ejs[m].ejercicio_id), ejs[m].prioridad))));
+};
 const nombreDe = e => e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || '';
 /** Lo de la vez anterior, como "Previous Workout Values" de Hevy: de la misma sesión del plan (por defecto, así Torso A
  *  se compara con Torso A) o de cualquiera. Sin una igual antes, cualquiera. */
@@ -1226,6 +1238,20 @@ const vivaHtml = (o, ejercicioId) => {
     <div class="fila-propuesta"><button type="button" class="boton chico primario" data-viva-si><span>Aceptar (<span data-viva-cuenta>${restanAceptar(pend)}</span>)</span></button><button type="button" class="boton chico" data-viva-no>Rechazar</button></div></div>` : ''}`;
 };
 
+// Series anotadas hoy que no se ven: de ejercicios que quedaron fuera de la sesión cuando Sincronizar trajo otro plan a
+// media sesión (nucleo/plan-al-sincronizar.js; Francisco, 9 de diciembre de 2026). Siguen en el teléfono: un toque las
+// trae de vuelta, y la tarjeta dice cuáles son.
+function rescateHtml(dia) {
+  const fuera = seriesFuera(E, dia.fecha);
+  if (!fuera.length) return '';
+  const total = fuera.reduce((n, x) => n + x.hechas, 0);
+  const nombres = fuera.map(x => indice.porId.get(x.ejercicio_id)?.nombre || x.ejercicio_id);
+  const lista = nombres.length < 2 ? nombres.join('') : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
+  return `<div class="aviso ojo rescate-series" role="status"><p><strong>${total === 1 ? '1 serie anotada no se ve' : `${total} series anotadas no se ven`}</strong></p>
+    <p class="pequeno">${esc(lista)} ${nombres.length === 1 ? 'quedó' : 'quedaron'} fuera de la sesión al sincronizar. Siguen guardadas en este teléfono.</p>
+    <button type="button" class="boton primario" data-rescatar-series>Traerlas de vuelta</button></div>`;
+}
+
 function sesionHoy(dia) {
   const f = dia.fecha;
   vivaActual = vivaDe(dia, f);
@@ -1242,6 +1268,7 @@ function sesionHoy(dia) {
     </div>
   </section>
   ${ajustableHoy(dia) && !guardada ? `<div class="fila-tiempo"><button type="button" class="boton chico boton-tiempo" id="ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>${esc(etiquetaTiempo(dia))}</span><b>Ajustar tiempo</b></button></div>` : ''}
+  ${rescateHtml(dia)}
   ${vivaHtml(vivaActual, 'tiempo')}
   ${filaPasosHtml(dia, f, 'cal')}
   ${dia.ejercicios.length || soloCardioHoy(dia) ? '' : `<div class="sesion-vacia-estado">${icono('pesa')}<h2>Comienza</h2><p class="suave">Agrega un ejercicio para empezar tu sesión</p></div>`}
@@ -1443,9 +1470,10 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
       ${alcance ? `<p class="consejo record-alcance">${icono('trofeo')}<span>${esc(alcance)}</span></p>` : ''}</div></div>`;
   }).join('');
   // En una superserie, el descanso va al terminar la vuelta (se elige en el último ejercicio).
-  const desc = g ? descansoVuelta(dia.ejercicios, g) : descansoDe(e, k);
-  // Con calentamientos, su descanso es variable y se dice aparte (nucleo/calentamiento.js).
-  const nCal = filas.filter(x => tipoDe(x) === 'calentamiento').length, rCal = rangoDescansoCalentamiento(nCal, desc);
+  const desc = g ? descansoVuelta(dia.ejercicios, g, dia) : descansoDe(e, k, dia);
+  // Con calentamientos, su descanso es variable y se dice aparte (nucleo/calentamiento.js). Nunca queda en 0: si el
+  // descanso de trabajo está apagado, se calcula con el típico del ejercicio (nucleo/descanso-ejercicio.js).
+  const nCal = filas.filter(x => tipoDe(x) === 'calentamiento').length, rCal = rangoDescansoCalentamiento(nCal, baseCalentamiento(desc, ej, e.prioridad));
   const descTexto = g && g.pos < g.total ? 'Sin descanso, sigue la superserie'
     : `Descanso: ${desc ? largo(desc) : 'apagado'}${rCal && rCal[1] ? ` · calentamiento ${rCal[0] === rCal[1] ? largo(rCal[0]) : `${largo(rCal[0])} a ${largo(rCal[1])}`}` : ''}`;
   const nombre = e.nombre || ej?.nombre || id;
@@ -1651,6 +1679,14 @@ function enlazar(ir, dia) {
     if (aviso) avisar(aviso);
   });
   const repintar = () => vistaHoyMantener(ir);
+  raiz.querySelector('[data-rescatar-series]')?.addEventListener('click', async () => {
+    const r = rescatarSeriesFuera(E, f, indice.porId);
+    if (!r) return repintar();
+    const guardando = cambiarPlan(r.plan, `Volvieron a la sesión ${r.ids.length === 1 ? '1 ejercicio' : `${r.ids.length} ejercicios`} con lo que anotaste.`, nube);
+    repintar();
+    const aviso = await guardando;
+    if (aviso) avisar(aviso);
+  });
   const celebrarPasos = tipo => celebrarPremio({ tipo, antes: cuentaPasos(tipo, false, f), despues: cuentaPasos(tipo, true, f) });
   // Lo hecho manda sobre el plan (nucleo/cardio.js).
   const cardioHoy = () => cardioDelDia(dia.cardio, E.cardioHecho?.[f]);
@@ -2181,15 +2217,18 @@ function enlazar(ir, dia) {
       // Calentamiento: descanso variable (corto entre calentamientos, más largo antes de la primera de trabajo).
       const cals = lista.slice(0, n).map((x, j) => [x, j]).filter(([x]) => tipoDe(x) === 'calentamiento').map(([, j]) => j);
       const jCal = cals.indexOf(i), ultimoCal = jCal === cals.length - 1;
-      const seg = t === 'calentamiento' ? descansoCalentamiento(jCal, cals.length, descansoDe(e, k)) : descansoDe(e, k);
       const g = grupos(dia.ejercicios);
+      // El calentamiento descansa según el descanso de trabajo (en una superserie, el de la vuelta) y, si está
+      // apagado, según el típico del ejercicio: antes heredaba el 0 y no había descanso.
+      const trabajoSeg = g[k] ? descansoVuelta(dia.ejercicios, g[k], dia) : descansoDe(e, k, dia);
+      const seg = t === 'calentamiento' ? descansoCalentamiento(jCal, cals.length, baseCalentamiento(trabajoSeg, indice.porId.get(e.ejercicio_id), e.prioridad)) : trabajoSeg;
       if (i + 1 < n && tipoDe(lista[i + 1]) === 'drop') detenerDescanso();
       else if (g[k] && t !== 'calentamiento') {
         // Superserie: sin descanso hasta el último ejercicio de la vuelta; ahí, el descanso de la vuelta.
         const pendientes = dia.ejercicios.map((x, j) => filasDe(f, x, j).filter(y => !y.hecho).length);
         const sig = despuesDeSerie(dia.ejercicios, k, pendientes);
         const quien = j => `${etiquetaSuperserie(g[j])} ${nombreDe(dia.ejercicios[j])}`;
-        const vuelta = descansoVuelta(dia.ejercicios, g[k]);
+        const vuelta = descansoVuelta(dia.ejercicios, g[k], dia);
         if (!sig.descansar) { detenerDescanso(); avisar(`Superserie: sigue con ${quien(sig.siguiente)}, sin descanso.`); siguienteSS = sig.siguiente; }
         else if (vuelta) {
           document.getElementById('aviso-flotante')?.classList.remove('visible');
@@ -2292,7 +2331,7 @@ function enlazar(ir, dia) {
     const { e, k } = ejercicioDe(id);
     const ej = indice.porId.get(e.ejercicio_id);
     const g = grupos(dia.ejercicios)[k];
-    const desc = g ? descansoVuelta(dia.ejercicios, g) : descansoDe(e, k);
+    const desc = g ? descansoVuelta(dia.ejercicios, g, dia) : descansoDe(e, k, dia);
     // Trece opciones juntas no se leen (informe del usuario nuevo, 6 dic 2026): tres grupos cortos. Las notas y lo que
     // quita el ejercicio van en una opción cada uno; los videos están en Cómo se hace.
     abrirHoja({
@@ -2356,7 +2395,7 @@ function enlazar(ir, dia) {
     const { e, k } = ejercicioDe(id);
     const g = grupos(dia.ejercicios)[k];
     const idDescanso = g ? idDe(dia.ejercicios[g.miembros.at(-1)], g.miembros.at(-1)) : id;
-    const desc = g ? descansoVuelta(dia.ejercicios, g) : descansoDe(e, k);
+    const desc = g ? descansoVuelta(dia.ejercicios, g, dia) : descansoDe(e, k, dia);
     abrirHoja({
       titulo: g ? `Descanso de la superserie ${g.letra}` : `Descanso: ${nombreDe(e)}`, volver: b,
       nota: g ? 'Se descansa al terminar la vuelta, no entre los ejercicios de la superserie.' : 'El cronómetro parte solo al marcar una serie.',

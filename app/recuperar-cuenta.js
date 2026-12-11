@@ -1,4 +1,5 @@
-import { E, guardar } from './comun.js';
+import { E, guardar, hoy } from './comun.js';
+import { sesionEnCurso, reponerSesionEnCurso } from '../nucleo/plan-al-sincronizar.js';
 import * as nube from './nube.js';
 import { guardarAparte } from './copia-entreno.js';
 
@@ -19,6 +20,9 @@ export async function recuperarCuentaPrincipal() {
   // Conservar la copia antigua por separado; nunca enviarla automáticamente a la cuenta. Va a IndexedDB: en el
   // almacenamiento principal ocupaba otra copia completa y lo llenaba.
   const anterior = JSON.stringify(E), claveAnterior = `entreno-anterior-${usuario}-${control.revision}`;
+  // La sesión empezada en este teléfono no se borra con la recuperación: se vuelve a poner después (si la cuenta no la
+  // tiene guardada), con su día del plan (nucleo/plan-al-sincronizar.js).
+  const enCurso = sesionEnCurso(E, hoy());
   try { await guardarAparte(claveAnterior, anterior); } catch { localStorage.setItem(claveAnterior, anterior); }
   comprobar();
   Object.assign(E, { respuestas: { ...respuestas, unidad: preferencias.unidad }, plan, sesiones, bienestar, indicaciones,
@@ -29,6 +33,7 @@ export async function recuperarCuentaPrincipal() {
     const fila = filas.find(f => f.clave === clave); if (fila) E[campo] = fila.valor;
   }
   for (const campo of ['planPendiente', 'planBase', 'preferenciasPendientes', 'firmaPlan', 'chatPorTraer', 'elegido']) delete E[campo];
+  reponerSesionEnCurso(E, enCurso);
   guardar();
   return true;
 }

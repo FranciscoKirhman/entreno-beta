@@ -6,6 +6,7 @@ import { E, esc, $, indice, guardar, avisar, ctxNucleo, cambiarPlan } from './co
 import { prepararSesionVacia } from '../nucleo/sesion-vacia.js';
 import { editarSesion } from '../nucleo/editar-sesion.js';
 import { sesionDe } from '../nucleo/agenda.js';
+import { descansoDelPlan } from '../nucleo/descanso-ejercicio.js';
 import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
 import { miniatura } from './imagenes.js';
@@ -15,6 +16,12 @@ import * as nube from './nube.js';
 
 const DESCANSOS = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 const reloj = s => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Sin descanso');
+// El selector muestra el descanso que tiene el ejercicio aunque no esté en la lista: antes quedaba marcada la primera
+// opción ("Sin descanso") y la rutina parecía no tener descanso.
+const opcionesDescanso = actual => {
+  const valor = Number.isFinite(actual) ? actual : 90;
+  return [...new Set([...DESCANSOS, valor])].sort((a, b) => a - b).map(x => `<option value="${x}"${x === valor ? ' selected' : ''}>${reloj(x)}</option>`).join('');
+};
 const nombreEj = id => indice.porId.get(id)?.nombre || 'Ejercicio';
 let borrador = null; // la rutina que se está editando (sigue al ir y volver del banco)
 let carpetaAbierta = true;
@@ -75,7 +82,7 @@ export function vistaRutina(ir) {
         <div class="rutina-ej-campos">
           <label>Series<input type="text" inputmode="numeric" data-campo="series" data-i="${i}" value="${e.series}"></label>
           <label>Reps<span><input type="text" inputmode="numeric" data-campo="reps_min" data-i="${i}" value="${e.reps_min}"> a <input type="text" inputmode="numeric" data-campo="reps_max" data-i="${i}" value="${e.reps_max}"></span></label>
-          <label>Descanso<select data-campo="descanso_seg" data-i="${i}">${DESCANSOS.map(x => `<option value="${x}"${x === e.descanso_seg ? ' selected' : ''}>${reloj(x)}</option>`).join('')}</select></label>
+          <label>Descanso<select data-campo="descanso_seg" data-i="${i}">${opcionesDescanso(e.descanso_seg)}</select></label>
         </div>
       </div>
     </li>`).join('')}</ol>` : '<div class="sesion-vacia-estado">' + icono('pesa') + '<h2>Comienza</h2><p class="suave">Agrega ejercicios a tu rutina</p></div>'}
@@ -90,7 +97,7 @@ export function vistaRutina(ir) {
     const v = Math.round(Number(t.value));
     if (Number.isFinite(v) && v >= 0) b.ejercicios[i][t.dataset.campo] = v;
   });
-  $('vista-rutina').addEventListener('change', ev => { const t = ev.target; if (t.tagName === 'SELECT') b.ejercicios[Number(t.dataset.i)].descanso_seg = Number(t.value); });
+  $('vista-rutina').addEventListener('change', ev => { const t = ev.target; if (t.tagName === 'SELECT' && t.dataset.campo === 'descanso_seg' && b.ejercicios[Number(t.dataset.i)]) b.ejercicios[Number(t.dataset.i)].descanso_seg = Number(t.value); });
   document.querySelectorAll('[data-quitar-ej]').forEach(x => x.onclick = () => { b.ejercicios.splice(Number(x.dataset.quitarEj), 1); vistaRutina(ir); });
   if ($('rutina-lista')) arrastrable($('rutina-lista'), indices => { b.ejercicios = indices.map(i => b.ejercicios[i]); vistaRutina(ir); });
   $('rutina-agregar').onclick = () => ir('banco', { desde: 'rutina', despues: null });
@@ -121,8 +128,12 @@ export function guardarComoRutina(sesion, ir) {
     porEj.set(x.ejercicio_id, g);
   }
   if (!porEj.size) { avisar('Esta sesión no tiene ejercicios del banco para guardar como rutina.'); return; }
+  // El descanso, el que tenía ese ejercicio en el plan de ese día (un 0 de superserie o de un import no cuenta como
+  // "sin descanso": nucleo/descanso-ejercicio.js); sin plan, 1 min 30 s.
+  const delDia = new Map((sesionDe(E.plan || { dias: [] }, sesion.fecha)?.ejercicios || []).map(e => [e.ejercicio_id, e]));
+  const descanso = id => { const e = delDia.get(id); return (e && descansoDelPlan(e, indice.porId.get(id))) || 90; };
   borrador = { id: crypto.randomUUID(), nueva: true, nombre: sesion.titulo || 'Mi rutina', ejercicios: [...porEj.values()].map(g => ({
-    ejercicio_id: g.ejercicio_id, series: Math.min(10, g.series), reps_min: g.reps.length ? Math.min(...g.reps) : 8, reps_max: g.reps.length ? Math.max(...g.reps) : 12, descanso_seg: 90 })) };
+    ejercicio_id: g.ejercicio_id, series: Math.min(10, g.series), reps_min: g.reps.length ? Math.min(...g.reps) : 8, reps_max: g.reps.length ? Math.max(...g.reps) : 12, descanso_seg: descanso(g.ejercicio_id) })) };
   ir('rutina');
 }
 

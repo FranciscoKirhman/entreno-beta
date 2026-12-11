@@ -118,6 +118,30 @@ export function comunesDelBanco(ejercicios, { disponible = () => true } = {}) {
   return MOVIMIENTOS.map(m => xs.find(e => e.patron === m && disponible(e))).filter(Boolean);
 }
 
+/**
+ * La última fecha en que hiciste cada ejercicio, de tus sesiones guardadas (también las traídas de Hevy). Para el sello
+ * verde al agregar o reemplazar un ejercicio (Francisco, 9 de diciembre de 2026: "ponle un sello verde a aquellos que
+ * tienen datos del usuario, que diga última vez hecho y la fecha").
+ */
+export function ultimasVeces(sesiones = []) {
+  const ultimas = new Map();
+  for (const s of sesiones) {
+    if (!s?.fecha) continue;
+    for (const x of s.series || []) if (x.ejercicio_id && !(ultimas.get(x.ejercicio_id) >= s.fecha)) ultimas.set(x.ejercicio_id, s.fecha);
+  }
+  return ultimas;
+}
+
+/** "Última vez: hoy", "ayer", "3 dic" o, de otro año, "3 dic 2025". */
+export function textoUltimaVez(fecha, hoy) {
+  if (!fecha) return '';
+  const ayer = new Date(Date.parse(`${hoy}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  if (fecha === hoy) return 'Última vez: hoy';
+  if (fecha === ayer) return 'Última vez: ayer';
+  const d = new Date(`${fecha}T12:00:00Z`), mes = d.toLocaleDateString('es-CL', { month: 'short', timeZone: 'UTC' }).replace(/\./g, '');
+  return `Última vez: ${d.getUTCDate()} ${mes}${fecha.slice(0, 4) === hoy.slice(0, 4) ? '' : ` ${fecha.slice(0, 4)}`}`;
+}
+
 /** En cuántas sesiones guardadas está cada ejercicio. */
 export function usosDe(sesiones = []) {
   const usos = new Map();

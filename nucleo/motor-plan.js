@@ -1,4 +1,4 @@
-import { divisionDe, divisionTresDias, vaEnElDia, SEMANA_PIERNA, SEMANA_TORSO } from './division.js';
+import { divisionDe, divisionDeHistorial, divisionTresDias, semanaDelPlan, vaEnElDia, SEMANA_PIERNA, SEMANA_TORSO } from './division.js';
 import { modoCardio } from './unidades.js';
 import { admiteUnBrazo } from './brazos.js';
 import { duracionEstimada, pesasReales } from './modelo-tiempo.js';
@@ -8,7 +8,7 @@ export { duracionEstimada } from './modelo-tiempo.js';
 import { calentamientoDeSesion, minutosCalentamiento } from './calentamiento-sesion.js';
 import { conFatigaPrevia } from './fatiga-sesion.js';
 import { esLumbarAislado, reservaMinima } from './reserva-minima.js';
-import { grupos } from './superseries.js';
+import { grupos, soltar, vueltas } from './superseries.js';
 import { nivelAlcanza, tieneEquipo, articulacionesBloqueadas, cargaZonaBloqueada, esAsistido } from './catalogo.js';
 import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
 import { mismoMovimiento } from './movimientos.js';
@@ -29,7 +29,9 @@ export const PLANTILLAS = {
   pierna_b: { foco: 'Pierna B', huecos: [['extension_cadera', 1], ['bisagra', 1], ['sentadilla', 2], ['flexion_rodilla', 2], ['extension_cadera', 3], ['aduccion', 3], ['core_flexion', 3], ['pantorrilla', 4]] },
   // Semana de 3 días repartida (nucleo/division.js).
   pierna_gluteo: { foco: 'Pierna: glúteo y femoral', huecos: [['extension_cadera', 1], ['bisagra', 1], ['flexion_rodilla', 2], ['abduccion', 2], ['core_estabilidad', 3], ['extension_cadera', 4]] },
-  torso_unico: { foco: 'Tren superior', huecos: [['tiron_vertical', 1], ['empuje_horizontal', 1], ['tiron_horizontal', 1], ['empuje_vertical', 2], ['biceps', 3], ['hombro_posterior', 3], ['core_flexion', 3], ['hombro_aislado', 4], ['triceps', 4]] },
+  // El tren superior como lo describió Francisco (11 de diciembre de 2026): dos de espalda (un remo y un jalón o dominadas
+  // asistidas), algo de pecho (press de banca), face pull, bíceps, hombro y tríceps.
+  torso_unico: { foco: 'Tren superior', huecos: [['tiron_horizontal', 1], ['tiron_vertical', 1], ['empuje_horizontal', 1], ['hombro_posterior', 2], ['biceps', 3], ['hombro_aislado', 3], ['triceps', 3], ['core_flexion', 3]] },
   pierna_cuadriceps: { foco: 'Pierna: cuádriceps y glúteo', huecos: [['sentadilla', 1], ['unilateral_pierna', 2], ['extension_cadera', 2], ['extension_rodilla', 3], ['core_antirotacion', 3], ['pantorrilla', 4]] },
   pierna_unica: { foco: 'Pierna', huecos: [['sentadilla', 1], ['bisagra', 1], ['extension_cadera', 2], ['flexion_rodilla', 2], ['extension_rodilla', 3], ['core_antirotacion', 3], ['pantorrilla', 4]] },
   empuje_a: { foco: 'Empuje A', huecos: [['empuje_horizontal', 1], ['empuje_vertical', 1], ['pecho_aislado', 2], ['hombro_aislado', 2], ['triceps', 3], ['core_flexion', 3]] },
@@ -384,15 +386,21 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   const nSesiones = Math.min(6, d.dias_meta);
   const dias = elegirDias(nSesiones, r.dias_no_puedo || []);
   let plantillas = SEMANAS[Math.max(2, dias.length)].slice(0, dias.length);
-  if (dias.length === 3) {
-    // Cada día repartido necesita con qué: al menos 3 movimientos, 2 de ellos grandes. Sin equipo o con una lesión que
-    // lo vacía, cuerpo completo.
-    const hay = t => {
-      const posibles = [...new Set(PLANTILLAS[t].huecos.map(([p]) => p))].map(p => indice.ejercicios.filter(e => e.patron === p && tieneEquipo(e, equipo)
-        && nivelAlcanza(d.nivel, e.nivel_minimo) && !prohibidos.has(e.id) && !cargaZonaBloqueada(e, bloqueadas))).filter(l => l.length);
-      return posibles.filter(l => l[0].tipo !== 'core').length >= 3 && posibles.filter(l => l.some(e => e.tipo === 'compuesto')).length >= 2;
-    };
-    const division = divisionTresDias({ previa: divisionDe(previo, indice), prioridades: d.musculos_prioridad, nivel: d.nivel, firmes: d.dias_firmes });
+  // Cada día repartido necesita con qué: al menos 3 movimientos, 2 de ellos grandes. Sin equipo o con una lesión que lo
+  // vacía, no se usa.
+  const hay = t => {
+    const posibles = [...new Set(PLANTILLAS[t].huecos.map(([p]) => p))].map(p => indice.ejercicios.filter(e => e.patron === p && tieneEquipo(e, equipo)
+      && nivelAlcanza(d.nivel, e.nivel_minimo) && !prohibidos.has(e.id) && !cargaZonaBloqueada(e, bloqueadas))).filter(l => l.length);
+    return posibles.filter(l => l[0].tipo !== 'core').length >= 3 && posibles.filter(l => l.some(e => e.tipo === 'compuesto')).length >= 2;
+  };
+  // El plan anterior manda (Francisco, 11 de diciembre de 2026: "debería tomar en cuenta el plan anterior"): con los
+  // mismos días, el mismo reparto de la semana; los ejercicios se eligen de nuevo.
+  const anterior = semanaDelPlan(previo, PLANTILLAS, dias.length);
+  if (anterior?.every(hay)) plantillas = [...anterior];
+  else if (dias.length === 3) {
+    // Si el plan anterior ya salió revuelto (cuerpo completo) o no hay, el reparto sale de lo que de verdad entrenó.
+    const previa = divisionDe(previo, indice) || divisionDeHistorial(historial, indice, hoy, d.musculos_prioridad);
+    const division = divisionTresDias({ previa, prioridades: d.musculos_prioridad, nivel: d.nivel, firmes: d.dias_firmes });
     const semana = division === 'pierna' ? SEMANA_PIERNA : division === 'torso' ? SEMANA_TORSO : null;
     if (semana?.every(hay)) plantillas = [...semana];
   }
@@ -970,7 +978,8 @@ export function juntarSuperseries(lista) {
     const otro = x.superserie && lista.find(y => y !== x && y.superserie === x.superserie);
     if (otro) out.push(otro);
   }
-  for (const x of out) if (x.superserie && !out.some(y => y !== x && y.superserie === x.superserie)) delete x.superserie;
+  const v = vueltas(lista);
+  for (const x of out) if (x.superserie && !out.some(y => y !== x && y.superserie === x.superserie)) soltar(x, v.get(x.superserie));
   return out;
 }
 

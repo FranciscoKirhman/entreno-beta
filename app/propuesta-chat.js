@@ -1,9 +1,13 @@
-import { E, guardar, guardarConEspacio, estadoAlmacenamiento, esc, ambitoDatos, EXTRAS } from './comun.js';
+import { E, guardar, guardarConEspacio, estadoAlmacenamiento, esc, ambitoDatos, EXTRAS, indice } from './comun.js';
+import { descansoDelPlan } from '../nucleo/descanso-ejercicio.js';
 import * as nube from './nube.js';
 import { conPropios, idsPropios } from '../nucleo/propios.js';
+import { planAlSincronizar } from '../nucleo/plan-al-sincronizar.js';
 import { unirSesiones } from '../nucleo/sincronizacion.js';
 import { firmaPerfil } from '../nucleo/firma-perfil.js';
 
+// El descanso como lo hará la sesión (nucleo/descanso-ejercicio.js): un 0 que sobró de una superserie no es "0 s".
+const descansoTexto = e => { const d = descansoDelPlan(e, indice.porId.get(e.ejercicio_id), { enSuperserie: Boolean(e.superserie) }); return d ? `descanso ${d} s` : d === 0 ? 'sin descanso' : 'descanso por defecto'; };
 const ETIQUETAS = { objetivo_principal: 'Objetivo', tiempo_entrenando: 'Experiencia', dias_meta: 'Días por semana', dias_firmes: 'Días seguros', duracion_min: 'Minutos por sesión', dias_no_puedo: 'Días que no puedes', musculos_prioridad: 'Prioridades', rotacion: 'Variedad' };
 export function propuestaChatHtml(p) {
   const estado = ({ aplicada: 'Cambios aceptados', descartada: 'Propuesta descartada', por_comprobar: 'Confirmación por comprobar', no_disponible: 'Propuesta no disponible' })[p.estado] || 'Cambios por aceptar';
@@ -17,7 +21,7 @@ export function propuestaChatHtml(p) {
   if (!p.paquete && !p.plan) return `${resumen}</div>`;
   return `${resumen}<details><summary>Ver los cambios completos</summary>
     ${paquete.respuestas ? `<dl>${Object.entries(ETIQUETAS).filter(([k]) => paquete.respuestas[k] !== undefined).map(([k, label]) => `<dt>${label}</dt><dd>${esc(Array.isArray(paquete.respuestas[k]) ? paquete.respuestas[k].join(', ') : paquete.respuestas[k])}</dd>`).join('')}</dl>` : ''}
-    ${plan ? plan.dias.map(d => `<p><strong>${esc(d.fecha)}${d.hora ? ', ' + esc(d.hora).slice(0, 5) : ''}: ${esc(d.foco)}</strong><br>${d.ejercicios.map(e => `${esc(e.nombre || e.ejercicio_id)}: ${esc(e.series)} series de ${esc(e.reps_min)} a ${esc(e.reps_max)} ${esc(e.unidad || 'reps')}, RIR ${esc(e.rir)}, ${e.carga_kg == null ? 'peso por elegir' : esc(e.carga_kg) + ' kg'}, descanso ${esc(e.descanso_seg)} s`).join('<br>')}</p>`).join('') : ''}
+    ${plan ? plan.dias.map(d => `<p><strong>${esc(d.fecha)}${d.hora ? ', ' + esc(d.hora).slice(0, 5) : ''}: ${esc(d.foco)}</strong><br>${d.ejercicios.map(e => `${esc(e.nombre || e.ejercicio_id)}: ${esc(e.series)} series de ${esc(e.reps_min)} a ${esc(e.reps_max)} ${esc(e.unidad || 'reps')}, RIR ${esc(e.rir)}, ${e.carga_kg == null ? 'peso por elegir' : esc(e.carga_kg) + ' kg'}, ${descansoTexto(e)}`).join('<br>')}</p>`).join('') : ''}
     ${filas ? `<ul>${filas}</ul>` : ''}
     ${(paquete.suplementos || []).map(s => `<p>${esc(s.nombre)}: ${esc(s.dosis || 'sin dosis anotada')}, ${esc(s.horas.join(', ') || 'sin horario')}, días ${esc(s.dias.length ? s.dias.join(', ') : 'todos')}, ${s.activo ? 'activo' : 'pausado'}</p>`).join('')}
     ${(paquete.tomas || []).map(t => `<p>Toma: ${esc(t.suplemento_nombre || 'Suplemento anotado')}, ${esc(t.fecha)} ${esc(t.hora || '')}</p>`).join('')}
@@ -107,7 +111,9 @@ export async function actualizarChatConfirmado() {
   ]);
   if (!vigente()) return false;
   const planVigente = plan && !E.planPendiente && sinEdicion('plan'), respuestasVigentes = respuestas && sinEdicion('respuestas');
-  if (planVigente) E.plan = conPropios(plan, E.plan);
+  // Como al sincronizar: en un día con datos de la persona, el cambio del chat se suma a su sesión y quedan sus ejercicios
+  // con datos, con lo que anotó (nucleo/plan-al-sincronizar.js).
+  if (planVigente) { const r = planAlSincronizar(conPropios(plan, E.plan), E); E.plan = r.plan; E.retirados = r.retirados; }
   if (respuestasVigentes) E.respuestas = { ...respuestas, unidad: E.respuestas?.unidad, escala_esfuerzo: E.respuestas?.escala_esfuerzo, mancuernas: E.respuestas?.mancuernas };
   if (planVigente && respuestasVigentes) E.firmaPlan = firmaPerfil(E.respuestas);
   const anteriores = k => previas[k] || {};
