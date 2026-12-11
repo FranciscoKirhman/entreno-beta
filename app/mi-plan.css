@@ -1,5 +1,7 @@
 /* Mi plan (app/mi-plan.js): tarjetas del ciclo, la semana, prioridades, ejercicios y la lista de ajustes. */
 #vista-miplan h1{margin:8px 0 16px}
+#vista-miplan .mp-enganche-entrenador{margin:0 0 12px}
+#vista-miplan .mp-enganche-entrenador .boton{min-height:44px;width:100%}
 #vista-miplan .titulo-seccion{margin:24px 4px 8px;font-size:.8125rem;line-height:1.4;font-weight:500;color:var(--ink-muted)}
 #vista-miplan .tarjeta{border-radius:18px}
 #vista-miplan .mp-ciclo h3{margin:2px 0 8px}

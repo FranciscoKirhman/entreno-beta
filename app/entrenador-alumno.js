@@ -7,9 +7,10 @@ import { QUE_VE_EL_ENTRENADOR, VERSION_CONSENTIMIENTO_ENTRENADOR as VERSION, ins
 const fechaDe = iso => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
 const horaDe = iso => new Date(iso).toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit' });
 
-export function entrenadorHtml() {
-  return `<h3>Entrenador</h3>
-    <p class="pequeno">Un entrenador revisa cómo entrenas y le deja instrucciones a tu coach con IA. También puedes ser entrenador de otras personas, o el tuyo propio.</p>
+export function entrenadorHtml({ soloAlumno = false } = {}) {
+  return `${soloAlumno
+    ? '<p class="pequeno">Revisa quién te invitó y decide qué compartir antes de aceptar.</p>'
+    : '<h3>Entrenador</h3><p class="pequeno">Un entrenador revisa cómo entrenas y le deja instrucciones a tu coach con IA. También puedes ser entrenador de otras personas, o el tuyo propio.</p>'}
     ${!nube.hay() ? '<p class="aviso ojo">Esta beta todavía no tiene servidor de cuentas.</p>'
       : !nube.conectado() ? '<p class="aviso ojo">Primero entra a tu cuenta en Ajustes, Cuenta.</p>'
       : '<div id="entrenador-estado" class="entrenador-estado" aria-live="polite"><p class="pequeno suave">Cargando…</p></div>'}`;
@@ -33,10 +34,8 @@ function invitacionHtml(invitacion) {
   </div>`;
 }
 
-function estadoHtml(v, instrucciones, invitaciones) {
+function estadoHtml(v, instrucciones, invitaciones, soloAlumno) {
   const yo = v.mi_entrenador;
-  const alumnosOtros = v.alumnos.filter(a => !a.yo);
-  const propio = v.alumnos.some(a => a.yo);
   // 1. Mi entrenador.
   const mio = yo
     ? `<section class="entrenador-bloque"><h4>${yo.yo ? 'Eres tu propio entrenador' : `${esc(yo.nombre)} es tu entrenador`}</h4>
@@ -47,9 +46,13 @@ function estadoHtml(v, instrucciones, invitaciones) {
         <div class="fila-botones"><button type="button" class="boton" data-terminar-entrenador="${esc(yo.id)}">${yo.yo ? 'Dejar de ser mi propio entrenador' : 'Terminar con mi entrenador'}</button></div></section>`
     : `<section class="entrenador-bloque"><h4>Tener un entrenador</h4>
         ${invitaciones.length ? '' : '<p class="pequeno">Dale a tu entrenador el correo que usas en Entreno. Su invitación aparecerá aquí.</p>'}
-        ${queVeHtml()}
+        ${!soloAlumno || invitaciones.length ? queVeHtml() : ''}
         ${invitaciones.map(invitacionHtml).join('')}
-        <div class="fila-botones"><button type="button" class="boton" id="ser-mi-entrenador">Ser mi propio entrenador</button></div></section>`;
+        ${soloAlumno ? '' : '<div class="fila-botones"><button type="button" class="boton" id="ser-mi-entrenador">Ser mi propio entrenador</button></div>'}</section>`;
+  const salida = '<div id="entrenador-salida" role="status"></div>';
+  if (soloAlumno) return mio + salida;
+  const alumnosOtros = v.alumnos.filter(a => !a.yo);
+  const propio = v.alumnos.some(a => a.yo);
   const entrenador = `<section class="entrenador-bloque"><h4>Soy entrenador</h4>
     ${alumnosOtros.length ? `<p class="pequeno">Tienes ${alumnosOtros.length} alumno${alumnosOtros.length === 1 ? '' : 's'}${propio ? ' y te entrenas a ti' : ''}: ${alumnosOtros.map(a => esc(a.nombre)).join(', ')}.</p>` : propio ? '<p class="pequeno">Te entrenas a ti.</p>' : ''}
     ${v.alumnos.length ? '<div class="fila-botones"><button type="button" class="boton primario" id="abrir-panel-entrenador">Abrir el panel del entrenador</button></div>' : ''}
@@ -57,7 +60,7 @@ function estadoHtml(v, instrucciones, invitaciones) {
       <input type="email" id="correo-del-alumno" autocomplete="off" maxlength="254" required placeholder="Correo del alumno" aria-label="Correo del alumno">
       <button type="submit" class="boton">Invitar</button>
     </form></section>`;
-  return mio + entrenador + '<div id="entrenador-salida" role="status"></div>';
+  return mio + entrenador + salida;
 }
 
 function queVeResumen() {
@@ -66,7 +69,7 @@ function queVeResumen() {
     <p class="pequeno">No ve: ${esc(QUE_VE_EL_ENTRENADOR.no_ve.join(', ').toLowerCase())}.</p></details>`;
 }
 
-export function enlazarEntrenador(ir) {
+export function enlazarEntrenador(ir, { soloAlumno = false } = {}) {
   const caja = $('entrenador-estado');
   if (!caja) return;
   const estado = E, uid = nube.usuarioId();
@@ -82,7 +85,7 @@ export function enlazarEntrenador(ir) {
         nube.misInvitacionesEntrenador()
       ]);
       if (!vigente()) return;
-      caja.innerHTML = estadoHtml(v, instrucciones || [], invitaciones);
+      caja.innerHTML = estadoHtml(v, instrucciones || [], invitaciones, soloAlumno);
       enlazar(v);
     } catch {
       if (vigente()) caja.innerHTML = '<p class="pequeno">No pude revisar tu entrenador. Revisa tu conexión e intenta de nuevo.</p><div class="fila-botones"><button type="button" class="boton" id="entrenador-reintentar">Reintentar</button></div>';
@@ -118,7 +121,7 @@ export function enlazarEntrenador(ir) {
       ev.preventDefault();
       const correo = $('correo-del-alumno').value.trim();
       hacer(ev.submitter, () => nube.invitarAlumnoEntrenador(correo),
-        'Si esa cuenta puede vincularse, verá la invitación en Perfil, Entrenador.');
+        'Si esa cuenta puede vincularse, verá la invitación en Mi plan, Aceptar entrenador.');
     });
     caja.querySelectorAll('[data-aceptar-entrenador]').forEach(b => b.addEventListener('click', () => {
       const a = acepto();

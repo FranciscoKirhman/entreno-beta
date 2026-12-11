@@ -42,6 +42,7 @@ import { aplicarOpcion } from '../nucleo/coach.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { sinMovimiento, destacar } from './movimiento.js';
+import { entrenadorHtml, enlazarEntrenador } from './entrenador-alumno.js';
 
 const mayus = t => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const nombreZona = m => NOMBRE_ZONA[m] || m;
@@ -92,12 +93,14 @@ export function vistaMiPlan(ir, extra = {}) {
   const panel = extra?.panel;
   if (panel === 'prioridades') return vistaPrioridades(ir, extra);
   if (panel === 'ciclo') return vistaCiclo(ir);
+  if (panel === 'entrenador') return vistaAceptarEntrenador(ir);
   if (SUBPANTALLAS[panel]) return vistaSub(ir, panel);
   const p = E.plan, conPlan = Boolean(p?.dias?.length && !p.libre);
   if (extra?.fecha) { destinoPlan = extra.fecha; delete semanasElegidas[lunesDe(extra.fecha)]; }
   const repintar = () => { const y = scrollY; vistaMiPlan(ir); scrollTo(0, y); };
   $('app').innerHTML = `<div id="vista-miplan">
     <h1>Mi plan</h1>
+    <div class="mp-enganche-entrenador"><button type="button" class="boton" data-mp-ir="entrenador">Aceptar entrenador</button></div>
     ${conPlan ? `${bloqueHtml()}${calendarioHtml()}${tarjetaDescarga()}${seriesHtml()}` : sinPlanHtml()}
     ${botonesHtml(conPlan)}
   </div>`;
@@ -105,7 +108,7 @@ export function vistaMiPlan(ir, extra = {}) {
   raiz.querySelectorAll('[data-mp-ir]').forEach(b => b.onclick = () => {
     const v = b.dataset.mpIr;
     if (v === 'prioridades') { eleccion = null; return ir('miplan', { panel: 'prioridades' }); }
-    if (v === 'ciclo' || SUBPANTALLAS[v]) return ir('miplan', { panel: v });
+    if (v === 'ciclo' || v === 'entrenador' || SUBPANTALLAS[v]) return ir('miplan', { panel: v });
     if (v === 'banco') return ir('banco', { desde: 'miplan', despues: null });
     ir(v);
   });
@@ -122,6 +125,24 @@ export function vistaMiPlan(ir, extra = {}) {
   enlazarTemporada(repintar);
   sesionesMovidas(raiz);
   mostrarMensaje();
+}
+
+/** La invitación pertenece al alumno. El panel para administrar alumnos queda en otra ruta. */
+function vistaAceptarEntrenador(ir) {
+  $('app').innerHTML = `<div id="vista-miplan">
+    <button type="button" class="volver" id="mp-volver-entrenador" data-atras data-vuelve-a="miplan">${icono('flecha', 'icono flecha-atras')} Mi plan</button>
+    <h1 tabindex="-1" id="mp-titulo-entrenador">Aceptar entrenador</h1>
+    <section class="tarjeta">${entrenadorHtml({ soloAlumno: true })}
+      ${nube.hay() && !nube.conectado() ? '<button type="button" class="boton" id="mp-cuenta-entrenador">Ir a mi cuenta</button>' : ''}
+    </section>
+  </div>`;
+  $('mp-volver-entrenador').onclick = () => {
+    ir('miplan');
+    document.querySelector('[data-mp-ir="entrenador"]')?.focus({ preventScroll: true });
+  };
+  $('mp-cuenta-entrenador')?.addEventListener('click', () => ir('mas', { panel: 'cuenta' }));
+  enlazarEntrenador(ir, { soloAlumno: true });
+  $('mp-titulo-entrenador').focus({ preventScroll: true });
 }
 
 // Una sesión que cambió de día desde la última vez que se vio Mi plan (la movió el coach, "Mover" o "Hacer hoy"): llega
