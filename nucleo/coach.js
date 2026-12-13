@@ -19,6 +19,9 @@ import { conFatigaDe } from './fatiga-sesion.js';
 import { reservaAlCambiar } from './reserva-minima.js';
 import { alternativasNoHecha, alternativaEnFecha, fechasLibres, fechaEscrita, semanaDe, firma, diaCorto, calendarioNoHecha } from './sin-registro.js';
 import { semanaDe as semanaDelBloque, adelantarDescarga } from './ciclos.js';
+import { cambioPausa } from './pausas.js';
+import { cambioConTiempo } from './semana-con-tiempo.js';
+import { cambioViaje } from './viaje.js';
 import { CAMBIOS_SEMANA_A_MEDIAS, cambioSemanaAMedias, confirmarSemanaAMedias } from './semana-a-medias.js';
 
 const DIAS = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
@@ -101,6 +104,9 @@ export function entender(texto, { hoy, indice, plan }) {
     if (de !== a) return { intencion: 'mover', de, a };
   }
   if (/\b(ocupad[ao]s?|no hay|no esta|no tienen|esta malo|esta mala)\b/.test(n)) return { intencion: 'maquina_ocupada', ejercicio: ejercicioEn() };
+  // "Esta semana tengo tiempo" y "me voy de viaje" van antes que los minutos de hoy.
+  if (/\b(esta semana (tengo|voy a tener) (mas |harto |mucho )?tiempo|tengo (mas |harto |mucho )?tiempo esta semana)\b/.test(n)) return { intencion: 'semana_con_tiempo' };
+  if (/\b(me voy de viaje|estoy de viaje|voy a viajar|salgo de viaje|tengo un viaje)\b/.test(n)) return { intencion: 'viaje' };
   const min = n.match(/\b(\d{2,3})\s*(min|minutos)\b/);
   if (min && /\b(tengo|solo|alcanzo|me quedan)\b/.test(n)) return { intencion: 'poco_tiempo', minutos: Number(min[1]) };
   // "Muerto" es cansancio, salvo en "peso muerto" (el ejercicio).
@@ -156,6 +162,8 @@ export function responder(texto, ctx) {
       if (!id) return { texto: '¿Qué ejercicio? Elige uno:', opciones: dia.ejercicios.map(e => ({ etiqueta: e.nombre, accion: { tipo: 'elegir_alternativa', fecha: hoy, ejercicio: e.ejercicio_id } })) };
       return opcionesAlternativa(ctx, hoy, id);
     }
+    case 'semana_con_tiempo': return vistaPrevia({ tipo: 'semana_con_tiempo' }, ctx);
+    case 'viaje': return { texto: 'Si vas a entrenar, en Mi plan abre Mover o faltar y toca Me voy de viaje: eliges las fechas y con qué cuentas, y te muestro qué ejercicios cambiarían. Si no vas a entrenar, no hagas nada: cuando vuelvas te propongo cómo retomar.' };
     case 'poco_tiempo': {
       if (!dia) return { texto: 'Hoy no tienes sesión.' };
       return vistaPrevia({ tipo: 'recortar_hoy', fecha: hoy, minutos: q.minutos }, ctx);
@@ -251,7 +259,13 @@ function opcionesAlternativa(ctx, fecha, id) {
 }
 
 // ── Cambios al plan: primero la vista previa, después la confirmación ──────────────
-const CAMBIAN_PLAN = new Set(['intercambiar', 'mover', 'recuperar', 'falte', 'descanso_activo', 'ajustar_hoy', 'recortar_hoy', 'reemplazar_hoy', 'quitar_zona_hoy', 'descarga_temprana', ...CAMBIOS_SEMANA_A_MEDIAS]);
+const CAMBIAN_PLAN = new Set(['intercambiar', 'mover', 'recuperar', 'falte', 'descanso_activo', 'ajustar_hoy', 'recortar_hoy', 'reemplazar_hoy', 'quitar_zona_hoy', 'descarga_temprana', 'volver_de_pausa', 'semana_con_tiempo', 'viaje', ...CAMBIOS_SEMANA_A_MEDIAS]);
+// Volver de una pausa, repartir la semana en más días y entrenar de viaje: cada regla en su archivo.
+const CAMBIOS_DE_SEMANA = {
+  volver_de_pausa: { cambio: cambioPausa, confirmar: 'Sí, retomar así' },
+  semana_con_tiempo: { cambio: cambioConTiempo, confirmar: 'Sí, repartir mi semana' },
+  viaje: { cambio: cambioViaje, confirmar: 'Sí, adaptar mi viaje' },
+};
 const fechaCorta = f => `${nombreDia(f)} ${Number(f.slice(8))}`;
 const prescCorta = e => `${e.nombre} ${e.series}×${e.reps_min}${e.reps_max !== e.reps_min ? ` a ${e.reps_max}` : ''}${sufijo(e)}`;
 const finDeSemana = f => sumarDias(f, (7 - diaSemana(f)) % 7);
@@ -264,6 +278,7 @@ const movidas = cambios => cambios.map(c => (c.tipo === 'intercambiar' ? `el ${n
 export function calcularCambio(accion, ctx) {
   // Una semana que quedó a medias: pasar a menos días, primero lo que faltó, repetirla o descargar (nucleo/semana-a-medias.js).
   if (CAMBIOS_SEMANA_A_MEDIAS.has(accion.tipo)) return cambioSemanaAMedias(accion, ctx);
+  if (CAMBIOS_DE_SEMANA[accion.tipo]) return CAMBIOS_DE_SEMANA[accion.tipo].cambio(accion, ctx);
   const { plan, indice } = ctx;
   const noPuedo = ctx.respuestas?.dias_no_puedo || [];
   const nuevo = structuredClone(plan);
@@ -382,6 +397,7 @@ export function vistaPrevia(accion, ctx) {
   if (accion.tipo === 'reemplazar_hoy') return { texto: `${r.propone} ¿Solo hoy o desde hoy en adelante?`, opciones: [confirmar('Solo hoy', { alcance: 'hoy' }), confirmar('Desde hoy en adelante', { alcance: 'adelante' }), no] };
   if (accion.tipo === 'quitar_zona_hoy') return { texto: `${r.propone} ¿Solo hoy o toda la semana?`, opciones: [confirmar('Solo hoy', { alcance: 'hoy' }), confirmar('Toda la semana', { alcance: 'semana' }), no] };
   if (accion.tipo === 'descarga_temprana') return { texto: `${r.propone} ¿La adelanto?`, semana: r.semana, opciones: [confirmar('Sí, adelantar la descarga'), no] };
+  if (CAMBIOS_DE_SEMANA[accion.tipo]) return { texto: `${r.propone} ¿Lo cambio?`, semana: r.semana, opciones: [confirmar(CAMBIOS_DE_SEMANA[accion.tipo].confirmar), no] };
   if (CAMBIOS_SEMANA_A_MEDIAS.has(accion.tipo)) return { texto: `${r.propone} ¿Lo cambio?`, semana: r.semana, opciones: [confirmar(confirmarSemanaAMedias(accion)), no] };
   return { texto: `${r.propone} ¿Lo cambio?`, opciones: [confirmar(r.confirmar || (r.ir === 'semana' ? 'Sí, cambiar la semana' : 'Sí, cambiar la sesión de hoy')), no] };
 }
@@ -415,6 +431,8 @@ export function aplicarOpcion(accion, ctx) {
     case 'sobrecarga_no': return { texto: 'Bien, sigues con el plan. Esta semana, para cada serie cuando te queden las repeticiones que pide: la última tiene que salir igual de limpia que la primera.', descartar: accion.clave };
     // "Seguir igual" a una semana a medias (nucleo/semana-a-medias.js): no se vuelve a ofrecer por esa semana.
     case 'semana_a_medias_no': return { texto: 'Bien, sigues con el plan tal cual. No sumes a esta semana lo que faltó, y lo que no hiciste mantiene su peso.', descartar: accion.clave };
+    // "Seguir igual" al volver de una pausa (nucleo/pausas.js): no se vuelve a ofrecer esta semana.
+    case 'pausa_no': return { texto: 'Bien, sigues con el plan tal cual, en la semana que toca por calendario.', descartar: accion.clave };
     // El tiempo por sesión del perfil, cuando el recorte se rechazó dos veces (nucleo/tiempo-sesion.js: ofertaDeTiempo).
     case 'tiempo_perfil': return { texto: `Listo: tu tiempo por sesión queda en ${accion.minutos} minutos. No te propongo más recortes, y el próximo bloque se arma para ese tiempo.`, descartar: accion.clave, duracion_min: Number(accion.minutos) };
     case 'tiempo_perfil_no': return { texto: 'Bien, lo dejo como está y no te propongo más recortes al empezar. Si un día tienes menos tiempo, usa Ajustar tiempo.', descartar: accion.clave };

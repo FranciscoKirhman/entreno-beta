@@ -24,7 +24,7 @@ import { generarPlan, volumenSemanal, NOMBRE_ZONA } from '../nucleo/motor-plan.j
 import { minutosDe } from './ritmo.js';
 import { cardioGuardado } from '../nucleo/cardio.js';
 import { derivar } from '../nucleo/derivar.js';
-import { sumarDias } from '../nucleo/agenda.js';
+import { sumarDias, esDiaExtra } from '../nucleo/agenda.js';
 import { semanaAbierta, estaAbierta } from '../nucleo/semanas-mi-plan.js';
 import { normalizar } from '../nucleo/catalogo.js';
 import { buscarEjercicios } from '../nucleo/editar-sesion.js';
@@ -418,7 +418,7 @@ function ajustesHtml() {
   return `<h2 class="titulo-seccion">Qué entrenas</h2>
   <div class="mp-lista">
     ${fila('objetivo', 'objetivo', 'Objetivo')}
-    ${fila('tiempo', 'reloj', 'Días y duración', esc(`${d.dias_meta} días · ${d.duracion_min} min`))}
+    ${fila('tiempo', 'reloj', 'Días y duración', esc(`${d.dias_meta} días${d.dias_firmes < d.dias_meta ? ` (${d.dias_firmes} firmes)` : ''} · ${d.duracion_min} min`))}
     ${fila('lugar', 'casa', 'Lugar y equipo')}
     ${conPlan ? fila('prioridades', 'estrella', 'Músculos prioridad') : ''}
     ${fila('cuidados', 'curita', 'Cuidados', 'Molestias, indicaciones y suplementos')}
@@ -430,7 +430,7 @@ function ajustesHtml() {
     ${hayCambiosPlan() ? fila('deshacer', 'cambiar', 'Deshacer un cambio del plan') : ''}
     ${conPlan ? fila('compartir', 'enviar', 'Compartir mi plan') : ''}
     ${fila('importar', 'bajar', 'Importar un plan que ya tengo')}
-    ${fila('rehacer', 'cambiar', 'Rehacer el plan con mis respuestas', 'Parte el próximo lunes; lo registrado no cambia')}
+    ${fila('rehacer', 'cambiar', 'Rehacer el plan con mis respuestas', 'Sigue tu semana; lo registrado no cambia')}
   </div>
   <div id="mp-compartido"></div>`;
 }
@@ -455,7 +455,7 @@ function enlazarAjustes(ir, raiz) {
     if (v === 'importar') return ir('mas', { panel: 'importar' });
     if (v === 'rehacer') return abrirHoja({
       titulo: '¿Rehago el plan?', volver: b,
-      nota: `Se arma de nuevo con tus respuestas${borradorCiclo(R()) ? ' y lo que elegiste para el siguiente ciclo' : ''}, y parte el próximo lunes. Lo que ya registraste no cambia, y puedes deshacerlo.`,
+      nota: `Se arma de nuevo con tus respuestas${borradorCiclo(R()) ? ' y lo que elegiste para el siguiente ciclo' : ''}, desde el próximo lunes. Sigues en la semana en que vas. Lo que ya registraste no cambia, y puedes deshacerlo.`,
       opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Sí, rehacerlo' }, { valor: 'no', icono: icono('cerrar'), nombre: 'No, dejarlo' }],
       alElegir: x => { if (x === 'si') armarPlanFn?.(); },
     });
@@ -478,7 +478,7 @@ function planDesdeSemana(musculos) {
   const respuestas = { ...R(), musculos_prioridad: musculos };
   const derivados = derivar(respuestas, C, hoy());
   // Los mismos días del bloque: solo cambian los ejercicios (semanasDesde los empareja por plantilla).
-  const semanaTipo = [...new Set(E.plan.dias.filter(x => x.semana >= 1 && x.plantilla).map(x => x.plantilla))];
+  const semanaTipo = [...new Set(E.plan.dias.filter(x => x.semana >= 1 && x.plantilla && !esDiaExtra(x)).map(x => x.plantilla))];
   let nuevo = generarPlan({ derivados, respuestas, indice, hoy: lunes, previo: E.plan, semanaTipo, ritmo: ritmoHoy(), historial: historialReciente() });
   if (nuevo.bloqueado) return { bloqueado: true, mensaje: nuevo.mensaje };
   const m = macroActual(), actual = m?.bloques.find(b => b.n === m.actual);

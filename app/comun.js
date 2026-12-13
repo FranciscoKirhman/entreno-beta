@@ -347,9 +347,17 @@ function hechasDelPlan() {
   const r = estadoDelPlan(E.plan, E.sesiones, { hoy: hoy(), marcas: E.marcasPlan || {} });
   return [...r.porDia].filter(([, e]) => ['hecha', 'recuperada', 'adelantada', 'hecha_sin_registro'].includes(e.t)).map(([f]) => f);
 }
+function fechasConEntreno() {
+  const enRegistro = Object.entries(E.registro || {}).filter(([, ejs]) => Object.values(ejs || {}).some(l => Array.isArray(l) && l.some(x => x?.hecho))).map(([f]) => f);
+  const marcadas = Object.entries(E.marcasPlan || {}).filter(([, v]) => v === 'hecha').map(([f]) => f);
+  return [...new Set([...enRegistro, ...marcadas, ...(E.sesiones || []).map(x => x.fecha).filter(Boolean)])];
+}
 export const ctxNucleo = () => ({
   plan: E.plan, hoy: hoy(), respuestas: R(), derivados: D(), indice, evidencia: EVIDENCIA, consentimientos: E.consentimientos, indicaciones: E.indicaciones,
   hechas: hechasDelPlan(),
+  // Para las pausas (nucleo/pausas.js): cualquier día entrenado cuenta, también lo marcado como hecho sin anotar.
+  entrenadas: fechasConEntreno(),
+  bloque: E.macro?.actual ?? null,
   // Series anotadas con fecha, para calcular el peso de un ejercicio cambiado (se arma solo si se usa).
   get historial() { return seriesAnotadas(E.sesiones, E.registro, '', { maquinaActual: true }); },
 });

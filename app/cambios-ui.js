@@ -1,7 +1,7 @@
 // Cambios al plan desde Hoy y desde la ficha de un ejercicio, sin pasar por el chat: la misma lógica del entrenador
 // (nucleo/coach.js), en hojas que suben desde abajo. Siempre se muestra cómo quedaría y se pregunta antes de cambiar.
 // También "Ajustar hoy", que comparten Hoy y la hoja ＋ del Coach.
-import { E, R, C, hoy, ctxNucleo, cambiarPlan, avisar, recordarReemplazo } from './comun.js';
+import { E, R, C, hoy, esc, fechaCorta, ctxNucleo, cambiarPlan, avisar, recordarReemplazo } from './comun.js';
 import { sesionDe, sesionesParaHoy, nombreSimple, sumarDias } from '../nucleo/agenda.js';
 import { abrirTiempo } from './tiempo-ui.js';
 import { nombreAsistente } from './cuestionario.js';
@@ -41,6 +41,8 @@ export async function seguir(r, { titulo, alCambiar, volver = null }) {
   abrirHoja({
     titulo: r.titulo || (confirma ? '¿Lo cambio?' : titulo),
     nota: r.texto,
+    // Cómo quedaría la semana, día por día, con lo que cambia.
+    contenido: r.semana?.length ? `<ul class="semana-chat">${r.semana.map(d => `<li class="${d.libre ? 'libre' : d.cambio ? 'cambia' : ''}"><span class="num">${esc(fechaCorta(d.fecha))}</span><strong>${esc(d.foco)}</strong>${d.cambio ? `<small>${esc(d.cambio)}</small>` : ''}</li>`).join('')}</ul>` : '',
     volver,
     opciones: r.opciones.map((o, i) => {
       const [ic, clase] = iconoDe(o.accion || {});

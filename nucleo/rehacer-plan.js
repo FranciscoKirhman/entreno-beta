@@ -4,9 +4,10 @@
 // Aquí se decide qué camino toma Rehacer, con lo mismo que usan "Elegirlo de nuevo" y "Armar el bloque siguiente", sin
 // tocar nada: la app lo calcula una vez para mostrar el antes y el después, y otra para aplicarlo.
 import { generarPlan } from './motor-plan.js';
-import { aplicarFase, semanaDe } from './ciclos.js';
+import { aplicarFase, semanaDe, macroDelPlan } from './ciclos.js';
 import { validarPlan } from './validador.js';
-import { rehacerDesde } from './ciclo-siguiente.js';
+import { rehacerDesde, repartirDesde, cambianLosDias } from './ciclo-siguiente.js';
+import { pausaDe, planTrasPausa, cargasTrasPausa } from './pausas.js';
 import { bloquePorEmpezar, bloqueSiguienteDisponible, conDiasQueQuedan, lunesDesde } from './bloque-siguiente.js';
 import { sumarDias } from './agenda.js';
 
@@ -51,18 +52,37 @@ export function armarBloque({ actual, macro, rehacer, desde, respuestas, derivad
  *  3. siguiente: en la última semana del bloque no queda nada desde el lunes: se arma el bloque que sigue, como "Armar
  *     el bloque siguiente". Antes partía una temporada nueva.
  *  4. nuevo: un plan nuevo, como siempre (en la app, el servidor si hay cuenta). `reinicia` dice que con eso la
- *     temporada en curso vuelve a empezar (cambiaron los días por semana), para pedir el sí antes.
+ *     temporada en curso vuelve a empezar, para pedir el sí antes.
+ * Reglas de semanas (Francisco, 13 de diciembre de 2026):
+ *  - Cambian los días por semana: sigue la semana y se reparte de nuevo (repartirDesde), sin armar un bloque nuevo.
+ *  - Ninguna sesión hecha en el bloque: el mismo bloque parte en la semana 1.
+ *  - Cambia el objetivo: bloque nuevo, con la opción de seguir la semana (`objetivo.puedeSeguir`, y seguirSemana: true).
+ *  - Al volver de una pausa, primero se aplica su regla (nucleo/pausas.js) y después se rehace. `pausa` dice cuál fue.
  * `cambio`: el cambio de reparto de la semana que trae el plan nuevo, si lo hay (nucleo/division.js).
- * @param {any} o { anterior, macro, respuestas, derivados, indice, hoy, ritmo, historial, yaEntreno, noPuedoAntes }
+ * @param {any} o { anterior, macro, respuestas, derivados, indice, hoy, ritmo, historial, yaEntreno, noPuedoAntes, entrenadas, seguirSemana }
  *   noPuedoAntes: los días que casi nunca puede con que se armó el plan vigente; null si no se sabe.
+ *   entrenadas: las fechas en que entrenó; null si no se saben (ahí no se miran las pausas ni las sesiones hechas).
  */
-export function rehacerPlan({ anterior, macro, respuestas, derivados, indice, hoy, ritmo = null, historial = [], yaEntreno = false, noPuedoAntes = null }) {
+export function rehacerPlan({ anterior, macro, respuestas, derivados, indice, hoy, ritmo = null, historial = [], yaEntreno = false, noPuedoAntes = null, entrenadas = null, seguirSemana = false }) {
+  const todo = arguments[0], cambiaObjetivo = Boolean(anterior?.objetivo && anterior.objetivo !== 'importado' && macro && derivados.objetivo !== anterior.objetivo);
+  const pausa = anterior && entrenadas && !cambiaObjetivo ? pausaDe({ plan: anterior, hoy, entrenadas }) : null;
+  if (pausa) {
+    const r = planTrasPausa(anterior, pausa, { hoy, indice, respuestas, bloque: macro?.actual });
+    if (!r.error) {
+      const sigue = rehacerPlan({ ...todo, anterior: r.plan, macro: macroDelPlan(r.plan, macro, { nivel: derivados.nivel }), entrenadas: null });
+      if (sigue.plan) return { ...sigue, pausa, plan: cargasTrasPausa(sigue.plan, pausa, { indice, respuestas, desde: sigue.lunes || sigue.plan.inicio }) };
+    }
+  }
   const comun = { actual: anterior, macro, respuestas, derivados, indice, hoy, ritmo, historial, noPuedoAntes: noPuedoAntes ?? respuestas.dias_no_puedo ?? [] };
   const nuevo = (extra = {}) => {
     const p = generarPlan({ derivados, respuestas, indice, hoy, ritmo, historial, previo: anterior });
     return { camino: 'nuevo', cambio: p.bloqueado ? null : p.cambio_reparto || null, ...extra };
   };
   if (!anterior) return nuevo();
+  if (cambiaObjetivo && !seguirSemana) {
+    const sigue = semanaDe(anterior, hoy) ? rehacerPlan({ ...todo, seguirSemana: true }) : null;
+    return nuevo({ objetivo: { antes: anterior.objetivo, despues: derivados.objetivo, puedeSeguir: sigue?.camino === 'mitad' } });
+  }
   const elegir = bloqueAElegir(anterior, hoy, { yaEntreno });
   if (elegir) {
     const r = armarBloque({ ...comun, rehacer: true, desde: elegir.desde });
@@ -71,6 +91,11 @@ export function rehacerPlan({ anterior, macro, respuestas, derivados, indice, ho
   const bloque = semanaDe(anterior, hoy) && macro?.bloques.find(b => b.n === macro.actual);
   if (!bloque) return nuevo(); // sin bloque en curso no hay temporada que perder
   const lunes = lunesDesde(sumarDias(hoy, 1));
+  // Nada hecho en el bloque: el mismo bloque, desde la semana 1. Lo que queda de esta semana se conserva.
+  if (entrenadas && !cambiaObjetivo && !entrenadas.some(f => f >= anterior.inicio && f <= hoy)) {
+    const r = armarBloque({ ...comun, rehacer: true, desde: lunes });
+    if (!r.bloqueado) return { camino: 'elegir', ...r, plan: { ...r.plan, bloque: bloque.n }, sinSesiones: true, cambio: r.plan.cambio_reparto || null };
+  }
   if (!anterior.dias.some(d => d.fecha >= lunes && d.semana && d.ejercicios?.length)) {
     const disp = bloqueSiguienteDisponible(anterior, hoy);
     const r = disp ? armarBloque({ ...comun, rehacer: false, desde: disp.desde }) : null;
@@ -79,7 +104,11 @@ export function rehacerPlan({ anterior, macro, respuestas, derivados, indice, ho
   }
   const base = generarPlan({ derivados, respuestas, indice, hoy: lunes, ritmo, historial, previo: anterior });
   if (base.bloqueado) return nuevo();
-  const rehecho = rehacerDesde(anterior, aplicarFase(base, bloque, { minutos: derivados.duracion_min, ritmo }), lunes);
-  if (rehecho?.cambiados) return { camino: 'mitad', plan: rehecho.plan, bloque, lunes, cambio: base.cambio_reparto || null };
+  const conFase = aplicarFase(base, bloque, { minutos: derivados.duracion_min, ritmo });
+  const reparte = cambianLosDias(anterior, conFase), rehecho = reparte ? repartirDesde(anterior, conFase, lunes) : rehacerDesde(anterior, conFase, lunes);
+  if (rehecho?.cambiados) {
+    if (cambiaObjetivo) Object.assign(rehecho.plan, { objetivo: derivados.objetivo, bloque: bloque.n, fase: rehecho.plan.fase || bloque.fase });
+    return { camino: 'mitad', plan: rehecho.plan, bloque, lunes, ...(reparte ? { reparte } : {}), cambio: base.cambio_reparto || null };
+  }
   return nuevo({ reinicia: true });
 }

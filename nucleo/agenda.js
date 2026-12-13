@@ -12,6 +12,9 @@ export const diaSemana = iso => new Date(iso + 'T12:00:00Z').getUTCDay();
 export const nombreDia = iso => NOMBRES[diaSemana(iso)];
 const lunesDe = iso => sumarDias(iso, -((diaSemana(iso) + 6) % 7));
 
+/** El día que agrega "Esta semana tengo tiempo" (nucleo/semana-con-tiempo.js): no es parte del reparto del plan. */
+export const esDiaExtra = d => String(d?.plantilla || '').startsWith('extra_');
+
 /** Grupo muscular de un día del plan, para no repetirlo en días seguidos. */
 export function familia(plantilla) {
   // Una sesión libre no tiene plantilla: la cuenta la devuelve en null (no undefined) y al día siguiente Entrenar no abría.

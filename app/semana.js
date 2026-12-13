@@ -12,6 +12,7 @@ import { minutosDe } from './ritmo.js';
 import { avisoCheckin } from './checkin.js';
 import { tarjetaTemporada, tarjetaDescarga, enlazarTemporada } from './temporada.js';
 import { abrirArmarBloque } from './armar-bloque.js';
+import { estaSemanaHtml, enlazarEstaSemana } from './esta-semana.js';
 import { semanaDe } from '../nucleo/ciclos.js';
 import { grupos, etiquetaSuperserie } from '../nucleo/superseries.js';
 import { miniatura } from './imagenes.js';
@@ -91,6 +92,7 @@ export function vistaSemana(ir) {
       <ul class="ejercicios">${x.ejercicios.map((e, k, todos) => { const g = grupos(todos)[k]; return `<li class="con-mini${g ? ` en-superserie ss-${g.letra}` : ''}">${indice.porId.has(e.ejercicio_id) ? `<button type="button" class="ej-semana" data-ficha="${e.ejercicio_id}">${miniatura(e.ejercicio_id, 'miniatura chica')}` : '<span class="ej-semana"><span class="miniatura chica vacia" aria-hidden="true"></span>'}<span class="nombre">${g ? `<span class="chip-ss">${etiquetaSuperserie(g)}</span>` : ''}${esc(e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || '')}</span>${indice.porId.has(e.ejercicio_id) ? '</button>' : '</span>'}<span class="presc">${esc(presc(e))}</span>${e.nota && !/^Elige un peso/.test(e.nota) ? `<span class="detalle">${esc(e.nota)}</span>` : ''}</li>`; }).join('')}</ul>
       ${hechas.has(x.fecha) ? '' : `<button type="button" class="boton" data-dia-opciones="${x.fecha}" aria-haspopup="dialog">Mover o faltar</button>`}
     </section>`).join('')}
+    ${estaSemanaHtml()}
     <section class="tarjeta">
       <h3>Agendar con mi calendario</h3>
       <p class="pequeno suave">En Google Calendar: Configuración → tu calendario → "Dirección secreta en formato iCal", o Exportar. Descarga el archivo .ics y súbelo aquí. Se lee en este teléfono; no se guarda ni se envía.</p>
@@ -125,6 +127,7 @@ export function vistaSemana(ir) {
   enlazarCalendario(() => vistaSemana(ir), { alSoltar: (de, a, celda) => proponerMover(de, a, { volver: celda, alCambiar: alMover }), alTocar: opcionesDelDia });
   raiz.querySelectorAll('[data-dia-opciones]').forEach(b => b.onclick = () => opcionesDelDia(b.dataset.diaOpciones, b));
   enlazarTemporada(() => vistaSemana(ir), abrirArmarBloque);
+  enlazarEstaSemana(alMover);
   $('ver-plan').onclick = () => ir('plan');
   $('semana-volver').onclick = () => ir('miplan');
   raiz.querySelectorAll('[data-ir-checkin]').forEach(b => b.onclick = () => ir('checkin', b.dataset.irCheckin));

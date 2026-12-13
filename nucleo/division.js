@@ -67,7 +67,7 @@ export function divisionDeHistorial(historial, indice, hoy, prioridades = []) {
 
 /** Las semanas normales de un plan (sin la de descarga ni la semana 0), cada una con sus sesiones por fecha. */
 function semanasNormales(plan) {
-  const normales = (plan?.dias || []).filter(d => d.semana >= 1 && d.semana !== plan.semana_descarga && d.ejercicios?.length);
+  const normales = (plan?.dias || []).filter(d => d.semana >= 1 && d.semana !== plan.semana_descarga && d.ejercicios?.length && !String(d.plantilla || '').startsWith('extra_')); // el día extra no es del reparto
   return [...new Set(normales.map(d => d.semana))].map(w => normales.filter(d => d.semana === w).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)));
 }
 
@@ -105,8 +105,16 @@ const mismaSemana = (a, b) => [...a].sort().join() === [...b].sort().join();
  * @param p.hayEquipo  lo mismo mirando solo el lugar y el nivel (para decir si fue el equipo o la lesión)
  * @returns {{ plantillas: string[], cambio: null | { antes: string[], despues: string[], motivo: string, porque: string } }}
  */
-export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, dias, derivados: d, conocidas, porDefecto, hay, hayEquipo = hay, lugar = null }) {
+export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, dias, derivados: d, conocidas, porDefecto, hay, hayEquipo = hay, lugar = null, conOpcionales = null, firmes = dias }) {
   const ref = semanaDeReferencia(previo);
+  // Con días opcionales el reparto sale de cuántos son firmes: los firmes traen la semana completa y los opcionales,
+  // accesorios y prioridades (13 de diciembre de 2026). Si el plan anterior no era así, se muestra el cambio.
+  if (conOpcionales) {
+    if (!ref || mismaSemana(ref.map(x => x.plantilla || ''), conOpcionales)) return { plantillas: [...conOpcionales], cambio: null };
+    const opcionales = dias - firmes;
+    return { plantillas: [...conOpcionales], cambio: { antes: ref.map(x => x.foco || conocidas[x.plantilla]?.foco || 'Sesión'), despues: conOpcionales.map(t => conocidas[t].foco), motivo: ref.length !== dias ? 'dias' : 'opcionales',
+      porque: `Tienes ${firmes} días firmes y ${opcionales} ${opcionales === 1 ? 'opcional' : 'opcionales'}: lo principal va en los firmes, y ${opcionales === 1 ? 'el opcional suma' : 'los opcionales suman'} accesorios y tus prioridades.` } };
+  }
   const todoCuerpo = ref?.every(x => familia(x.plantilla) === 'cuerpo');
   // Un plan anterior en cuerpo completo que la persona entrenó repartido: vuelve a lo que entrenó.
   const recuperado = dias === 3 && todoCuerpo ? divisionDeHistorial(historial, indice, hoy, d.musculos_prioridad) : null;

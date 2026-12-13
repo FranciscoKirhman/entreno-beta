@@ -38,8 +38,18 @@ export const PLANTILLAS = {
   empuje_b: { foco: 'Empuje B', huecos: [['empuje_vertical', 1], ['empuje_horizontal', 1], ['hombro_aislado', 2], ['pecho_aislado', 2], ['triceps', 3], ['core_estabilidad', 3]] },
   tiron_a: { foco: 'Tirón A', huecos: [['tiron_vertical', 1], ['tiron_horizontal', 1], ['hombro_posterior', 2], ['biceps', 2], ['core_antirotacion', 3], ['extension_lumbar', 4]] },
   tiron_b: { foco: 'Tirón B', huecos: [['tiron_horizontal', 1], ['tiron_vertical', 1], ['biceps', 2], ['hombro_posterior', 2], ['core_flexion', 3]] },
+  // Los días opcionales (Francisco, 13 de diciembre de 2026): accesorios y prioridades. Lo principal va en los firmes.
+  opcional_a: { foco: 'Accesorios A', huecos: [['hombro_aislado', 3], ['biceps', 3], ['triceps', 3], ['abduccion', 3], ['core_flexion', 3], ['pantorrilla', 4]] },
+  opcional_b: { foco: 'Accesorios B', huecos: [['hombro_posterior', 3], ['extension_rodilla', 3], ['flexion_rodilla', 3], ['pecho_aislado', 3], ['core_estabilidad', 3], ['aduccion', 4]] },
+  opcional_c: { foco: 'Accesorios C', huecos: [['biceps', 3], ['triceps', 3], ['hombro_aislado', 3], ['extension_cadera', 3], ['core_antirotacion', 3], ['pantorrilla', 4]] },
+  opcional_d: { foco: 'Accesorios D', huecos: [['pecho_aislado', 3], ['hombro_posterior', 3], ['abduccion', 3], ['flexion_rodilla', 3], ['core_flexion', 3], ['extension_lumbar', 4]] },
 };
 
+// Los músculos grandes que los días firmes trabajan dos veces por semana, con los movimientos que los cubren.
+export const CUBRE_FIRME = {
+  pecho: ['empuje_horizontal', 'pecho_aislado'], espalda: ['tiron_horizontal', 'tiron_vertical'], cuadriceps: ['extension_rodilla', 'sentadilla', 'unilateral_pierna'],
+  femoral: ['flexion_rodilla', 'bisagra'], gluteo: ['extension_cadera', 'bisagra', 'unilateral_pierna'],
+};
 export const SEMANAS = {
   2: ['cuerpo_a', 'cuerpo_b'],
   3: ['cuerpo_a', 'cuerpo_b', 'cuerpo_c'],
@@ -396,31 +406,24 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   };
   // El reparto de la semana: se mantiene el del plan anterior salvo que algo lo exija, y si cambia queda el antes, el
   // después y el porqué en el plan, para que la app lo muestre y pida el sí (nucleo/division.js, repartoDeLaSemana).
-  const reparto = repartoDeLaSemana({ previo, historial, indice, hoy, dias: dias.length, derivados: d, conocidas: PLANTILLAS,
+  // Con días opcionales, los firmes solos hacen la semana completa (cada músculo grande dos veces) y los opcionales suman
+  // accesorios y prioridades: faltar a uno no deja nada importante sin entrenar.
+  const firmes = Math.min(d.dias_firmes, dias.length), flexible = firmes < dias.length;
+  const conAccesorios = Object.keys(PLANTILLAS).filter(t => t.startsWith('opcional_') && new Set(PLANTILLAS[t].huecos.map(([p]) => p)
+    .filter(p => indice.ejercicios.some(e => e.patron === p && tieneEquipo(e, equipo) && nivelAlcanza(d.nivel, e.nivel_minimo) && !prohibidos.has(e.id) && !cargaZonaBloqueada(e, bloqueadas)))).size >= 3);
+  // Sin equipo para accesorios (solo el cuerpo), el opcional repite una sesión de cuerpo completo.
+  const deFirmes = SEMANAS[Math.max(2, firmes)].slice(0, firmes);
+  const conOpcionales = flexible ? [...deFirmes, ...[...conAccesorios, ...['cuerpo_c', 'cuerpo_a', 'cuerpo_b', 'torso_a', 'pierna_a', 'torso_b', 'pierna_b'].filter(t => !deFirmes.includes(t))].slice(0, dias.length - firmes)] : null;
+  const reparto = repartoDeLaSemana({ conOpcionales, firmes, previo, historial, indice, hoy, dias: dias.length, derivados: d, conocidas: PLANTILLAS,
     porDefecto: SEMANAS[Math.max(2, dias.length)].slice(0, dias.length), hay: alcanza(true), hayEquipo: alcanza(false), lugar: lugar.nombre || null });
-  let plantillas = reparto.plantillas;
   const fija = semanaTipo?.length === dias.length && semanaTipo.every(t => PLANTILLAS[t]);
-  if (fija) plantillas = [...semanaTipo];
-  // Los días que no son firmes van al final de la semana: que ahí no quede una sesión de pierna (si se salta, se pierde
-  // la sentadilla, el hip thrust o el peso muerto de la semana). Se rota la semana sin cambiar el orden entre sesiones.
-  if (!fija && d.dias_firmes < plantillas.length) {
-    const rotada = k => [...plantillas.slice(k), ...plantillas.slice(0, k)];
-    // La rotación con menos días de pierna entre los opcionales (con 4 días y 2 firmes no hay una sin ninguna).
-    const piernas = k => rotada(k).slice(d.dias_firmes).filter(t => t.startsWith('pierna')).length;
-    const k = plantillas.map((_, j) => j).sort((a, b) => piernas(a) - piernas(b) || a - b)[0];
-    if (k > 0 && piernas(k) < piernas(0)) {
-      plantillas = rotada(k);
-      // Después de rotar, la A va antes que la B: la semana del ejemplo quedaba Pierna A, Torso B, Pierna B, Torso A y
-      // confundía (13 de diciembre de 2026). Se cambian de lugar solo las del mismo tipo, así el orden entre pierna y
-      // torso no se toca, y el día firme pasa a ser la A.
-      const familia = t => t.match(/^(.+)_[abc]$/)?.[1];
-      for (const f of new Set(plantillas.map(familia).filter(Boolean))) {
-        const lugares = plantillas.map((t, j) => (familia(t) === f ? j : -1)).filter(j => j >= 0);
-        const enOrden = lugares.map(j => plantillas[j]).sort();
-        lugares.forEach((j, n) => { plantillas[j] = enOrden[n]; });
-      }
-    }
-  }
+  const esOpcional = t => String(t).startsWith('opcional_');
+  let plantillas = reparto.plantillas;
+  if (fija) plantillas = flexible ? [...semanaTipo].sort((a, b) => Number(esOpcional(a)) - Number(esOpcional(b))) : [...semanaTipo];
+  // Los firmes quedan en los días mejor repartidos de la semana y los opcionales en los que sobran. Van primero en la
+  // lista para elegir sus ejercicios antes; el calendario los ordena por fecha.
+  const diasFirmes = flexible ? elegirDias(firmes, [0, 1, 2, 3, 4, 5, 6].filter(x => !dias.includes(x))) : dias;
+  const diasOrden = flexible ? [...diasFirmes, ...dias.filter(x => !diasFirmes.includes(x))] : dias;
 
   // Zonas prioritarias: un aislado extra en los días que ya trabajan esa zona.
   const extras = new Map();
@@ -429,6 +432,12 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   for (const [i, m] of d.musculos_prioridad.entries()) {
     const patron = EXTRA_POR_MUSCULO[m];
     if (!patron) continue;
+    // Con días opcionales, lo extra de una prioridad va ahí (en dos, si los hay).
+    const opcionales = plantillas.filter(esOpcional);
+    if (opcionales.length) {
+      for (const t of new Set([opcionales[i % opcionales.length], opcionales[(i + 1) % opcionales.length]])) extras.set(t, [...(extras.get(t) || []), [patron, 2]]);
+      continue;
+    }
     // En la semana repartida lo extra va en el otro día que puede recibirlo, no dos veces el mismo movimiento en uno: así
     // cada prioridad se trabaja dos veces por semana. Las tres primeras entran antes que las demás.
     if (repartida) {
@@ -523,7 +532,8 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   };
 
   const plantillaDias = plantillas.map((t, i) => {
-    const huecos = [...PLANTILLAS[t].huecos, ...(extras.get(t) || [])];
+    const sumados = new Set((extras.get(t) || []).map(([p]) => p));
+    const huecos = [...PLANTILLAS[t].huecos.filter(([p]) => !esOpcional(t) || !sumados.has(p)), ...(extras.get(t) || [])];
     const usadosDia = new Set();
     let ejercicios = [];
     for (const [patron, prioridad] of huecos.sort((a, b) => a[1] - b[1])) {
@@ -554,7 +564,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       || (a.prioridad === 1 ? (usoHistorial.get(b.ej.id) || 0) - (usoHistorial.get(a.ej.id) || 0) : 0));
     ejercicios = juntarSuperseries(ejercicios);
     return {
-      plantilla: t, foco: PLANTILLAS[t].foco, dia_semana: dias[i], firme: i < d.dias_firmes,
+      plantilla: t, foco: PLANTILLAS[t].foco, dia_semana: diasOrden[i], firme: i < firmes,
       ejercicios: ejercicios.map(({ ej, prioridad, superserie }, orden) => ({ ...armar(ej, prioridad, orden, orden === 0 && prioridad === 1 && ej.tipo === 'compuesto'), ...(superserie ? { superserie } : {}) })),
     };
   });
@@ -584,7 +594,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   // y pierna permitidos: antes quedaban días de 23 minutos con tríceps y core.
   const adaptados = [];
   for (const x of plantillaDias) {
-    if (!bloqueadas.size || x.ejercicios.some(e => indice.porId.get(e.ejercicio_id)?.tipo === 'compuesto')) continue;
+    if (!bloqueadas.size || esOpcional(x.plantilla) || x.ejercicios.some(e => indice.porId.get(e.ejercicio_id)?.tipo === 'compuesto')) continue;
     for (const patron of ['tiron_horizontal', 'sentadilla', 'bisagra', 'tiron_vertical', 'unilateral_pierna', 'extension_cadera']) {
       if (x.ejercicios.filter(e => indice.porId.get(e.ejercicio_id)?.tipo === 'compuesto').length >= 3) break;
       const ej = elegir(patron, new Set(x.ejercicios.map(e => e.ejercicio_id)), 2);
@@ -846,6 +856,48 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       if (!puesto) sinLugar.add(m);
     }
   }
+  // Con días opcionales, los firmes solos trabajan cada músculo grande dos veces por semana (13 de diciembre de 2026). Si
+  // los recortes dejaron uno en un solo día firme, suma un ejercicio de 2 series en otro; el tiempo sale de los accesorios.
+  const firmesCon = m => conSemana.filter(x => x.firme && x.ejercicios.some(e => musculosDe(e).includes(m)));
+  const sostiene = (x, e) => flexible && x.firme && Object.keys(CUBRE_FIRME).some(m => musculosDe(e).includes(m)
+    && firmesCon(m).length <= 2 && x.ejercicios.filter(y => musculosDe(y).includes(m)).length === 1);
+  if (flexible) for (const [m, patrones] of Object.entries(CUBRE_FIRME)) {
+    const sinEl = conSemana.filter(x => x.firme && !firmesCon(m).includes(x)).sort((a, b) => estimar(a.ejercicios) - estimar(b.ejercicios));
+    for (const x of sinEl) {
+      if (firmesCon(m).length >= 2) break;
+      const usados = new Set(x.ejercicios.map(e => e.ejercicio_id));
+      const ej = patrones.map(p => elegir(p, usados)).find(e => e?.musculos_primarios.includes(m));
+      if (!ej) continue;
+      const nuevo = { ...armar(ej, 2, x.ejercicios.length), series: 2 };
+      let lista = [...x.ejercicios, nuevo];
+      // En sesiones cortas va en superserie con un accesorio de otro músculo, como los demás.
+      const socio = d.duracion_min <= 60 && ej.tipo !== 'compuesto' && lista.find(e => e !== nuevo && !e.superserie && ['aislamiento', 'core'].includes(porId.get(e.ejercicio_id).tipo) && !musculosDe(e).includes(m));
+      const letra = socio && 'ABCDEFGH'.split('').find(l => !lista.some(e => e.superserie === l));
+      if (letra) { nuevo.superserie = letra; lista = juntarSuperseries(lista.map(e => (e === socio ? { ...e, superserie: letra } : e))); }
+      while (estimar(lista, 10) > d.duracion_min) {
+        const puede = lista.filter(e => e.ejercicio_id !== nuevo.ejercicio_id && !unicoCore(lista, e) && !sostiene(x, e));
+        const e = puede.filter(y => y.series > 2 && !esBasico(y)).sort((a, b) => b.prioridad - a.prioridad || b.orden - a.orden)[0]
+          || puede.filter(y => y.prioridad >= 2 && !favoritos.has(y.ejercicio_id)).sort((a, b) => b.prioridad - a.prioridad || b.orden - a.orden)[0]
+          || lista.filter(y => y !== nuevo && y.series > 2).sort((a, b) => b.series - a.series || b.orden - a.orden)[0];
+        if (!e && lista.some(y => y.descanso_seg > 90)) { lista = lista.map(y => ({ ...y, descanso_seg: Math.min(y.descanso_seg, 90) })); continue; }
+        if (!e) break;
+        lista = e.series > 2 ? lista.map(y => (y === e ? { ...y, series: y.series - 1 } : y)) : lista.filter(y => y !== e);
+      }
+      if (estimar(lista, 10) > d.duracion_min) continue;
+      x.ejercicios = lista;
+    }
+  }
+  // Si con eso un músculo pasa el límite que el validador rechaza, baja primero en los días opcionales.
+  if (flexible) for (let vuelta = 0; vuelta < 40; vuelta++) {
+    const v = volumenTope(), m = CONTADOS.find(k => (v[k] || 0) > duro);
+    if (!m) break;
+    const t = (m === 'hombro' ? trabajan(m) : tocan(m)).filter(({ x, e }) => e.series > 2 || (x.ejercicios.length > 2 && !sostiene(x, e) && !favoritos.has(e.ejercicio_id)))
+      .sort((a, b) => Number(a.x.firme) - Number(b.x.firme) || aporta(b.e, m) - aporta(a.e, m) || b.e.series - a.e.series || b.e.prioridad - a.e.prioridad)[0];
+    if (!t) break;
+    if (t.e.series > 2) t.e.series--; else t.x.ejercicios = t.x.ejercicios.filter(e => e !== t.e);
+  }
+  // Lo que sostiene esa segunda vez no es lo que sale al ajustar cada día al tiempo.
+  const sostienen = new Set(conSemana.flatMap(x => x.ejercicios.filter(e => sostiene(x, e)).map(e => `${x.plantilla}|${e.ejercicio_id}`)));
   // La única pantorrilla de la semana, si es prioridad, no es lo primero que sale al ajustar el tiempo.
   const pantorrillas = conSemana.flatMap(x => x.ejercicios).filter(e => musculosDe(e).includes('pantorrilla'));
   const unicaPantorrilla = e => prioritario('pantorrilla') && pantorrillas.length === 1 && pantorrillas[0].ejercicio_id === e.ejercicio_id;
@@ -902,13 +954,14 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     while (minutosDia({ ...dia, cardio: null }) > d.duracion_min && dia.ejercicios.length) {
       const protegido = e => (r.favoritos || []).includes(e.ejercicio_id) || (indice.porId.get(e.ejercicio_id)?.musculos_primarios || []).some(m => (r.musculos_prioridad || []).includes(m));
       const candidatos = dia.ejercicios.filter(e => !favoritos.has(e.ejercicio_id) || e.series > 2); // con 2 series, lo siguiente es sacarlo: un favorito se queda
-      const resguardo = e => (protegido(e) || (principalDe.get(dia.plantilla) === e.ejercicio_id && e.series > 3 && d.nivel === 'avanzado') ? 1 : 0);
+      const sosten = e => sostienen.has(`${dia.plantilla}|${e.ejercicio_id}`);
+      const resguardo = e => (protegido(e) || sosten(e) || (principalDe.get(dia.plantilla) === e.ejercicio_id && e.series > 3 && d.nivel === 'avanzado') ? 1 : 0);
       const lista = candidatos.length ? candidatos : dia.ejercicios;
       const prio = e => (unicoCore(dia.ejercicios, e) || unicaPantorrilla(e) ? 1.5 : esLumbar(e) && d.duracion_min >= 60 ? 2.5 : e.prioridad);
       let ultimo = [...lista].sort((a, b) => resguardo(a) - resguardo(b) || prio(b) - prio(a) || b.orden - a.orden)[0];
       // Antes de sacar un básico, el único core del día o algo que deja un músculo bajo su piso, se le quita una serie a
       // otro que tenga más de 2 (el primero del día, si hace falta).
-      if (ultimo.series <= 2 && (esBasico(ultimo) || unicoCore(dia.ejercicios, ultimo) || dejaBajoPiso(ultimo))) ultimo = [...lista].filter(e => e.series > 2).sort((a, b) => b.orden - a.orden)[0] || ultimo;
+      if (ultimo.series <= 2 && (esBasico(ultimo) || sosten(ultimo) || unicoCore(dia.ejercicios, ultimo) || dejaBajoPiso(ultimo))) ultimo = [...lista].filter(e => e.series > 2).sort((a, b) => b.orden - a.orden)[0] || ultimo;
       // Antes que dejar un ejercicio en 1 serie (que casi no aporta), se saca.
       if (ultimo.series > 2) ultimo.series--;
       else dia.ejercicios.splice(dia.ejercicios.indexOf(ultimo), 1);
@@ -953,7 +1006,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     inicio: lunes, semanas: 4, semana_descarga: 4,
     objetivo: d.objetivo, estructura: 'fija', generado_por: 'reglas',
     lugar: lugar.nombre || null,
-    justificacion: [justificacion(d, dias, plantillas, bloqueadas),
+    justificacion: [justificacion(d, dias, plantillas, bloqueadas, diasFirmes),
       fraseBasico,
       adaptados.length ? `${[...new Set(adaptados)].join(' y ')} ${adaptados.length > 1 ? 'suman' : 'suma'} espalda y pierna, porque la lesión deja fuera sus ejercicios grandes.` : '',
       pesados.size ? `Sin subir en las últimas 4 semanas, van en un rango más pesado (5 a 8): ${[...pesados].join(', ')}.` : ''].filter(Boolean).join(' '),
@@ -1069,10 +1122,10 @@ export const NOMBRE_ZONA = {
 };
 const nombres = ids => [...ids].map(z => NOMBRE_ZONA[z] || z).join(', ');
 
-function justificacion(d, dias, plantillas, bloqueadas) {
+function justificacion(d, dias, plantillas, bloqueadas, diasFirmes = dias) {
   const partes = [
     `Plan de 4 semanas para ${{ ganar_musculo: 'ganar músculo', ganar_fuerza: 'ganar fuerza', bajar_grasa: 'bajar grasa sin perder músculo', recomposicion: 'bajar grasa y ganar músculo', salud: 'salud general', deporte: 'rendir en tu deporte', volver: 'volver a entrenar' }[d.objetivo] || d.objetivo}, nivel ${d.nivel}.`,
-    `${dias.length} días: ${dias.map(x => NOMBRE_DIA[x]).join(', ')}${d.dias_firmes < dias.length ? `; los primeros ${d.dias_firmes} son firmes y el resto opcionales` : ''}.`,
+    `${dias.length} días: ${dias.map(x => NOMBRE_DIA[x]).join(', ')}${diasFirmes.length < dias.length ? `; firmes: ${diasFirmes.map(x => NOMBRE_DIA[x]).join(' y ').replace(/ y (?=.* y )/g, ', ')}, y ${dias.length - diasFirmes.length === 1 ? 'el otro es opcional' : 'los demás son opcionales'}` : ''}.`,
     `Cada músculo entre ${d.series_rango[0]} y ${d.series_rango[1]} series a la semana${d.musculos_prioridad.length ? `, más en ${nombres(d.musculos_prioridad)}` : ''}.`,
     'La carga sube solo cuando completas todas las series en el tope de repeticiones. La semana 4 es de descarga.',
   ];

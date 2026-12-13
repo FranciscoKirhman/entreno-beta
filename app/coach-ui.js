@@ -6,6 +6,7 @@
 // hice" (alternativas con la semana a la vista antes de aceptar) o "Revisar después" (vuelve a preguntar mañana).
 // Se ve como Mensajes (docs/36-coach-estilo-apple.md, app/coach.css): cabecera con la cara del coach, saludo con lo de
 // hoy, campo redondo con ＋ (herramientas, app/herramientas-coach.js) y lo escrito sin señal queda en espera.
+import { pausaActual } from './esta-semana.js';
 import { propuestaChatHtml, confirmarCambioChat } from './propuesta-chat.js';
 import { E, R, guardar, esc, $, ctxNucleo, cambiarPlan, hoy, avisar, IMAGENES, indice, recordarReemplazo } from './comun.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
@@ -515,6 +516,7 @@ export function revisarSemanaSiToca() {
 /** La semana del bloque que terminó, si quedó a medias, con lo que conviene (nucleo/semana-a-medias.js). */
 function semanaMedias() {
   if (!E.plan?.dias?.length || !Array.isArray(E.sesiones)) return null;
+  if (pausaActual()) return null; // después de una semana sin entrenar manda la regla de las pausas
   const c = ctxNucleo();
   return semanaAMedias({ plan: E.plan, sesiones: E.sesiones, bienestar: E.bienestar || {}, marcas: E.marcasPlan || {}, hoy: c.hoy, indice, respuestas: c.respuestas || {}, hechas: c.hechas, descartadas: E.sobrecargaNo || {} });
 }
@@ -530,6 +532,17 @@ export function proponerSemanaAMediasSiToca() {
   // Solo vale la de la semana que acaba de terminar: los botones de una anterior ya hablan de días que pasaron.
   for (const m of E.chat) if (m.tipo === 'semana_a_medias') m.opciones = null;
   E.chat.push({ rol: 'coach', app: true, tipo: 'semana_a_medias', clave: p.clave, texto: p.texto, opciones: p.opciones });
+  if (!$('vista-coach')?.isConnected) { E.chatSinLeer = true; marcarNovedadCoach(); }
+  guardar();
+  return true;
+}
+/** Al volver de una pausa, el coach propone cómo retomar (nucleo/pausas.js). Una vez por semana; la tarjeta de Entrenar lo repite. */
+export function proponerPausaSiToca() {
+  if (!Array.isArray(E.chat)) return false;
+  const p = pausaActual();
+  if (!p || E.chat.some(m => m.clave === p.clave)) return false;
+  for (const m of E.chat) if (['pausa', 'semana_a_medias'].includes(m.tipo)) m.opciones = null; // los de antes ya no valen
+  E.chat.push({ rol: 'coach', app: true, tipo: 'pausa', clave: p.clave, texto: `${p.titulo}. ${p.texto}`, opciones: p.opciones });
   if (!$('vista-coach')?.isConnected) { E.chatSinLeer = true; marcarNovedadCoach(); }
   guardar();
   return true;
@@ -966,8 +979,8 @@ function burbuja(m, i) {
   const calendario = m.calendario?.dias?.length ? calendarioChatHtml(m.calendario, i, Boolean(m.opciones?.length)) : '';
   const semana = m.semana?.length ? `<ul class="semana-chat">${m.semana.map(d => `<li class="${d.libre ? 'libre' : d.cambio ? 'cambia' : ''}"><span class="num">${esc(diaCorto(d.fecha))}</span><strong>${esc(d.foco)}</strong>${d.cambio ? `<small>${esc(d.cambio)}</small>` : ''}</li>`).join('')}</ul>` : '';
   // Las notas de una sesión y la revisión semanal se escribieron solas: llevan su etiqueta y el mismo formato del coach.
-  const etiqueta = m.tipo === 'sesion' ? 'Tu sesión' : m.tipo === 'nota' ? 'Nota de la sesión' : m.tipo === 'revision' ? 'Revisión semanal' : m.tipo === 'descarga' ? 'Propuesta de descarga' : m.tipo === 'semana_a_medias' ? 'Semana a medias' : '';
-  const cabeza = etiqueta ? `<span class="tipo-mensaje">${icono(m.tipo === 'revision' || m.tipo === 'descarga' || m.tipo === 'semana_a_medias' ? 'calendario' : m.tipo === 'sesion' ? 'pesa' : 'lapiz', 'icono icono-chico')} ${etiqueta}${m.porEnviar ? ` · ${esperaTexto()}` : ''}</span>` : '';
+  const etiqueta = m.tipo === 'sesion' ? 'Tu sesión' : m.tipo === 'nota' ? 'Nota de la sesión' : m.tipo === 'revision' ? 'Revisión semanal' : m.tipo === 'descarga' ? 'Propuesta de descarga' : m.tipo === 'semana_a_medias' ? 'Semana a medias' : m.tipo === 'pausa' ? 'De vuelta' : '';
+  const cabeza = etiqueta ? `<span class="tipo-mensaje">${icono(m.tipo === 'revision' || m.tipo === 'descarga' || m.tipo === 'semana_a_medias' || m.tipo === 'pausa' ? 'calendario' : m.tipo === 'sesion' ? 'pesa' : 'lapiz', 'icono icono-chico')} ${etiqueta}${m.porEnviar ? ` · ${esperaTexto()}` : ''}</span>` : '';
   // Lo escrito sin señal: el mensaje queda a la vista, más tenue, con "En espera" debajo.
   const espera = m.porEnviar && !etiqueta ? `<span class="estado-envio">En espera · ${esperaTexto()}</span>` : '';
   return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja ${m.rol}${etiqueta ? ' automatico' : ''}${espera ? ' en-espera' : ''}${m.propuesta ? ' con-propuesta' : ''}">${cabeza}<div class="texto-chat">${m.rol === 'coach' || etiqueta ? textoRico(m.texto, { conservarGuiones: m.rol !== 'coach' }) : esc(m.texto)}${m.enlace ? ` <a class="enlace" href="${esc(m.enlace)}" target="_blank" rel="noopener">Ver videos</a>` : ''}</div>${m.rol === 'coach' ? mencionadosHtml(m.texto) : ''}${calendario}${semana}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado, recien: aplicadasRecien.delete(m) }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${m.deshacer ? '<button type="button" class="enlace deshacer-chat" data-deshacer>Deshacer</button>' : ''}${m.sugerencias?.length && i === E.chat.length - 1 ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia">${esc(x)}</button>`).join('')}</div>` : ''}</div>${espera}`;

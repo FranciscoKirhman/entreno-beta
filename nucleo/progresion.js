@@ -5,6 +5,7 @@ import { esAsistido, comoLastre, PASO_LASTRE } from './catalogo.js';
 import { calidadPermiteSubir } from './notas.js';
 import { queCede, quedoPesado } from './bajo-rango.js';
 import { faseSemana } from './mesociclo.js';
+import { esDiaExtra } from './agenda.js';
 
 /** Kilos con coma decimal, como se escriben en Chile. */
 const kg = x => `${String(x).replace('.', ',')} kg`;
@@ -239,6 +240,8 @@ export function ajustarTrasSesion({ plan, fecha, series, indice, lugar = null, h
   const cambios = [];
   if (!Array.isArray(nuevo?.dias)) return { plan: nuevo, cambios };
   const delDia = nuevo.dias.find(d => d.fecha === fecha) || null;
+  // El día extra de "Esta semana tengo tiempo" no sube cargas por sí solo (Francisco, 13 de diciembre de 2026).
+  if (esDiaExtra(delDia)) return { plan: nuevo, cambios };
   const porEj = new Map();
   for (const s of series || []) if (s.ejercicio_id) { if (!porEj.has(s.ejercicio_id)) porEj.set(s.ejercicio_id, []); porEj.get(s.ejercicio_id).push(s); }
   const descarga = d => d.semana != null && d.semana === nuevo.semana_descarga;
@@ -382,6 +385,8 @@ export function ajusteAdherencia(adherencias, energias = [], hayDolor = false) {
 export function ajustarSemana({ plan, semana, registros, historialSemanas = {}, subidas = new Set(), indice, lugar, calidades = {}, aceptar = null, correccion = 0 }) {
   const nuevo = structuredClone(plan);
   const cambios = [], resultados = [];
+  const fechasExtra = new Set(plan.dias.filter(esDiaExtra).map(d => d.fecha)); // tampoco cuentan en la revisión de la semana
+  registros = registros.filter(s => !fechasExtra.has(s.fecha));
   const descarga = semana + 1 === plan.semana_descarga; // la descarga mantiene la carga
   const siguiente = nuevo.dias.filter(x => x.semana === semana + 1);
   const vistos = new Set();

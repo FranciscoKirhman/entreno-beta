@@ -4,6 +4,7 @@ import { feedHtml, enlazarFeed, modeloFeed } from './feed.js';
 import { E, esc, $, fechaCorta, indice, guardar, D, ahora, mostrarMensaje, hoy } from './comun.js';
 import { checklist } from '../nucleo/suplementos.js';
 import { avisoCheckin } from './checkin.js';
+import { avisoPausa, enlazarPausa } from './esta-semana.js';
 import { avisoDescargaCorto, avisoBloqueSiguiente, bloqueElegido } from './temporada.js';
 import { abrirArmarBloque } from './armar-bloque.js';
 import { descansoHtml } from './estados-visuales.js';
@@ -138,12 +139,15 @@ export function vistaEntrenar(ir) {
   const semana = (plan?.dias || []).filter(d => d.fecha >= desde && d.fecha <= hasta);
   const sups = checklist(E.suplementos, E.tomas, s.f, ahora());
   const fecha = new Date(s.f + 'T12:00:00Z').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  // Al volver de una pausa primero se decide cómo retomar: hasta entonces no se ofrece armar el bloque siguiente.
+  const pausa = s.enCurso ? '' : avisoPausa();
   $('app').innerHTML = `<div id="vista-entrenar">
     <h1 class="sr-only">Entrenar</h1>
     <span class="sobretitulo">${esc(fecha)}</span>
     ${propuestasHtml({ enCurso: s.enCurso })}
+    ${pausa}
     ${hoyHtml(s)}
-    ${avisoBloqueSiguiente()}
+    ${pausa ? '' : avisoBloqueSiguiente()}
     ${filaHistoriasHtml()}
     <div class="entrenar-herramientas"><button type="button" class="boton" id="abrir-rutinas" aria-expanded="${rutinasAbiertas}" aria-controls="rutinas-panel">Rutinas</button><button type="button" class="boton" id="sesion-vacia">Sesión vacía</button></div>
     <div id="rutinas-panel" class="rutinas-panel" ${rutinasAbiertas ? '' : 'hidden'}><h2 class="titulo-seccion">Rutinas</h2>
@@ -196,6 +200,7 @@ export function vistaEntrenar(ir) {
   $('abrir-revision')?.addEventListener('click', () => ir('coach', { revisar: true }));
   raiz.querySelectorAll('[data-ir-checkin]').forEach(b => b.onclick = () => ir('checkin', b.dataset.irCheckin));
   raiz.querySelectorAll('[data-ir-semana]').forEach(b => b.onclick = () => ir('semana'));
+  enlazarPausa(() => vistaEntrenar(ir));
   raiz.querySelector('[data-bloque-asi]')?.addEventListener('click', () => { bloqueElegido(); vistaEntrenar(ir); });
   raiz.querySelector('[data-bloque-siguiente]')?.addEventListener('click', ev => abrirArmarBloque({ volver: ev.currentTarget, alConfirmar: () => ir('semana') }));
   $('carpeta-plan').onclick = () => { planAbierto = !planAbierto; vistaEntrenar(ir); $('carpeta-plan')?.focus(); };

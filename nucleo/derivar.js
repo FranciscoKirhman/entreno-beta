@@ -69,7 +69,8 @@ export function derivar(r, cuestionario, hoy) {
   const rir = typeof rirObj === 'number' ? { compuestos: rirObj, aislamiento: rirObj } : rirObj;
 
   const diasMeta = Math.max(2, Math.min(7, Number(r.dias_meta) || 3));
-  const diasFirmes = Math.max(1, Math.min(diasMeta, Number(r.dias_firmes) || diasMeta));
+  // Siempre al menos 2 firmes: con menos, los músculos grandes no alcanzan a entrenarse dos veces por semana.
+  const diasFirmes = Math.max(2, Math.min(diasMeta, Number(r.dias_firmes) || diasMeta));
   const duracion = Number(r.duracion_min) || 60;
 
   return {

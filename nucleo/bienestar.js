@@ -41,7 +41,7 @@ export const TEXTO_RECOMENDACION = {
 /** Aplica la recomendación a los ejercicios de la sesión de hoy. */
 export function ajustarSesion(ejercicios, recomendacion) {
   if (recomendacion === 'liviana') return ejercicios.map(e => ({ ...e, rir: masReserva(e.rir, 2) }));
-  if (recomendacion === 'corta') return ejercicios.filter(e => e.prioridad === 1).map(e => ({ ...e, rir: masReserva(e.rir, 1) }));
+  if (recomendacion === 'corta') return ejercicios.filter(e => e.prioridad === 1).map(e => ({ ...e, series: Math.min(e.series, 3), rir: masReserva(e.rir, 1) })); // acortada: 3 series como máximo
   if (recomendacion === 'descanso_activo') return [];
   return ejercicios;
 }

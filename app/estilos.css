@@ -1007,6 +1007,7 @@ html.deslizando-atras body{overflow-x:clip}
 .revision-botones .boton{flex:1 1 120px;min-height:44px}
 .revision-botones .enlace{min-height:44px;padding:0 6px}
 .semana-chat{list-style:none;margin:10px 0 2px;padding:0;white-space:normal;border-radius:12px;background:var(--fill);overflow:hidden}
+.hoja .semana-chat,.hoja .dos-col{margin-bottom:12px}
 .semana-chat li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:7px 10px;font-size:15px}
 .semana-chat li+li{border-top:1px solid var(--line)}
 .semana-chat .num{flex:0 0 82px;color:var(--ink-muted);font-size:13px;text-transform:capitalize}

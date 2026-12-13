@@ -116,6 +116,13 @@ function pasoNivel(r) {
   };
 }
 
+/** Qué significa lo elegido, en una línea. Siempre quedan al menos 2 firmes (nucleo/derivar.js). */
+function textoDiasFirmes(r) {
+  const meta = Number(r.dias_meta), firmes = Math.max(2, Math.min(Number(r.dias_firmes) || meta, meta)), n = meta - firmes;
+  return n ? `${firmes} firmes con lo principal y ${n} ${n === 1 ? 'opcional' : 'opcionales'} con accesorios y tus prioridades: si no vas a ${n === 1 ? 'ese' : 'esos'}, no pierdes nada importante.`
+    : 'Todos firmes. Si alguno no es seguro, baja el número y queda como opcional.';
+}
+
 function pasoSemana(r) {
   const dur = pregunta('duracion_min').opciones;
   const no = r.dias_no_puedo || [];
@@ -123,6 +130,9 @@ function pasoSemana(r) {
     titulo: 'Días y duración', sub: 'Si no eliges, partimos con 3 días de 60 minutos.',
     html: `<p class="enunciado">¿Cuántos días quieres entrenar?</p>
     <div class="numeros">${[2, 3, 4, 5, 6].map(n => `<button type="button" class="numero-opcion" data-set="dias_meta" data-v="${n}" data-num aria-pressed="${Number(r.dias_meta) === n}">${n}</button>`).join('')}</div>
+    ${Number(r.dias_meta) > 2 ? `<p class="enunciado">¿A cuántos de esos vas seguro?</p>
+    <div class="numeros">${[2, 3, 4, 5, 6].filter(n => n <= Number(r.dias_meta)).map(n => `<button type="button" class="numero-opcion" data-set="dias_firmes" data-v="${n}" data-num aria-pressed="${Math.max(2, Math.min(Number(r.dias_firmes) || Number(r.dias_meta), Number(r.dias_meta))) === n}">${n}</button>`).join('')}</div>
+    <p class="pequeno suave">${textoDiasFirmes(r)}</p>` : ''}
     <p class="enunciado">¿Cuánto dura cada sesión?</p>
     <div class="chips-botones">${dur.map(([o, t]) => `<button type="button" class="chip-opcion" data-set="duracion_min" data-v="${o}" aria-pressed="${String(r.duracion_min) === o}">${esc(t)}</button>`).join('')}</div>
     <p class="enunciado">¿Qué días casi nunca puedes? <span class="suave pequeno">(opcional)</span></p>
@@ -563,6 +573,7 @@ function validarSeccion(ps) {
     const v = R()[p.id];
     let msg = '';
     if (p.id === 'fecha_nacimiento' && v && derivar({ fecha_nacimiento: v }, C, hoy()).edad < 18) msg = p.valida.mensaje_si_no;
+    if (p.id === 'dias_firmes' && v != null && v !== '' && Number(v) < 2) msg = 'Deja al menos 2 días firmes: con menos, los músculos grandes no alcanzan a entrenarse dos veces por semana.';
     if (p.id === 'dias_firmes' && v > (R().dias_meta || 7)) msg = 'No pueden ser más que los días que quieres entrenar.';
     const el = document.getElementById(`err-${p.id}`);
     if (el) el.textContent = msg;

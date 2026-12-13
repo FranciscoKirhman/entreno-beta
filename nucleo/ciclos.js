@@ -48,6 +48,13 @@ function reprogramarDesde(bloques, n, inicio, semanas) {
   return out;
 }
 
+/** La misma temporada con otro objetivo: lo hecho y el bloque en curso quedan; los bloques que siguen son los del nuevo. */
+function conObjetivo(guardado, objetivo, nivel) {
+  const nuevos = macrociclo(objetivo, guardado.bloques[0].inicio, { nivel });
+  const bloques = guardado.bloques.map(b => (b.n > guardado.actual && nuevos[b.n - 1] ? { ...nuevos[b.n - 1], inicio: b.inicio, fin: b.fin, semanas: b.semanas, semana_descarga: b.semana_descarga } : b));
+  return { ...guardado, objetivo, bloques };
+}
+
 /**
  * El macrociclo del plan vigente. Si el plan es el bloque siguiente del guardado (plan.bloque), avanza y corre
  * las fechas a las del plan; si es otro plan (rehecho o importado de nuevo), parte un macrociclo desde él.
@@ -55,6 +62,9 @@ function reprogramarDesde(bloques, n, inicio, semanas) {
  */
 export function macroDelPlan(plan, guardado, { nivel = 'intermedio' } = {}) {
   if (!plan?.inicio || !plan.semana_descarga || plan.objetivo === 'importado') return null;
+  // Cambió el objetivo y la persona eligió seguir su semana (nucleo/rehacer-plan.js): el bloque en curso queda y los que
+  // vienen son los del objetivo nuevo. Un plan nuevo no trae número de bloque, y ese sí parte otra temporada.
+  if (guardado && guardado.objetivo !== plan.objetivo && plan.bloque && [guardado.actual, guardado.actual + 1].includes(plan.bloque)) guardado = conObjetivo(guardado, plan.objetivo, nivel);
   if (guardado?.plan_inicio === plan.inicio && guardado.objetivo === plan.objetivo) {
     const b = guardado.bloques.find(x => x.n === guardado.actual);
     // Si el bloque se acortó (descarga adelantada), los que siguen se corren.
@@ -62,6 +72,10 @@ export function macroDelPlan(plan, guardado, { nivel = 'intermedio' } = {}) {
   }
   if (guardado && plan.bloque && plan.bloque === guardado.actual + 1 && guardado.bloques.some(b => b.n === plan.bloque)) {
     return { ...guardado, actual: plan.bloque, plan_inicio: plan.inicio, bloques: reprogramarDesde(guardado.bloques, plan.bloque, plan.inicio, plan.semanas) };
+  }
+  // El mismo bloque con otra fecha de inicio: se volvió a la semana 1 (una pausa, o ninguna sesión hecha en el bloque).
+  if (guardado && plan.bloque && plan.bloque === guardado.actual && guardado.bloques.some(b => b.n === plan.bloque)) {
+    return { ...guardado, plan_inicio: plan.inicio, bloques: reprogramarDesde(guardado.bloques, plan.bloque, plan.inicio, plan.semanas) };
   }
   return { objetivo: plan.objetivo, actual: 1, plan_inicio: plan.inicio, bloques: macrociclo(plan.objetivo, plan.inicio, { nivel, semanas: plan.semanas }) };
 }

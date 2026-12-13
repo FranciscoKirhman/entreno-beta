@@ -20,6 +20,7 @@ import { textoCambioReparto } from '../nucleo/division.js';
 import { abrirHoja } from './hoja.js';
 import { conDiasQueQuedan } from '../nucleo/bloque-siguiente.js';
 import { rehacerPlan } from '../nucleo/rehacer-plan.js';
+import { textoPausa } from '../nucleo/pausas.js';
 import { vistaHoy, irAlEjercicioEnCurso } from './hoy.js';
 import { vistaEntrenar } from './entrenar.js';
 import { vistaRutina } from './rutinas.js';
@@ -29,7 +30,7 @@ import { elegirSeccionProgreso } from './progreso-hevy.js';
 import { vistaFicha } from './ficha.js';
 import { vistaDiaPasado } from './dia-pasado.js';
 import { vistaSemana } from './semana.js';
-import { vistaCoach, revisarSemanaSiToca, marcarNovedadCoach, proponerDescargaSiToca, proponerSemanaAMediasSiToca, proponerTiempoSiToca } from './coach-ui.js';
+import { vistaCoach, revisarSemanaSiToca, marcarNovedadCoach, proponerDescargaSiToca, proponerSemanaAMediasSiToca, proponerPausaSiToca, proponerTiempoSiToca } from './coach-ui.js';
 import { vistaProgreso } from './progreso.js';
 import { vistaMiPlan, configurarMiPlan } from './mi-plan.js';
 import { borradorCiclo, aplicarBorrador } from '../nucleo/ciclo-siguiente.js';
@@ -88,39 +89,55 @@ function noPuedoDelPlan() {
  * Qué haría Rehacer con estas respuestas (nucleo/rehacer-plan.js), sin tocar nada. Sirve para mostrar el antes y el
  * después del reparto y para avisar si la temporada vuelve a empezar, y después para aplicarlo con lo mismo.
  */
-function rehacerPropuesto(r = null, noPuedoAntes = noPuedoDelPlan()) {
+function rehacerPropuesto(r = null, noPuedoAntes = noPuedoDelPlan(), seguirSemana = false) {
   const anterior = E.plan?.dias?.length && !E.plan.libre && !E.plan.bloqueado ? E.plan : null;
   if (!r) {
     r = structuredClone(R());
     if (borradorCiclo(r)) r = aplicarBorrador(r, hoy());
     conLugarSupuesto(r);
   }
-  return rehacerPlan({ anterior, macro: anterior ? macroActual() : null, respuestas: r, derivados: derivar(r, C, hoy()), indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente(), yaEntreno: fechasEntrenadas().includes(hoy()), noPuedoAntes });
+  return rehacerPlan({ anterior, macro: anterior ? macroActual() : null, respuestas: r, derivados: derivar(r, C, hoy()), indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente(), yaEntreno: fechasEntrenadas().includes(hoy()), noPuedoAntes, entrenadas: fechasEntrenadas(), seguirSemana });
 }
 
 /**
  * Arma (o rehace) el plan con las respuestas y muestra la pantalla "Tu plan". Si el reparto de la semana cambiaría,
  * primero lo muestra y pide el sí (11 de diciembre de 2026, regla 10): con un no, el plan y el perfil quedan como estaban.
  * Rehacer no reinicia la temporada (13 de diciembre de 2026): con un bloque que todavía no parte hace lo mismo que
- * "Elegirlo de nuevo", y en su última semana arma el bloque siguiente. Si igual tiene que volver al bloque 1 (cambiaron
- * los días por semana), lo dice antes y pide el sí.
+ * "Elegirlo de nuevo", y en su última semana arma el bloque siguiente. Si cambiaron los días por semana, sigue la semana y
+ * reparte de nuevo; si cambió el objetivo, es un bloque nuevo, con la opción de seguir la semana; al volver de una pausa,
+ * primero se aplica su regla (nucleo/pausas.js). Si igual tiene que volver al bloque 1, lo dice antes y pide el sí.
  */
-async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto = false } = {}) {
+async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto = false, objetivoVisto = false, pausaVista = false, seguirSemana = false } = {}) {
   const noPuedoAntes = noPuedoDelPlan();
-  if (!repartoVisto || !reinicioVisto) {
+  if (!repartoVisto || !reinicioVisto || !objetivoVisto || !pausaVista) {
+    const visto = { mensaje, repartoVisto, reinicioVisto, objetivoVisto, pausaVista, seguirSemana };
     let previa = null;
-    try { previa = rehacerPropuesto(null, noPuedoAntes); } catch { previa = null; }
+    try { previa = rehacerPropuesto(null, noPuedoAntes, seguirSemana); } catch { previa = null; }
+    // Otro objetivo: un bloque nuevo, o seguir la semana con las sesiones del objetivo nuevo.
+    if (!objetivoVisto && previa?.objetivo) return abrirHoja({
+      titulo: 'Cambiaste tu objetivo', nota: 'Un objetivo nuevo parte mejor con un bloque nuevo, desde la semana 1. También puedes seguir en la semana en que vas.',
+      opciones: [{ valor: 'nuevo', icono: icono('visto'), clase: 'confirmar', nombre: 'Empezar un bloque nuevo' },
+        ...(previa.objetivo.puedeSeguir ? [{ valor: 'seguir', icono: icono('calendario'), nombre: 'Seguir en mi semana', detalle: 'Desde el lunes cambian las sesiones; el bloque y sus fechas quedan' }] : []),
+        { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
+      alElegir: x => { if (x !== 'no') armarPlan({ ...visto, objetivoVisto: true, seguirSemana: x === 'seguir' }); },
+    });
+    // Al volver de una pausa: qué pasa con la semana y con los pesos, antes de rehacer.
+    if (!pausaVista && previa?.pausa) return abrirHoja({
+      titulo: 'Volviste después de una pausa', nota: textoPausa(previa.pausa),
+      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Rehacer así' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
+      alElegir: x => { if (x === 'si') armarPlan({ ...visto, pausaVista: true }); },
+    });
     const t = repartoVisto ? null : textoCambioReparto(previa?.cambio);
     if (t) return abrirHoja({
       titulo: t.titulo, nota: t.porque,
       contenido: `<p class="pequeno">${esc(t.antes)}</p><p class="pequeno"><strong>${esc(t.despues)}</strong></p>`,
       opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: t.si }, { valor: 'no', icono: icono('cerrar'), nombre: t.no }],
-      alElegir: x => { if (x === 'si') armarPlan({ mensaje, repartoVisto: true, reinicioVisto }); },
+      alElegir: x => { if (x === 'si') armarPlan({ ...visto, repartoVisto: true }); },
     });
     if (!reinicioVisto && previa?.reinicia) return abrirHoja({
       titulo: 'Tu temporada vuelve a empezar', nota: TEXTO_REINICIO,
       opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Rehacer igual' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
-      alElegir: x => { if (x === 'si') armarPlan({ mensaje, repartoVisto: true, reinicioVisto: true }); },
+      alElegir: x => { if (x === 'si') armarPlan({ ...visto, repartoVisto: true, reinicioVisto: true }); },
     });
   }
   const estado = E, usuario = nube.usuarioId();
@@ -137,7 +154,7 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
   if (nv.sube) { r.nivel_ganado = nv.alcanzado; mensaje = `Subiste a nivel ${nv.alcanzado}. ${mensaje || ''}`.trim(); }
   // Con un plan vigente, Rehacer sigue en la temporada (nucleo/rehacer-plan.js): el mismo bloque si todavía no parte,
   // desde el lunes a mitad de bloque (quedan el bloque, su fase y sus fechas) o el bloque siguiente en la última semana.
-  const p = anterior ? rehacerPropuesto(r, noPuedoAntes) : null;
+  const p = anterior ? rehacerPropuesto(r, noPuedoAntes, seguirSemana) : null;
   if (p && p.camino !== 'nuevo') {
     // cambiarPlan guarda su propia copia del plan de antes: no dos.
     E.cambiosPlan = (E.cambiosPlan || []).slice(1);
@@ -148,7 +165,8 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
       if (E !== estado || nube.usuarioId() !== usuario) return;
     }
     const fin = p.plan.dias.map(d => d.fecha).sort().at(-1);
-    const texto = p.camino === 'mitad' ? `Plan rehecho desde el ${fechaCorta(p.lunes)}: sigues en el bloque ${p.bloque.n}, con su fase y sus fechas.`
+    const texto = p.camino === 'mitad' ? `Plan rehecho desde el ${fechaCorta(p.lunes)}: sigues en el bloque ${p.bloque.n}, con su fase y sus fechas${p.reparte ? ', y tus sesiones repartidas en los días nuevos' : ''}.`
+      : p.sinSesiones ? `Bloque ${p.sig.n} rehecho: como todavía no entrenabas en él, parte en la semana 1 el ${fechaCorta(p.plan.inicio)}.`
       : p.sig ? `Bloque ${p.sig.n} ${p.camino === 'elegir' ? 'rehecho' : 'armado'}: ${p.sig.nombre.toLowerCase()}. Parte el ${fechaCorta(p.plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`
         : `Plan rehecho: parte el ${fechaCorta(p.plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`;
     if (p.camino !== 'mitad') mostrarSemana(1);
@@ -187,7 +205,7 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
   ir(E.plan.bloqueado ? 'hoy' : 'plan', { nuevo: true });
 }
 
-const TEXTO_REINICIO = 'Con lo que cambiaste (por ejemplo, los días por semana), las semanas que quedan de este bloque ya no calzan con el plan nuevo. Si sigues, el plan nuevo parte el lunes como bloque 1 de una temporada nueva y se pierde la fase en que ibas.';
+const TEXTO_REINICIO = 'Con lo que cambiaste, las semanas que quedan de este bloque ya no calzan con el plan nuevo. Si sigues, el plan nuevo parte el lunes como bloque 1 de una temporada nueva y se pierde la fase en que ibas.';
 
 /** Al entrar: si la cuenta ya tiene plan, se usa ese; si no, se sube lo de este teléfono. */
 async function sincronizarAlEntrar({ forzar = false } = {}) {
@@ -400,7 +418,7 @@ function ir(vista, extra) {
   $('nav').hidden = !E.plan || E.plan.bloqueado;
   const pestana = pestanaDe(vista, extra, { dePerfil: progresoDePerfil, seccionDesde: E.seccionDesde });
   document.querySelectorAll('#nav [data-ir]').forEach(b => b.setAttribute('aria-current', String(b.dataset.ir === pestana)));
-  if (E.plan && !E.plan.bloqueado) { proponerDescargaSiToca(); proponerSemanaAMediasSiToca(); proponerTiempoSiToca(); }
+  if (E.plan && !E.plan.bloqueado) { proponerDescargaSiToca(); proponerPausaSiToca(); proponerSemanaAMediasSiToca(); proponerTiempoSiToca(); }
   marcarNovedadCoach();
   pintarModo();
   pintarCampana();

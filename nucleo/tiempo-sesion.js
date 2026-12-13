@@ -128,6 +128,9 @@ export function minutosRestantes({ ejercicios, cardio }, hechas = {}, cardioHech
   return min + c + (c ? 2 : 0);
 }
 
+/** Series por ejercicio como máximo cuando la sesión se acorta, por cualquiera de los caminos (aquí y checkin.js). */
+export const MAX_SERIES_CORTA = 3;
+
 /**
  * Arma la sesión para los minutos elegidos.
  * @param base        la sesión del plan sin ajustar: {ejercicios, cardio, calentamiento}
@@ -189,6 +192,9 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
     // Solo cardio: lo hecho se queda con sus series hechas; lo demás sale.
     for (const e of [...lista]) { const h = hecho(e); if (h.trabajo > 0) e.series = h.trabajo; else quitar(e); }
   } else if (minutos != null && estimar() > minutos) {
+    // 0. Una sesión acortada lleva 3 series por ejercicio como máximo (Francisco, 13 de diciembre de 2026). Lo ya hecho
+    // se respeta: si alguien va en la cuarta, esa cuarta queda.
+    for (const e of lista) e.series = Math.max(hecho(e).trabajo, Math.min(e.series, MAX_SERIES_CORTA));
     // Una pareja nueva solo se ofrece si basta para que quepa, antes de quitar ejercicios o series.
     if (sobra() && porId) {
       const original = lista;

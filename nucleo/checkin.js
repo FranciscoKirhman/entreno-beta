@@ -4,6 +4,7 @@ import { nivelAlcanza, tieneEquipo, cargaZonaBloqueada } from './catalogo.js';
 import { duracionEstimada } from './motor-plan.js';
 import { masReserva } from './esfuerzo.js';
 import { esEspecifica } from './orden-banco.js';
+import { MAX_SERIES_CORTA } from './tiempo-sesion.js';
 
 /**
  * Señales de alarma en las respuestas de un check-in.
@@ -26,12 +27,13 @@ export function detectarBanderas(r, checkin, tendenciaAnterior = {}) {
   return [...unicas.values()];
 }
 
-/** Recorta la sesión a los minutos disponibles. Primero saca lo de menor prioridad hasta dejar 3 ejercicios,
+/** Recorta la sesión a los minutos disponibles, con 3 series por ejercicio como máximo. Primero saca lo de menor prioridad hasta dejar 3 ejercicios,
  *  después baja a 2 series y acorta descansos, y recién ahí saca más. Con menos de 20 minutos, solo lo principal. */
 export function recortarSesion(ejercicios, minutos) {
   let lista = [...ejercicios].sort((a, b) => a.orden - b.orden).map(e => ({ ...e }));
   if (minutos < 20) return lista.filter(e => e.prioridad === 1).slice(0, 2).map(e => ({ ...e, series: Math.min(e.series, 2) }));
   const sobra = () => duracionEstimada(lista) > minutos;
+  if (sobra()) for (const e of lista) e.series = Math.min(e.series, MAX_SERIES_CORTA); // acortada: 3 series como máximo
   const menosImportante = () => [...lista].sort((a, b) => b.prioridad - a.prioridad || b.orden - a.orden)[0];
   while (sobra() && lista.length > 3) { const f = menosImportante(); lista = lista.filter(e => e !== f); }
   for (const e of [...lista].sort((a, b) => b.prioridad - a.prioridad)) { if (!sobra()) break; if (e.series > 2) e.series = 2; }

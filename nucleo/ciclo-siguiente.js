@@ -2,6 +2,8 @@
 // El borrador vive en las respuestas (respuestas.ciclo_siguiente), así viaja con la cuenta y el respaldo como el resto
 // del perfil. Se aplica recién al armar el bloque siguiente, que la persona confirma con un botón (AGENTS.md, regla 10).
 
+import { esDiaExtra } from './agenda.js';
+
 /** Lo que el borrador puede cambiar del perfil. */
 export const CAMPOS_CICLO = ['musculos_prioridad', 'dias_meta', 'duracion_min', 'rotacion', 'cambios_ejercicios'];
 const MAX_HISTORIAL = 20;
@@ -132,7 +134,7 @@ export function semanasDesde(actual, nuevo, desde) {
  * (el lunes) toman las del plan nuevo, la k-ésima de cada semana con la k-ésima de su semana pareja (la descarga con la
  * descarga), y quedan las mismas fechas, semanas, bloque y fase. Pueden cambiar de nombre y de ejercicios (el reparto
  * nuevo). Si cambiaron los días por semana (la cantidad de sesiones de una semana típica no es la misma), devuelve
- * null: ahí corresponde un bloque nuevo.
+ * null: ahí se reparte de nuevo con repartirDesde, sin salir de la semana.
  * Una semana suelta con una sesión de menos o de más (se quitó o se movió una sesión) ya no cuenta como eso (13 de
  * diciembre de 2026: antes devolvía null y la temporada volvía a Base sin avisar). En esa semana cada sesión busca su
  * pareja primero por plantilla y después por el día de la semana más cercano; la que queda sin pareja no cambia.
@@ -157,6 +159,8 @@ export function rehacerDesde(actual, nuevo, desde) {
       const par = pareja.get(d);
       if (!par) continue;
       for (const k of ['plantilla', 'foco', 'racional', 'calentamiento', 'estiramiento', 'cardio']) if (par[k] !== undefined) d[k] = structuredClone(par[k]);
+      // Con días opcionales, lo firme y lo opcional van con su sesión.
+      if ([par, d].some(x => String(x.plantilla || '').startsWith('opcional_')) && par.firme !== undefined) d.firme = par.firme;
       d.ejercicios = structuredClone(par.ejercicios);
       cambiados++;
     }
@@ -164,10 +168,50 @@ export function rehacerDesde(actual, nuevo, desde) {
   return { plan, cambiados };
 }
 
+const esFlexible = plan => (plan?.dias || []).some(d => String(d.plantilla || '').startsWith('opcional_'));
+/** Cuántas sesiones firmes trae una semana normal (la que más tiene). */
+const firmesTipicas = plan => Math.max(0, ...[...new Set((plan?.dias || []).map(d => d.semana))].filter(w => w && w !== plan.semana_descarga)
+  .map(w => plan.dias.filter(d => d.semana === w && d.ejercicios?.length && d.firme !== false).length));
+/** Si el reparto nuevo ya no calza día por día con el vigente: otra cantidad de días, o de días firmes cuando hay opcionales. */
+export const cambianLosDias = (actual, nuevo) => sesionesTipicas(actual) !== sesionesTipicas(nuevo) || esFlexible(actual) !== esFlexible(nuevo)
+  || (esFlexible(nuevo) && firmesTipicas(actual) !== firmesTipicas(nuevo));
+
+/**
+ * Cambiaron los días por semana a mitad de bloque (Francisco, 13 de diciembre de 2026): sigue la semana en que iba y solo
+ * se reparte de nuevo. Desde `desde` (un lunes) cada semana del bloque toma las sesiones y los días de su semana pareja
+ * del plan nuevo (la descarga, de la descarga). El inicio, las semanas, la descarga, el bloque y la fase no cambian, y lo
+ * anterior a `desde` queda igual. null si ya no quedan semanas.
+ * @returns {{plan, cambiados: number} | null}
+ */
+export function repartirDesde(actual, nuevo, desde) {
+  const plan = structuredClone(actual), descargaNueva = nuevo.semana_descarga;
+  const ultimaNormal = Math.max(1, (descargaNueva || (nuevo.semanas || 1) + 1) - 1);
+  const pendientes = [...new Set(actual.dias.filter(d => d.semana && d.fecha >= desde && d.ejercicios?.length).map(d => d.semana))]
+    .filter(w => sumar(actual.inicio, (w - 1) * 7 + 6) >= desde).sort((a, b) => a - b);
+  if (!pendientes.length) return null;
+  plan.dias = actual.dias.filter(d => !(d.fecha >= desde && pendientes.includes(d.semana))).map(d => structuredClone(d));
+  const ocupadas = new Set(plan.dias.map(d => d.fecha));
+  let cambiados = 0;
+  for (const w of pendientes) {
+    const pareja = w === actual.semana_descarga && descargaNueva ? descargaNueva : Math.min(w, ultimaNormal);
+    const correr = Math.round((Date.parse(sumar(actual.inicio, (w - 1) * 7)) - Date.parse(sumar(nuevo.inicio, (pareja - 1) * 7))) / 864e5);
+    for (const d of nuevo.dias.filter(x => x.semana === pareja)) {
+      const fecha = sumar(d.fecha, correr);
+      if (fecha < desde || ocupadas.has(fecha)) continue;
+      plan.dias.push({ ...structuredClone(d), fecha, semana: w });
+      cambiados++;
+    }
+  }
+  plan.dias.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0));
+  if (nuevo.justificacion) plan.justificacion = nuevo.justificacion.replace(/Plan de \d+ semanas/, `Plan de ${actual.semanas} semanas`)
+    .replace(/La semana \d+ es de descarga/, `La semana ${actual.semana_descarga} es de descarga`);
+  return cambiados ? { plan, cambiados } : null;
+}
+
 /** Sesiones de una semana típica del plan: la cantidad que más se repite entre las semanas que no son de descarga. */
 function sesionesTipicas(plan) {
   const cuenta = new Map();
-  for (const d of plan?.dias || []) if (d.semana && d.semana !== plan.semana_descarga && d.ejercicios?.length) cuenta.set(d.semana, (cuenta.get(d.semana) || 0) + 1);
+  for (const d of plan?.dias || []) if (d.semana && d.semana !== plan.semana_descarga && d.ejercicios?.length && !esDiaExtra(d)) cuenta.set(d.semana, (cuenta.get(d.semana) || 0) + 1);
   const veces = new Map();
   for (const n of cuenta.values()) veces.set(n, (veces.get(n) || 0) + 1);
   return [...veces].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
