@@ -242,7 +242,7 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
         if (lista.some(e => e.ejercicio_id === a.ejercicio_id)) continue;
         if (pasaTope(a.ejercicio_id, a.series)) { tope = true; continue; }
         // En la descarga, lo que entra va como el resto de la semana: pocas series y lejos del fallo. El 5 de diciembre de
-        // 2026 la descarga de Paloma sumó aductora 3 × 10 a 15 con 2 de reserva, más que cualquier otro ejercicio del día.
+        // 2026 la descarga de una persona de la beta sumó aductora 3 × 10 a 15 con 2 de reserva, más que cualquier otro ejercicio del día.
         const liviano = descarga ? { series: Math.min(2, a.series), rir: Math.min(RIR_MAXIMO_ESCALA, Math.max(a.rir ?? 2, 4)) } : {};
         lista.push({ ...structuredClone(a), ...liviano, prioridad: 4, orden: lista.length });
         if (!cabe()) { lista.pop(); pool.unshift(a); return false; }

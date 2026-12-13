@@ -829,10 +829,11 @@ function pantallaPasosHtml(dia, f) {
   pasosAbierta.i = i;
   const p = pasos[i], parte = partePaso(p.name);
   const tramos = p.tramos?.length ? p.tramos : tramosDePaso(p.name, p.seg_estimados), total = tramos.reduce((x, t) => x + t.seg, 0);
-  const animado = Boolean(animacionDePaso(p)); // con animación, la animación reemplaza las ilustraciones quietas
-  const ilustraciones = tipo === 'cal' && !animado ? ilustracionesCalentamiento(p, IMAGENES) : [];
-  const zona = ['codo', 'hombro', 'rodilla', 'cadera', 'tobillo', 'lumbar', 'muneca', 'cuello'].find(z => p.name.toLowerCase().includes(z));
-  const imagen = !animado && !ilustraciones.length ? p.imagen || (zona ? `img/articulaciones/${zona}.webp` : null) : null;
+  const animado = Boolean(animacionDePaso(p));
+  const ilustraciones = tipo === 'cal' ? ilustracionesCalentamiento(p, IMAGENES).filter(x => !animado || x.tipo === 'movimiento') : [];
+  const nombreZona = p.name.toLowerCase().replaceAll('ñ', 'n');
+  const zona = ['codo', 'hombro', 'rodilla', 'cadera', 'tobillo', 'lumbar', 'muneca', 'cuello'].find(z => nombreZona.includes(z));
+  const imagen = !animado && !ilustraciones.length ? (hayImagen(p.imagen) ? p.imagen : null) || (zona ? `img/articulaciones/${zona}.webp` : null) : null;
   const ultimo = !s.hechos.some((h, k) => !h && k !== i); // al hacer este, no queda ninguno
   const sigue = s.hechos[i] ? (ultimo ? 'Cerrar' : 'Siguiente') : ultimo ? 'Hecho, terminar' : 'Hecho, siguiente';
   const entra = pasosAbierta.nueva; // sube una sola vez, al abrirla; al cambiar de paso no se repite
@@ -848,7 +849,9 @@ function pantallaPasosHtml(dia, f) {
     <div class="pasos-cuerpo">
       ${p.fase ? `<span class="paso-fase">${esc(p.fase)}</span>` : ''}
       ${animado ? `<div class="paso-animacion pasos-animacion" data-animar="${esc(parte.nombre)}" data-paso-nombre="${esc(p.name)}" data-paso-clave="${esc(p.clave || '')}" data-paso-ej="${esc(p.agregar_id || '')}"></div>` : ''}
+      ${animado && ilustraciones.length ? '<details class="paso-dibujo"><summary>Ver ilustración del movimiento</summary>' : ''}
       ${ilustraciones.map(x => `<figure class="paso-ilustracion${x.tipo === 'referencia' ? ' referencia' : ''}"><img src="${esc(x.src)}" alt="${esc(x.alt)}" width="768" height="512" decoding="async">${x.tipo === 'referencia' ? '<figcaption>Equipo o zona de referencia</figcaption>' : ''}</figure>`).join('')}
+      ${animado && ilustraciones.length ? '</details>' : ''}
       ${imagen && hayImagen(imagen) ? `<img class="pasos-imagen" src="${esc(imagen)}" alt="" width="120" height="120">` : ''}
       <h3 class="pasos-nombre">${s.hechos[i] ? icono('visto', 'icono pasos-visto') : ''}${esc(parte.nombre)}</h3>
       ${parte.dosis ? `<p class="pasos-dosis">${esc(parte.dosis)}</p>` : ''}
@@ -1110,7 +1113,7 @@ function propuestaTiempo(dia, f) {
   const sinSueltas = ejs => ejs.map((e, i) => ({ ...e, orden: i, superserie: e.superserie && ejs.filter(x => x.superserie === e.superserie).length > 1 ? e.superserie : null }));
   const baseAjuste = opcionales.length ? { ...base, ejercicios: sinSueltas(base.ejercicios.filter(e => !opcionales.includes(e))) } : base;
   // En la semana de descarga la sesión corta es a propósito: al empezar no se rellena con accesorios ni series (el 5 de
-  // diciembre de 2026 la descarga de Paloma subió a 3 series en los básicos y sumó dos ejercicios con 2 de reserva).
+  // diciembre de 2026 la descarga de una persona de la beta subió a 3 series en los básicos y sumó dos ejercicios con 2 de reserva).
   const descarga = dia.semana != null && dia.semana === E.plan?.semana_descarga;
   const accesorios = !sacarOpcionales && !descarga && ahora < quedan - 15 ? accesoriosHoy(dia) : [];
   if (ahora <= quedan + 5 && !accesorios.length && !opcionales.length) return null;

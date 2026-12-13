@@ -185,7 +185,8 @@ export function resumenAlumno(/** @type {any} */ { historial = [], plan = null, 
   const semana = asistencia(plan, sesiones, { hoy: sumarDias(hoy, 1), dias: entre(lunesDe(hoy), hoy) + 1, marcas });
   const alertas = alertasAlumno({ plan, sesiones, notas: contexto.notas || [], asist, c, hoy, indice });
   const ultima = sesiones.filter(s => (s.series || []).some(x => x.tipo !== 'calentamiento')).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
-  const proxima = (plan?.dias || []).filter(d => d.fecha >= hoy && d.ejercicios?.length).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
+  const registro = plan?.dias?.length ? estadoDelPlan(plan, sesiones, { hoy, marcas }) : null;
+  const proxima = (plan?.dias || []).filter(d => d.fecha >= hoy && !HECHAS.has(registro?.porDia.get(d.fecha)?.t) && d.ejercicios?.length).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
   return {
     estado: alertas[0]?.nivel || 'bien',
     alertas,
@@ -236,10 +237,11 @@ export function sesionContraPlan(sesion, plan, indice) {
  * músculo, los próximos días, las notas y las instrucciones.
  * @param {any} datos lo mismo que resumenAlumno, más lesiones
  */
-export function detalleAlumno(datos) {
+export function detalleAlumno(datos, ampliar = false) {
   const { historial = [], plan = null, contexto = {}, respuestas = {}, instrucciones = [], ultimaSesion = null, lesiones = [], hoy, indice } = datos;
   const sesiones = sesionesDelHistorial(historial);
   const resumen = resumenAlumno(datos);
+  const registro = ampliar && plan?.dias?.length ? estadoDelPlan(plan, sesiones, { hoy, marcas: datos.marcas || {} }) : null;
   const c = contextoIA({ historial, ...contexto, indice, hoy, respuestas, plan });
   const series = sesiones.flatMap(s => (s.series || []).filter(x => x.tipo !== 'calentamiento').map(x => ({ ...x, fecha: s.fecha })));
   let volumen = null;
@@ -247,11 +249,12 @@ export function detalleAlumno(datos) {
   const comentarios = new Map((contexto.comentarios || []).map(k => [k.fecha, k.comentario]));
   return {
     ...resumen,
-    sesiones_recientes: [...sesiones].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 8)
+    ...(ampliar ? { semanas_historial: 12 } : {}),
+    sesiones_recientes: [...sesiones].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, ampliar ? 96 : 8)
       .map(s => ({ ...sesionContraPlan({ ...s, comentario: s.comentario || comentarios.get(s.fecha) }, plan, indice), se_sintio: c.ultimas_sesiones.find(u => u.fecha === s.fecha)?.se_sintio || null })),
     volumen_semana: volumen,
-    proximos_dias: (plan?.dias || []).filter(d => d.fecha >= hoy && d.ejercicios?.length).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 7)
-      .map(d => ({ fecha: d.fecha, foco: d.foco || null, ejercicios: d.ejercicios.map(e => ({ ejercicio: indice?.porId.get(e.ejercicio_id)?.nombre || e.nombre || e.ejercicio_id, ejercicio_id: e.ejercicio_id,
+    proximos_dias: (plan?.dias || []).filter(d => d.fecha >= hoy && d.ejercicios?.length).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, ampliar ? Infinity : 7)
+      .map(d => ({ ...(ampliar ? { opcional: d.firme === false, realizada: HECHAS.has(registro?.porDia.get(d.fecha)?.t) } : {}), fecha: d.fecha, foco: d.foco || null, ejercicios: d.ejercicios.map(e => ({ ejercicio: indice?.porId.get(e.ejercicio_id)?.nombre || e.nombre || e.ejercicio_id, ejercicio_id: e.ejercicio_id,
         series: e.series, reps_min: e.reps_min, reps_max: e.reps_max, rir: e.rir ?? null, kg: e.carga_kg ?? null })) })),
     notas: c.notas_de_sesion || [],
     comentarios: c.comentarios_de_sesion || [],

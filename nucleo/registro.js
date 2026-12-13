@@ -42,6 +42,12 @@ export const esDeTrabajo = s => !['calentamiento', 'drop'].includes(tipoDe(s));
 /** Lo mismo para una serie guardada (tabla series, o importada de Hevy), que trae tipo 'efectiva', 'fallo'… */
 export const esDeTrabajoGuardada = s => !['calentamiento', 'drop', 'descarga'].includes(s?.tipo);
 
+/** Las series guardadas que mira el motor del plan (pesos y reparto de la semana): las mismas en el teléfono
+ *  (nucleo/semanal.js, seriesAnotadas) y en el servidor (generar-plan). Antes el servidor sacaba solo los calentamientos
+ *  y el teléfono también los drop sets y las series de descarga, y la hoja de Rehacer podía pedir el sí por un cambio
+ *  de reparto que el servidor no hacía, o al revés (13 de diciembre de 2026). */
+export const paraElMotor = s => Boolean(s?.ejercicio_id) && esDeTrabajoGuardada(s) && s.tipo !== 'aproximacion';
+
 /** Tipo con el que se guarda en la tabla series. */
 export const tipoParaGuardar = s => ({ calentamiento: 'calentamiento', drop: 'drop', fallo: 'fallo' }[tipoDe(s)] || 'efectiva');
 

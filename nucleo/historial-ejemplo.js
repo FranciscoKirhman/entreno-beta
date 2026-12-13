@@ -7,8 +7,10 @@ const DIAS = [
   { dia: 0, titulo: 'Torso A', ejercicios: [['press_banca_barra', 40, 2.5, 3, 6, 10], ['jalon_polea', 45, 2.5, 3, 8, 12], ['press_hombro_mancuernas', 12, 2, 3, 8, 12], ['remo_polea', 40, 2.5, 3, 8, 12], ['curl_mancuernas', 10, 1, 2, 10, 15], ['triceps_cuerda', 20, 2.5, 2, 10, 15]] },
   { dia: 1, titulo: 'Pierna A', ejercicios: [['sentadilla_barra', 50, 2.5, 3, 6, 10], ['peso_muerto_rumano_barra', 50, 2.5, 3, 8, 10], ['prensa', 100, 5, 3, 10, 12], ['curl_femoral_sentado', 35, 2.5, 3, 10, 12], ['pantorrilla_maquina', 40, 2.5, 3, 10, 15], ['plancha', null, 0, 2, 30, 45]] },
   { dia: 3, titulo: 'Torso B', ejercicios: [['press_inclinado_mancuernas', 16, 2, 3, 8, 12], ['remo_mancuerna', 20, 2, 3, 8, 12], ['elevaciones_laterales', 6, 1, 3, 12, 15], ['face_pull', 15, 2.5, 2, 12, 15], ['curl_martillo', 10, 1, 2, 10, 12]] },
-  { dia: 4, titulo: 'Pierna B', ejercicios: [['hip_thrust_barra', 60, 5, 3, 8, 12], ['bulgara_mancuernas', 10, 2, 3, 8, 10], ['extension_cuadriceps', 35, 2.5, 3, 10, 15], ['abductora', 40, 2.5, 2, 12, 15], ['crunch_polea', 25, 2.5, 2, 10, 15]] },
+  { dia: 5, titulo: 'Pierna B', ejercicios: [['hip_thrust_barra', 60, 5, 3, 8, 12], ['bulgara_mancuernas', 10, 2, 3, 8, 10], ['extension_cuadriceps', 35, 2.5, 3, 10, 15], ['abductora', 40, 2.5, 2, 12, 15], ['crunch_polea', 25, 2.5, 2, 10, 15]] },
 ];
+// Pierna B va el sábado: el ejemplo marca que el viernes casi nunca puede ("Ninguno el viernes") y antes su historial
+// estaba todo en viernes (13 de diciembre de 2026).
 const SEMANA_DESCARGA = 5; // de 1 a 8: la mitad de las series y más reserva
 const FALTAS = new Set(['3-3', '6-1']); // semana-día que "faltó"
 

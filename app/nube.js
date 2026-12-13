@@ -196,6 +196,8 @@ export async function cargarPlan() {
   return {
     id: p.id, inicio: p.inicio, semanas: p.semanas, semana_descarga: p.semana_descarga, objetivo: p.objetivo,
     estructura: p.estructura, generado_por: p.generado_por, justificacion: p.justificacion,
+    // El bloque de la temporada: con él, un bloque siguiente armado en el chat avanza la temporada (nucleo/ciclos.js).
+    ...(p.bloque ? { bloque: p.bloque, ...(p.fase ? { fase: p.fase } : {}) } : {}),
     dias: p.plan_dias.sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).map(d => ({
       fecha: d.fecha, semana: d.semana, plantilla: d.plantilla, foco: d.foco, tipo: d.tipo, firme: d.firme, hora: d.hora?.slice(0, 5) || null,
       lugar: d.lugares?.nombre || null, racional: d.racional, calentamiento: d.calentamiento, estiramiento: d.estiramiento, cardio: d.cardio,
@@ -458,6 +460,9 @@ export const apodarAlumno = async (alumno, apodo) => ok(await supa.rpc('apodar_a
 /** Lo que mi entrenador le dejó a mi coach con IA (las veo todas, también las que ya no valen hoy). */
 export const instruccionesDeMiEntrenador = async () => ok(await supa.from('instrucciones_entrenador')
   .select('id, texto, ejercicio_id, alcance, fecha, hasta, creado, activa').eq('alumno_id', uid()).eq('activa', true).order('creado', { ascending: false }));
+export const estudioEntrenador = alumno => funcion('entrenador?estudio=1&alumno=' + encodeURIComponent(alumno), { metodo: 'GET' });
+export const reservaEntrenador = (alumno, datos) => funcion('entrenador', { cuerpo: { accion: 'reserva', alumno, datos } });
 export const panelEntrenador = (alumno = null) => funcion(alumno ? `entrenador?alumno=${encodeURIComponent(alumno)}` : 'entrenador', { metodo: 'GET' });
 export const dejarInstruccion = i => funcion('entrenador', { cuerpo: { accion: 'instruccion', ...i } });
 export const quitarInstruccion = id => funcion('entrenador', { cuerpo: { accion: 'quitar_instruccion', id } });
+

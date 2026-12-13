@@ -18,7 +18,8 @@ import { derivar } from '../nucleo/derivar.js';
 import { generarPlan } from '../nucleo/motor-plan.js';
 import { textoCambioReparto } from '../nucleo/division.js';
 import { abrirHoja } from './hoja.js';
-import { conDiasQueQuedan, lunesDesde } from '../nucleo/bloque-siguiente.js';
+import { conDiasQueQuedan } from '../nucleo/bloque-siguiente.js';
+import { rehacerPlan } from '../nucleo/rehacer-plan.js';
 import { vistaHoy, irAlEjercicioEnCurso } from './hoy.js';
 import { vistaEntrenar } from './entrenar.js';
 import { vistaRutina } from './rutinas.js';
@@ -31,13 +32,13 @@ import { vistaSemana } from './semana.js';
 import { vistaCoach, revisarSemanaSiToca, marcarNovedadCoach, proponerDescargaSiToca, proponerSemanaAMediasSiToca, proponerTiempoSiToca } from './coach-ui.js';
 import { vistaProgreso } from './progreso.js';
 import { vistaMiPlan, configurarMiPlan } from './mi-plan.js';
-import { borradorCiclo, aplicarBorrador, rehacerDesde } from '../nucleo/ciclo-siguiente.js';
+import { borradorCiclo, aplicarBorrador } from '../nucleo/ciclo-siguiente.js';
 import { vistaMas } from './mas.js';
 import { cerrarPanelMas } from './mas-paneles.js';
 import { vistaEntrenador } from './entrenador.js';
 import { vistaBanco } from './banco.js';
 import { vistaCheckin } from './checkin.js';
-import { historialReciente, fechasEntrenadas, macroActual } from './temporada.js';
+import { historialReciente, fechasEntrenadas, macroActual, bloqueElegido } from './temporada.js';
 import { vistaRapido, vistaPerfil, vistaSeccion, firmaRespuestas } from './cuestionario.js';
 import { vistaPlan } from './plan.js';
 import { vistaResumen } from './resumen.js';
@@ -57,9 +58,7 @@ import { sinSenalHtml } from './estados-visuales.js';
 import { entrarVista, entrarPose, dibujarGraficos } from './movimiento.js';
 import './principios.js';
 import { instalarAtras, accionAtras, esVuelta, recordarPantalla, alturaDe, volviendoConGesto } from './atras.js';
-import { alOcultar, cambiarPlan, avisar as avisarAhora, fechaCorta } from './comun.js';
-import { semanaDe, aplicarFase } from '../nucleo/ciclos.js';
-import { sumarDias as sumarDiasAgenda } from '../nucleo/agenda.js';
+import { alOcultar, cambiarPlan, avisar as avisarAhora, fechaCorta, mostrarSemana } from './comun.js';
 import { estadoMesociclo } from '../nucleo/mesociclo.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
 import { pantallaGuardada, retornoGuardado } from '../nucleo/retorno-app.js';
@@ -78,34 +77,50 @@ function conLugarSupuesto(r) {
   return r;
 }
 
+/** Los días que casi nunca puede con que se armó el plan vigente (E.firmaPlan guarda esas respuestas), o null si no se
+ *  sabe. Así Rehacer sin señal solo quita lo que cae en un día recién marcado, como el servidor (regla 11). */
+function noPuedoDelPlan() {
+  try { const r = E.firmaPlan ? JSON.parse(E.firmaPlan) : null; return r && typeof r === 'object' && !Array.isArray(r) ? r.dias_no_puedo || [] : null; }
+  catch { return null; }
+}
+
 /**
- * Si rehacer el plan cambiaría el reparto de la semana, el antes, el después y el porqué (nucleo/division.js). Se arma
- * una copia en este teléfono sin tocar nada: con cuenta, el servidor usa el mismo motor y el mismo plan anterior.
+ * Qué haría Rehacer con estas respuestas (nucleo/rehacer-plan.js), sin tocar nada. Sirve para mostrar el antes y el
+ * después del reparto y para avisar si la temporada vuelve a empezar, y después para aplicarlo con lo mismo.
  */
-function cambioDeRepartoAlRehacer() {
+function rehacerPropuesto(r = null, noPuedoAntes = noPuedoDelPlan()) {
   const anterior = E.plan?.dias?.length && !E.plan.libre && !E.plan.bloqueado ? E.plan : null;
-  if (!anterior) return null;
-  try {
-    let r = structuredClone(R());
+  if (!r) {
+    r = structuredClone(R());
     if (borradorCiclo(r)) r = aplicarBorrador(r, hoy());
     conLugarSupuesto(r);
-    const nuevo = generarPlan({ derivados: derivar(r, C, hoy()), respuestas: r, indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente(), previo: anterior });
-    return nuevo.bloqueado ? null : nuevo.cambio_reparto || null;
-  } catch { return null; }
+  }
+  return rehacerPlan({ anterior, macro: anterior ? macroActual() : null, respuestas: r, derivados: derivar(r, C, hoy()), indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente(), yaEntreno: fechasEntrenadas().includes(hoy()), noPuedoAntes });
 }
 
 /**
  * Arma (o rehace) el plan con las respuestas y muestra la pantalla "Tu plan". Si el reparto de la semana cambiaría,
  * primero lo muestra y pide el sí (11 de diciembre de 2026, regla 10): con un no, el plan y el perfil quedan como estaban.
+ * Rehacer no reinicia la temporada (13 de diciembre de 2026): con un bloque que todavía no parte hace lo mismo que
+ * "Elegirlo de nuevo", y en su última semana arma el bloque siguiente. Si igual tiene que volver al bloque 1 (cambiaron
+ * los días por semana), lo dice antes y pide el sí.
  */
-async function armarPlan({ mensaje = null, repartoVisto = false } = {}) {
-  if (!repartoVisto) {
-    const t = textoCambioReparto(cambioDeRepartoAlRehacer());
+async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto = false } = {}) {
+  const noPuedoAntes = noPuedoDelPlan();
+  if (!repartoVisto || !reinicioVisto) {
+    let previa = null;
+    try { previa = rehacerPropuesto(null, noPuedoAntes); } catch { previa = null; }
+    const t = repartoVisto ? null : textoCambioReparto(previa?.cambio);
     if (t) return abrirHoja({
       titulo: t.titulo, nota: t.porque,
       contenido: `<p class="pequeno">${esc(t.antes)}</p><p class="pequeno"><strong>${esc(t.despues)}</strong></p>`,
       opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: t.si }, { valor: 'no', icono: icono('cerrar'), nombre: t.no }],
-      alElegir: x => { if (x === 'si') armarPlan({ mensaje, repartoVisto: true }); },
+      alElegir: x => { if (x === 'si') armarPlan({ mensaje, repartoVisto: true, reinicioVisto }); },
+    });
+    if (!reinicioVisto && previa?.reinicia) return abrirHoja({
+      titulo: 'Tu temporada vuelve a empezar', nota: TEXTO_REINICIO,
+      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Rehacer igual' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
+      alElegir: x => { if (x === 'si') armarPlan({ mensaje, repartoVisto: true, reinicioVisto: true }); },
     });
   }
   const estado = E, usuario = nube.usuarioId();
@@ -120,24 +135,27 @@ async function armarPlan({ mensaje = null, repartoVisto = false } = {}) {
   // El nivel sube con lo entrenado: se aplica al rehacer el plan.
   const nv = progresoNivel({ respuestas: r, fechas: fechasEntrenadas(), hoy: hoy() });
   if (nv.sube) { r.nivel_ganado = nv.alcanzado; mensaje = `Subiste a nivel ${nv.alcanzado}. ${mensaje || ''}`.trim(); }
-  // A mitad de un bloque, rehacer no reinicia la temporada (11 de diciembre de 2026): antes el plan nuevo no traía número
-  // de bloque y el mesociclo volvía al bloque 1 (Base). Ahora quedan el bloque, su fase y sus fechas, y desde el lunes
-  // cambian las sesiones (el reparto que diga la regla, con la fase del bloque; nucleo/ciclo-siguiente.js, rehacerDesde).
-  // Si cambiaron los días por semana, las fechas no calzan y se arma un bloque nuevo, como antes.
-  if (anterior && semanaDe(anterior, hoy())) {
-    const m = macroActual(), bloque = m?.bloques.find(b => b.n === m.actual), lunes = lunesDesde(sumarDiasAgenda(hoy(), 1));
-    const derivados = derivar(r, C, hoy());
-    let nuevo = bloque ? generarPlan({ derivados, respuestas: r, indice, hoy: lunes, ritmo: ritmoHoy(), historial: historialReciente(), previo: anterior }) : null;
-    if (nuevo && !nuevo.bloqueado) nuevo = aplicarFase(nuevo, bloque, { minutos: derivados.duracion_min, ritmo: ritmoHoy() });
-    const rehecho = nuevo && !nuevo.bloqueado ? rehacerDesde(anterior, nuevo, lunes) : null;
-    if (rehecho?.cambiados) {
-      // cambiarPlan guarda su propia copia del plan de antes: no dos.
-      E.cambiosPlan = (E.cambiosPlan || []).slice(1);
-      E.firmaPlan = firmaRespuestas(); E.paso = 0;
-      const aviso = await cambiarPlan(rehecho.plan, `${mensaje ? `${mensaje} ` : ''}Plan rehecho desde el ${fechaCorta(lunes)}: sigues en el bloque ${m.actual}, con su fase y sus fechas.`, nube);
-      if (aviso) avisarAhora(aviso);
-      return ir('plan', { nuevo: true });
+  // Con un plan vigente, Rehacer sigue en la temporada (nucleo/rehacer-plan.js): el mismo bloque si todavía no parte,
+  // desde el lunes a mitad de bloque (quedan el bloque, su fase y sus fechas) o el bloque siguiente en la última semana.
+  const p = anterior ? rehacerPropuesto(r, noPuedoAntes) : null;
+  if (p && p.camino !== 'nuevo') {
+    // cambiarPlan guarda su propia copia del plan de antes: no dos.
+    E.cambiosPlan = (E.cambiosPlan || []).slice(1);
+    E.firmaPlan = firmaRespuestas(); E.paso = 0;
+    // La cuenta valida el plan con las respuestas que tiene: van primero, como en el camino del servidor.
+    if (nube.conectado()) {
+      try { await nube.guardarCuestionario(structuredClone(r)); } catch { /* el plan queda pendiente y se sube al sincronizar */ }
+      if (E !== estado || nube.usuarioId() !== usuario) return;
     }
+    const fin = p.plan.dias.map(d => d.fecha).sort().at(-1);
+    const texto = p.camino === 'mitad' ? `Plan rehecho desde el ${fechaCorta(p.lunes)}: sigues en el bloque ${p.bloque.n}, con su fase y sus fechas.`
+      : p.sig ? `Bloque ${p.sig.n} ${p.camino === 'elegir' ? 'rehecho' : 'armado'}: ${p.sig.nombre.toLowerCase()}. Parte el ${fechaCorta(p.plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`
+        : `Plan rehecho: parte el ${fechaCorta(p.plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`;
+    if (p.camino !== 'mitad') mostrarSemana(1);
+    const aviso = await cambiarPlan(p.plan, `${mensaje ? `${mensaje} ` : ''}${texto}`, nube);
+    if (aviso) avisarAhora(aviso);
+    if (p.camino !== 'mitad' && E === estado && E.plan === p.plan) bloqueElegido();
+    return ir('plan', { nuevo: true });
   }
   E.semana = 1; E.mensaje = mensaje; E.paso = 0;
   E.firmaPlan = firmaRespuestas();
@@ -159,13 +177,17 @@ async function armarPlan({ mensaje = null, repartoVisto = false } = {}) {
       E.mensaje = `El servidor no respondió (${e.message}); armé el plan en este teléfono.`;
     }
   }
-  // Parte con los pesos ya anotados y conserva lo que queda del plan actual hasta el lunes (semana 0).
+  // Parte con los pesos ya anotados y conserva lo que queda del plan actual hasta el lunes (semana 0). Solo sale lo que
+  // cae en un día recién marcado (noPuedoAntes), como en el servidor: antes, sin señal, se quitaban las sesiones de los
+  // días que casi nunca puede aunque la persona los entrenara (regla 11).
   const derivados = derivar(r, C, hoy());
   const nuevo = generarPlan({ derivados, respuestas: r, indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente(), previo: anterior });
-  E.plan = nuevo.bloqueado ? nuevo : conDiasQueQuedan(E.plan, nuevo, hoy(), { respuestas: r, derivados, indice });
+  E.plan = nuevo.bloqueado ? nuevo : conDiasQueQuedan(E.plan, nuevo, hoy(), { respuestas: r, derivados, indice, ...(noPuedoAntes ? { noPuedoAntes } : {}) });
   guardar();
   ir(E.plan.bloqueado ? 'hoy' : 'plan', { nuevo: true });
 }
+
+const TEXTO_REINICIO = 'Con lo que cambiaste (por ejemplo, los días por semana), las semanas que quedan de este bloque ya no calzan con el plan nuevo. Si sigues, el plan nuevo parte el lunes como bloque 1 de una temporada nueva y se pierde la fase en que ibas.';
 
 /** Al entrar: si la cuenta ya tiene plan, se usa ese; si no, se sube lo de este teléfono. */
 async function sincronizarAlEntrar({ forzar = false } = {}) {
@@ -442,7 +464,7 @@ function mesocicloHtml() {
 /**
  * Encabezado: sin señal (lo anotado se guarda igual), el ejemplo, el botón para entrar si no hay cuenta abierta, o la
  * barra del bloque; sin bloque, el correo. Entrar va antes que la barra: el 5 de diciembre de 2026 la barra tapó el
- * "Sin cuenta" de antes y Paloma, fuera de su cuenta, no encontraba cómo volver a entrar.
+ * "Sin cuenta" de antes y una persona de la beta, fuera de su cuenta, no encontraba cómo volver a entrar.
  */
 function pintarModo() {
   const m = $('modo');

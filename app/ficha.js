@@ -32,7 +32,10 @@ const NIVEL = { principiante: 'Para todos los niveles', intermedio: 'Desde nivel
 const musculos = xs => lista(xs.map(m => NOMBRE_MUSCULO[m] || m));
 
 let tecnicaExtraCache = null;
-const tecnicaExtra = () => (tecnicaExtraCache ||= fetch('../contenido/tecnica-extra.json').then(r => (r.ok ? r.json() : { tecnica: {} })).then(d => d.tecnica || {}));
+const tecnicaExtra = () => (tecnicaExtraCache ||= fetch('../contenido/tecnica-extra.json').then(r => {
+  if (!r.ok) throw new Error('No se pudo cargar la técnica');
+  return r.json();
+}).then(d => d.tecnica || {}).catch(e => { tecnicaExtraCache = null; throw e; }));
 const PESTANAS = [['resumen', 'Resumen'], ['historial', 'Historial'], ['como', 'Cómo se hace']];
 let pestanaFicha = 'resumen', fichaAnterior = null; // la pestaña elegida sigue al volver a la misma ficha
 
@@ -198,7 +201,13 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     <div class="ficha-pestanas" role="tablist" aria-label="Secciones de la ficha">${PESTANAS.map(([v, t]) => `<button type="button" role="tab" id="pestana-${v}" data-pestana-ficha="${v}" aria-selected="${v === pestanaFicha}" aria-controls="panel-${v}">${t}</button>`).join('')}</div>
     <div class="panel-ficha" id="panel-resumen" role="tabpanel" aria-labelledby="pestana-resumen" data-panel-ficha="resumen"${pestanaFicha === 'resumen' ? '' : ' hidden'}>
     ${maquinaArriba ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
-    ${anim ? '<div class="ficha-animacion" id="ficha-animacion"></div>' : dibujo && !maquinaArriba ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
+    ${anim ? `<div class="ficha-animacion" id="ficha-animacion"></div>
+      <div id="control-repeticion"></div>
+      ${t.pasos[0] ? `<p class="pequeno claves-tecnica">${esc(t.pasos[0])}</p>` : ''}
+      <details class="extra claves-tecnica"><summary>Postura y recorrido</summary>
+        <ol class="pasos" start="2">${t.pasos.slice(1).map(paso => `<li>${esc(paso)}</li>`).join('')}</ol>
+        ${t.ojo.length ? `<p><strong>Evita</strong> · ${esc(t.ojo.join(' '))}</p>` : ''}
+      </details>` : dibujo && !maquinaArriba ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
     ${anim && dibujo && !maquinaArriba ? `<details class="extra ficha-ilustracion"><summary>Ver la ilustración de las dos posiciones</summary><img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640" loading="lazy"></details>` : ''}
     <h1>${esc(ej.nombre)}</h1>
     ${nombreIngles(ej) ? `<p class="ficha-ingles suave">En inglés: <span lang="en">${esc(nombreIngles(ej))}</span></p>` : ''}
@@ -268,9 +277,17 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     </div>
   </div>`;
 
-  if (anim) montarAnimacion($('ficha-animacion'), anim, { nombre: ej.nombre, musculos: { primarios: ej.musculos_primarios, secundarios: ej.musculos_secundarios, cadera: zonaCadera(ej) } });
+  if (anim) montarAnimacion($('ficha-animacion'), anim, { controles: $('control-repeticion'), nombre: ej.nombre, musculos: { primarios: ej.musculos_primarios, secundarios: ej.musculos_secundarios, cadera: zonaCadera(ej) } });
   // Banco ampliado: las instrucciones en español se cargan aparte, solo al abrir una de sus fichas.
-  if (ej.extra) tecnicaExtra().then(t => { const ol = $('ficha-pasos'); if (ol && t[id]) ol.innerHTML = t[id].map(x => `<li>${esc(x)}</li>`).join(''); }).catch(() => {});
+  if (ej.extra) {
+    // La descarga solo puede actualizar la ficha que la inició.
+    const ol = $('ficha-pasos');
+    tecnicaExtra().then(t => {
+      if (ol?.isConnected && t[id]) ol.innerHTML = t[id].map(x => `<li>${esc(x)}</li>`).join('');
+    }).catch(() => {
+      if (ol?.isConnected) ol.textContent = 'No se pudieron cargar los pasos. Vuelve a abrir la ficha para reintentar.';
+    });
+  }
   const atras = () => (antes ? vistaFicha(ir, antes) : ir(desde, vuelta ?? (desde === 'hoy' ? { ej: id } : undefined)));
   $('volver').onclick = atras;
   $('anotar-ajustes')?.addEventListener('click', ev => {

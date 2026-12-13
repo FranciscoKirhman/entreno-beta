@@ -9,7 +9,7 @@ import { e1rm } from './motor-plan.js';
 import { conReservaReportada, doloresDeNotas } from './notas.js';
 import { detectarBanderas } from './checkin.js';
 import { sumarDias, diaSemana } from './agenda.js';
-import { esDeTrabajo, esDeTrabajoGuardada, tipoDe as tipoSerie } from './registro.js';
+import { esDeTrabajo, esDeTrabajoGuardada, paraElMotor, tipoDe as tipoSerie } from './registro.js';
 import { POR_DISTANCIA } from './unidades.js';
 import { comprobaciones, punteria } from './comprobacion-rir.js';
 import { tecnicaPendiente } from './tecnica-primero.js';
@@ -114,7 +114,7 @@ export function seriesAnotadas(sesiones = [], registro = {}, desde = '', { maqui
   const conSesion = new Set(sesiones.map(s => s.fecha));
   for (const ses of sesiones) {
     if (ses.fecha < desde) continue;
-    for (const s of ses.series || []) if (s.ejercicio_id && esDeTrabajoGuardada(s)) out.push({ ...(unBrazoEn(ses, s.ejercicio_id) ? { brazos: 'uno' } : {}), ...(maquinaEn(ses, s.ejercicio_id) > 1 ? { maquina: maquinaEn(ses, s.ejercicio_id) } : {}), fecha: ses.fecha, ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, distancia_m: s.distancia_m ?? null, rir: s.tipo === 'fallo' ? 0 : s.rir ?? null, rpe: s.rpe ?? null, ...(ses.lugar ? { lugar: ses.lugar } : {}) });
+    for (const s of ses.series || []) if (paraElMotor(s)) out.push({ ...(unBrazoEn(ses, s.ejercicio_id) ? { brazos: 'uno' } : {}), ...(maquinaEn(ses, s.ejercicio_id) > 1 ? { maquina: maquinaEn(ses, s.ejercicio_id) } : {}), fecha: ses.fecha, ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, distancia_m: s.distancia_m ?? null, rir: s.tipo === 'fallo' ? 0 : s.rir ?? null, rpe: s.rpe ?? null, ...(ses.lugar ? { lugar: ses.lugar } : {}) });
   }
   for (const [fecha, porEj] of Object.entries(registro)) {
     if (fecha < desde || conSesion.has(fecha)) continue;

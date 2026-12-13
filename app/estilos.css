@@ -1256,3 +1256,11 @@ button.ej-semana{min-height:44px}
 .premio-hitos .icono{flex:none;width:20px;height:20px;color:#C8912A}
 .premio-proximo{margin:8px 0 0;font-size:14px;color:var(--ink-muted)}
 @media (prefers-reduced-motion:reduce){.premio{transition:none;translate:none;scale:none}.premios-barra i{transition:none}}
+
+#control-repeticion{max-width:420px;margin:0 auto}
+#control-repeticion div{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#control-repeticion strong{margin-right:auto;font-size:.92rem}
+#control-repeticion button{font:inherit;font-size:.86rem;font-weight:600;min-height:44px;border-radius:14px;padding:0 10px;background:var(--surface);color:inherit;border:1px solid var(--line)}
+#control-repeticion button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+#control-repeticion input{width:100%;margin:0;height:40px;accent-color:var(--accent);padding:0}
+.claves-tecnica{margin:0 auto 14px;max-width:420px}

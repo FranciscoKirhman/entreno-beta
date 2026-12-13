@@ -1,3 +1,4 @@
+import { agenda, progreso } from './agenda-entrenador.js';
 // Panel del entrenador (docs/57-entrenador.md): todos sus alumnos de un vistazo y la ficha de cada uno, con lo
 // necesario para decidir (asistencia, esfuerzo, sensaciones, tendencias, notas, molestias y el plan) y las
 // instrucciones que le deja a la IA de cada alumno. Los datos llegan de la función entrenador, de solo lectura.
@@ -41,13 +42,14 @@ const volverHtml = texto => `<button type="button" class="mas-volver panel-volve
 // ── Lista de alumnos ───────────────────────────────────────────────────────
 
 async function lista(ir) {
-  const raiz = $('app'), mio = ++pedido;
+  const raiz = $('app'), mio = ++pedido, cuentaInicial = nube.usuarioId();
+  const vigente = () => mio === pedido && cuentaInicial === nube.usuarioId() && $('panel-cuerpo');
   raiz.innerHTML = `<div class="panel-entrenador">${volverHtml('Perfil')}<h1>Tus alumnos</h1><div id="panel-cuerpo"><p class="pequeno suave">Cargando…</p></div></div>`;
   $('panel-volver').onclick = () => ir('mas', { panel: 'entrenador' });
   let d;
   try { d = await nube.panelEntrenador(); }
-  catch (e) { if (mio === pedido && $('panel-cuerpo')) $('panel-cuerpo').innerHTML = errorHtml(e); $('panel-reintentar')?.addEventListener('click', () => lista(ir)); return; }
-  if (mio !== pedido || !$('panel-cuerpo')) return;
+  catch (e) { if (!vigente()) return; $('panel-cuerpo').innerHTML = errorHtml(e); $('panel-reintentar')?.addEventListener('click', () => lista(ir)); return; }
+  if (!vigente()) return;
   const alumnos = d.alumnos || [];
   if (!alumnos.length) {
     $('panel-cuerpo').innerHTML = '<p class="aviso neutro">Todavía no tienes alumnos. En Perfil, Entrenador, crea un código y dáselo a tu alumno.</p>';
@@ -80,23 +82,31 @@ const errorHtml = e => `<p class="aviso alerta" role="alert">${esc(e?.status ===
 // ── Ficha de un alumno ─────────────────────────────────────────────────────
 
 async function detalle(ir, id) {
-  const raiz = $('app'), mio = ++pedido;
+  const raiz = $('app'), mio = ++pedido, cuentaInicial = nube.usuarioId();
+  const vigente = () => mio === pedido && cuentaInicial === nube.usuarioId() && $('panel-cuerpo');
   raiz.innerHTML = `<div class="panel-entrenador">${volverHtml('Alumnos')}<div id="panel-cuerpo"><h1>Alumno</h1><p class="pequeno suave">Cargando…</p></div></div>`;
   $('panel-volver').onclick = () => ir('entrenador');
   let d;
   try { d = await nube.panelEntrenador(id); }
-  catch (e) { if (mio === pedido && $('panel-cuerpo')) $('panel-cuerpo').innerHTML = `<h1>Alumno</h1>${errorHtml(e)}`; $('panel-reintentar')?.addEventListener('click', () => detalle(ir, id)); return; }
-  if (mio !== pedido || !$('panel-cuerpo')) return;
+  catch (e) { if (!vigente()) return; $('panel-cuerpo').innerHTML = `<h1>Alumno</h1>${errorHtml(e)}`; $('panel-reintentar')?.addEventListener('click', () => detalle(ir, id)); return; }
+  if (!vigente()) return;
+  if (d?.alumno?.id !== id) {
+    $('panel-cuerpo').textContent = 'La ficha no corresponde al alumno seleccionado. Vuelve a la lista.';
+    return;
+  }
   pintarDetalle(ir, id, d);
 }
 
 function pintarDetalle(ir, id, d) {
   const as = d.asistencia_14_dias || {}, es = d.esfuerzo || {};
   const ejercicios = ejerciciosDe(d);
+  const pendientes = (d.proximos_dias || []).filter(dia => !dia.realizada);
   $('panel-cuerpo').innerHTML = `
     <header class="panel-ficha-cabeza"><h1>${esc(d.alumno.nombre)}</h1>${chipEstado(d.estado)}</header>
     <p class="pequeno suave">${[d.objetivo ? `Objetivo: ${esc(d.objetivo)}` : null, d.plan ? `Bloque del ${esc(diaLargo(d.plan.inicio))} al ${esc(diaLargo(d.plan.fin))}` : 'Sin plan activo', d.alumno.desde ? `Tu alumno desde el ${esc(diaLargo(new Date(d.alumno.desde).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' })))}` : null].filter(Boolean).join('. ')}.</p>
 
+    <section class="agenda" id="agenda-alumno"></section>
+    <section class="panel-seccion" id="grafico-alumno"></section>
     <div class="cifras-resumen panel-cifras-grandes">
       <div class="cifra"><small>Asistencia, 2 semanas</small><strong>${as.porcentaje != null ? `${as.porcentaje}%` : 'Sin datos'}</strong><small>${as.planificadas ? `${as.hechas} de ${as.planificadas} sesiones` : `${as.sesiones ?? 0} sesiones`}</small></div>
       <div class="cifra"><small>Esta semana</small><strong>${d.semana_actual?.hechas ?? 0}${d.semana_actual?.planificadas ? ` de ${d.semana_actual.planificadas}` : ''}</strong><small>hechas de las que tocaban</small></div>
@@ -123,7 +133,7 @@ function pintarDetalle(ir, id, d) {
       </form>
     </section>
 
-    <section class="panel-seccion"><h2>Sesiones recientes</h2>${(d.sesiones_recientes || []).map(sesionHtml).join('') || '<p class="pequeno suave">Sin sesiones en las últimas semanas.</p>'}</section>
+    <details class="panel-seccion"><summary>Sesiones recientes</summary>${(d.sesiones_recientes || []).map(sesionHtml).join('') || '<p class="pequeno suave">Sin sesiones en las últimas semanas.</p>'}</details>
 
     ${d.tendencias?.length ? `<section class="tarjeta panel-seccion"><h2>Tendencia de sus ejercicios principales</h2><ul class="lista-simple">${d.tendencias.map(t => `<li><span>${esc(t.ejercicio)}<br><small class="suave">${t.ultimo_maximo_estimado_kg ? `Máximo estimado ${kg(t.ultimo_maximo_estimado_kg)} kg` : ''}${t.ultima_vez ? `, ${esc(diaLargo(t.ultima_vez))}` : ''}</small></span>${t.tendencia === 'sube' ? `<span class="chip subir">Sube ${kg(t.kg_por_semana)} kg/sem</span>` : t.tendencia === 'baja' ? `<span class="chip bajar">Baja ${kg(Math.abs(t.kg_por_semana))} kg/sem</span>` : `<span class="chip">${esc(t.tendencia)}</span>`}</li>`).join('')}</ul></section>` : ''}
 
@@ -135,10 +145,12 @@ function pintarDetalle(ir, id, d) {
 
     ${d.molestias?.length ? `<section class="tarjeta panel-seccion"><h2>Molestias y lesiones</h2><ul class="lista-simple">${d.molestias.map(m => `<li><span>${esc(NOMBRE_ZONA[m.zona] || m.zona)}</span><small class="suave">${esc(m.tipo)}${m.intensidad != null ? `, ${m.intensidad}/10` : ''}</small></li>`).join('')}</ul></section>` : ''}
 
-    ${d.proximos_dias?.length ? `<section class="panel-seccion"><h2>Lo que viene en su plan</h2>${d.proximos_dias.map(p => `<details class="tarjeta panel-dia"><summary><strong>${esc(diaLargo(p.fecha))}</strong> ${esc(p.foco || '')}</summary><ul class="lista-simple">${p.ejercicios.map(e => `<li><span>${esc(e.ejercicio)}</span><small class="suave">${esc(pedidoTexto(e))}</small></li>`).join('')}</ul></details>`).join('')}</section>` : ''}
+    ${pendientes.length ? `<section class="panel-seccion"><h2>Lo que viene en su plan</h2>${pendientes.map(p => `<details class="tarjeta panel-dia"><summary><strong>${esc(diaLargo(p.fecha))}</strong> ${esc(p.foco || '')}</summary><ul class="lista-simple">${p.ejercicios.map(e => `<li><span>${esc(e.ejercicio)}</span><small class="suave">${esc(pedidoTexto(e))}</small></li>`).join('')}</ul></details>`).join('')}</section>` : ''}
 
     ${d.alumno.yo ? '' : `<section class="tarjeta panel-seccion"><h2>Cómo lo llamas</h2><form id="form-apodo" class="fila-chat"><input type="text" id="apodo-alumno" maxlength="40" value="${esc(d.alumno.nombre)}" aria-label="Nombre del alumno en tu panel"><button type="submit" class="boton">Guardar</button></form><p class="pequeno suave">Solo tú ves este nombre.</p></section>`}
   `;
+  agenda($('agenda-alumno'), [{ d, nombre: d.alumno.nombre }], esc, pedidoTexto, null, hoy());
+  progreso(d.sesiones_recientes || [], $('grafico-alumno'), esc);
   enlazarDetalle(ir, id, d);
 }
 
@@ -166,8 +178,9 @@ function sesionHtml(s) {
 }
 
 function enlazarDetalle(ir, id, d) {
-  const estado = E;
-  const vigente = () => E === estado && $('panel-cuerpo');
+  const estado = E, cuentaInicial = nube.usuarioId();
+  const turno = pedido, formulario = $('form-instruccion');
+  const vigente = () => turno === pedido && cuentaInicial === nube.usuarioId() && E === estado && formulario.isConnected;
   const alcance = $('instruccion-alcance'), cajaFecha = $('instruccion-fecha-caja');
   alcance.onchange = () => { cajaFecha.hidden = alcance.value !== 'fecha'; };
   const salida = (texto, tipo = 'alerta') => { $('instruccion-salida').innerHTML = `<p class="aviso ${tipo}" role="${tipo === 'alerta' ? 'alert' : 'status'}">${esc(texto)}</p>`; };
@@ -176,7 +189,9 @@ function enlazarDetalle(ir, id, d) {
     const i = { alumno: id, texto: $('instruccion-texto').value.trim(), alcance: alcance.value, fecha: alcance.value === 'fecha' ? $('instruccion-fecha').value : null, ejercicio_id: $('instruccion-ejercicio').value || null };
     const error = validarInstruccion(i, { hoy: hoy(), indice });
     if (error) return salida(error);
-    const boton = ev.submitter; boton.disabled = true;
+    const boton = ev.submitter || formulario.querySelector('button[type=submit]');
+    if (boton.disabled) return;
+    boton.disabled = true;
     try {
       const r = await nube.dejarInstruccion(i);
       if (!vigente()) return;
@@ -200,6 +215,6 @@ function enlazarDetalle(ir, id, d) {
     ev.preventDefault();
     const apodo = $('apodo-alumno').value.trim();
     try { await nube.apodarAlumno(id, apodo); if (!vigente()) return; d.alumno.nombre = apodo || d.alumno.nombre; E.mensaje = 'Guardado.'; mostrarMensaje(); pintarDetalle(ir, id, d); }
-    catch (e) { E.mensaje = e?.message || 'No pude guardarlo.'; mostrarMensaje(); }
+    catch (e) { if (!vigente()) return; E.mensaje = e?.message || 'No pude guardarlo.'; mostrarMensaje(); }
   });
 }

@@ -131,8 +131,11 @@ export function semanasDesde(actual, nuevo, desde) {
  * y el mesociclo volvía al bloque 1 (Base): se perdía la fase en que iba la persona. Ahora las sesiones desde `desde`
  * (el lunes) toman las del plan nuevo, la k-ésima de cada semana con la k-ésima de su semana pareja (la descarga con la
  * descarga), y quedan las mismas fechas, semanas, bloque y fase. Pueden cambiar de nombre y de ejercicios (el reparto
- * nuevo). Si alguna semana no tiene la misma cantidad de sesiones (cambiaron los días por semana), devuelve null: ahí
- * corresponde un bloque nuevo.
+ * nuevo). Si cambiaron los días por semana (la cantidad de sesiones de una semana típica no es la misma), devuelve
+ * null: ahí corresponde un bloque nuevo.
+ * Una semana suelta con una sesión de menos o de más (se quitó o se movió una sesión) ya no cuenta como eso (13 de
+ * diciembre de 2026: antes devolvía null y la temporada volvía a Base sin avisar). En esa semana cada sesión busca su
+ * pareja primero por plantilla y después por el día de la semana más cercano; la que queda sin pareja no cambia.
  * @returns {{plan, cambiados: number} | null}
  */
 export function rehacerDesde(actual, nuevo, desde) {
@@ -141,6 +144,7 @@ export function rehacerDesde(actual, nuevo, desde) {
   const ultimaNormal = Math.max(1, (descargaNueva || (nuevo.semanas || 1) + 1) - 1);
   const semanaNueva = w => (w === actual.semana_descarga && descargaNueva ? descargaNueva : Math.min(w, ultimaNormal));
   const sesiones = (dias, w) => dias.filter(d => d.semana === w && d.ejercicios?.length).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  if (sesionesTipicas(actual) !== sesionesTipicas(nuevo)) return null;
   const porSemana = new Map();
   for (const d of plan.dias) if (d.fecha >= desde && d.semana && d.ejercicios?.length) porSemana.set(d.semana, [...(porSemana.get(d.semana) || []), d]);
   if (!porSemana.size) return null;
@@ -148,15 +152,43 @@ export function rehacerDesde(actual, nuevo, desde) {
   for (const [w, dias] of porSemana) {
     // La semana entera, también lo que ya pasó, para emparejar por posición: el lunes de la semana pareja con el lunes.
     const todas = sesiones(plan.dias, w), pares = sesiones(nuevo.dias, semanaNueva(w));
-    if (todas.length !== pares.length) return null;
+    const pareja = todas.length === pares.length ? new Map(todas.map((d, i) => [d, pares[i]])) : emparejarSueltas(todas, pares);
     for (const d of dias) {
-      const par = pares[todas.indexOf(d)];
+      const par = pareja.get(d);
+      if (!par) continue;
       for (const k of ['plantilla', 'foco', 'racional', 'calentamiento', 'estiramiento', 'cardio']) if (par[k] !== undefined) d[k] = structuredClone(par[k]);
       d.ejercicios = structuredClone(par.ejercicios);
       cambiados++;
     }
   }
   return { plan, cambiados };
+}
+
+/** Sesiones de una semana típica del plan: la cantidad que más se repite entre las semanas que no son de descarga. */
+function sesionesTipicas(plan) {
+  const cuenta = new Map();
+  for (const d of plan?.dias || []) if (d.semana && d.semana !== plan.semana_descarga && d.ejercicios?.length) cuenta.set(d.semana, (cuenta.get(d.semana) || 0) + 1);
+  const veces = new Map();
+  for (const n of cuenta.values()) veces.set(n, (veces.get(n) || 0) + 1);
+  return [...veces].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
+}
+
+const diaDeLaSemana = f => new Date(f + 'T12:00:00Z').getUTCDay();
+/** Pareja de cada sesión de una semana que no tiene la misma cantidad que su semana en el plan nuevo: primero la misma
+ *  plantilla, después el día de la semana más cercano (el más temprano si empatan). */
+function emparejarSueltas(todas, pares) {
+  const pareja = new Map(), libres = [...pares];
+  for (const d of todas) {
+    const i = libres.findIndex(p => p.plantilla && p.plantilla === d.plantilla);
+    if (i >= 0) pareja.set(d, libres.splice(i, 1)[0]);
+  }
+  for (const d of todas.filter(x => !pareja.has(x))) {
+    if (!libres.length) break;
+    const distancia = p => Math.abs(diaDeLaSemana(p.fecha) - diaDeLaSemana(d.fecha));
+    const i = libres.reduce((m, p, k) => (distancia(p) < distancia(libres[m]) ? k : m), 0);
+    pareja.set(d, libres.splice(i, 1)[0]);
+  }
+  return pareja;
 }
 
 /**

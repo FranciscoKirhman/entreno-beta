@@ -38,7 +38,7 @@ export const ESCALERAS = {
     niveles: [
       { name: 'Círculos de cadera de pie, 5 chicos y 5 grandes por lado', how: 'Apóyate en algo firme. Levanta una rodilla y dibuja círculos hacia afuera, primero chicos y después grandes. Se mueve la cadera, sin girar la espalda.', imagen: 'img/articulaciones/cadera.webp', seg: 45 },
       { name: '90/90 de cadera con manos, 6 cambios por lado', how: 'Sentado en el suelo, una pierna delante y otra al costado, ambas a 90°. Apoya las manos atrás y cambia las rodillas al otro lado sin forzar.', imagen: 'img/articulaciones/cadera.webp', seg: 45 },
-      { name: '90/90 de cadera sin manos, 6 cambios por lado', how: 'La misma posición, con los brazos al frente y la espalda derecha. Al final de cada cambio levanta un poco la rodilla de atrás.', imagen: 'img/articulaciones/cadera.webp', seg: 50 },
+      { name: '90/90 de cadera sin manos, 6 cambios por lado', how: 'Sentado en el suelo, una pierna delante y otra al costado, ambas a 90°, con los brazos al frente y la espalda derecha. Cambia las rodillas al otro lado sin apoyar las manos. Al final de cada cambio levanta un poco la rodilla de atrás.', imagen: 'img/articulaciones/cadera.webp', seg: 50 },
       { name: 'Zancada larga con pausa abajo, 5 por lado', how: 'Paso largo adelante, baja hasta que la rodilla de atrás casi toque el suelo y quédate 3 segundos sintiendo cómo se abre la cadera de atrás. Vuelve y cambia.', imagen: 'img/ejercicios/mini/zancadas_corporal.webp', seg: 60 },
     ],
   },
@@ -46,7 +46,7 @@ export const ESCALERAS = {
     nombre: 'tobillo y rodilla', fase: MOV, zonas: ['tobillo', 'rodilla'], cuidado: ['tobillo', 'rodilla'], por_que: 'Prepara el apoyo del pie y el recorrido de la rodilla antes de bajar con peso.',
     niveles: [
       { name: 'Movilidad de tobillo contra pared, 8 por lado', how: 'Frente a la pared, lleva la rodilla hacia ella sin despegar el talón. Parte cerca de la pared y aleja el pie de a poco.', imagen: 'img/articulaciones/tobillo.webp', seg: 45 },
-      { name: 'Movilidad de tobillo contra pared con pausa, 8 por lado', how: 'Igual, y al llegar lo más adelante que puedas quédate 3 segundos con el talón apoyado.', imagen: 'img/articulaciones/tobillo.webp', seg: 50 },
+      { name: 'Movilidad de tobillo contra pared con pausa, 8 por lado', how: 'Frente a la pared, lleva la rodilla hacia ella sin despegar el talón. Al llegar lo más adelante que puedas, quédate 3 segundos con el talón apoyado.', imagen: 'img/articulaciones/tobillo.webp', seg: 50 },
       { name: 'Movilidad de tobillo contra pared con mancuerna, 6 por lado', how: 'Con una mancuerna liviana apoyada sobre la rodilla de adelante: el peso ayuda a llevar la rodilla más allá de la punta del pie.', imagen: 'img/articulaciones/tobillo.webp', seg: 50, equipo: ['mancuernas'] },
       { name: 'Sentadilla profunda quieto, 2 × 20 s', how: 'Baja lo más que puedas con los talones apoyados, codos por dentro de las rodillas, y quédate 20 segundos empujándolas suave hacia afuera. Dos veces.', imagen: 'img/ejercicios/mini/sentadilla_corporal.webp', seg: 50 },
     ],
@@ -55,7 +55,7 @@ export const ESCALERAS = {
     nombre: 'glúteo', fase: ACT, zonas: ['cadera', 'lumbar'], cuidado: ['cadera', 'lumbar'], por_que: 'Activa el glúteo antes del trabajo de piernas, sin arquear la espalda.',
     niveles: [
       { name: 'Puente de glúteo, 12 repeticiones', how: 'Boca arriba, pies al ancho de cadera. Sube hasta alinear rodillas, cadera y hombros y baja lento. Mantén las costillas abajo.', imagen: 'img/ejercicios/mini/puente_gluteo.webp', seg: 40 },
-      { name: 'Puente de glúteo con pausa, 10 repeticiones', how: 'Igual, con 2 segundos arriba apretando el glúteo en cada repetición.', imagen: 'img/ejercicios/mini/puente_gluteo.webp', seg: 45 },
+      { name: 'Puente de glúteo con pausa, 10 repeticiones', how: 'Boca arriba, pies al ancho de cadera. Sube hasta alinear rodillas, cadera y hombros, quédate 2 segundos arriba apretando el glúteo y baja lento.', imagen: 'img/ejercicios/mini/puente_gluteo.webp', seg: 45 },
       { name: 'Puente de glúteo a una pierna, 8 por lado', how: 'Una pierna estirada en el aire. Sube con la otra sin que la cadera se ladee.', imagen: 'img/ejercicios/mini/puente_gluteo.webp', seg: 50 },
       { name: 'Puente de glúteo a una pierna con los hombros en un banco, 8 por lado', how: 'Espalda alta apoyada en un banco, como un hip thrust. Sube con una pierna, pausa de 1 segundo arriba y baja lento.', imagen: 'img/ejercicios/mini/puente_gluteo.webp', seg: 55, equipo: ['banco'] },
     ],
@@ -65,7 +65,7 @@ export const ESCALERAS = {
     niveles: [
       { name: 'Sentadilla con tu peso por tramos, 15 repeticiones', how: 'Cinco hasta un cuarto del recorrido, cinco hasta la mitad y cinco completas, con los talones apoyados.', imagen: 'img/ejercicios/mini/sentadilla_corporal.webp', seg: 50 },
       { name: 'Sentadilla goblet liviana con pausa, 8 repeticiones', how: 'Una mancuerna liviana en vertical, tomada por la cabeza de arriba con las dos manos y pegada al pecho. Baja sentándote entre los talones, quédate 2 segundos abajo con los codos por dentro de las rodillas y sube.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 50, equipo: ['mancuernas'] },
-      { name: 'Sentadilla goblet bajando en 3 segundos, 6 repeticiones', how: 'La misma mancuerna liviana pegada al pecho: baja contando 3 segundos, quédate 1 segundo abajo y sube con decisión, empujando el suelo con todo el pie.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 50, equipo: ['mancuernas'] },
+      { name: 'Sentadilla goblet bajando en 3 segundos, 6 repeticiones', how: 'Una mancuerna liviana en vertical, pegada al pecho: baja contando 3 segundos, quédate 1 segundo abajo y sube con decisión, empujando el suelo con todo el pie.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 50, equipo: ['mancuernas'] },
       { name: 'Sentadilla goblet y salto bajo, 3 × 3', how: 'Haz 3 sentadillas goblet livianas, deja la mancuerna en el suelo y da 3 saltos cortos hacia arriba, cayendo suave con las rodillas dobladas. Eso es una vuelta: haz 3 vueltas.', imagen: 'img/ejercicios/mini/sentadilla_goblet.webp', seg: 60, equipo: ['mancuernas'], salto: true },
     ],
   },
@@ -75,7 +75,7 @@ export const ESCALERAS = {
       { name: 'Bisagra de cadera hacia la pared, 12 repeticiones', how: 'De espaldas a la pared, echa la cadera atrás hasta tocarla, con las rodillas apenas dobladas. Aleja los pies un poco cada 4.', imagen: 'img/articulaciones/cadera.webp', seg: 40 },
       { name: 'Buenos días con un bastón, 10 repeticiones', how: 'Un bastón o palo apoyado en la espalda alta. Echa la cadera atrás con la espalda recta hasta sentir la parte de atrás del muslo, y vuelve apretando el glúteo.', imagen: 'img/ejercicios/mini/buenos_dias.webp', seg: 45 },
       { name: 'Peso muerto a una pierna sin peso, 6 por lado', how: 'De pie en una pierna, inclina el tronco adelante mientras la otra pierna va atrás, en una línea. Vuelve lento. Apóyate con un dedo en la pared si lo necesitas.', imagen: 'img/ejercicios/mini/peso_muerto_rumano_mancuernas.webp', seg: 55 },
-      { name: 'Peso muerto a una pierna con mancuerna liviana, 6 por lado', how: 'Igual, con una mancuerna liviana en la mano contraria a la pierna de apoyo.', imagen: 'img/ejercicios/mini/peso_muerto_rumano_mancuernas.webp', seg: 55, equipo: ['mancuernas'] },
+      { name: 'Peso muerto a una pierna con mancuerna liviana, 6 por lado', how: 'De pie en una pierna, con una mancuerna liviana en la mano contraria: inclina el tronco adelante mientras la otra pierna va atrás, en una línea, y vuelve lento.', imagen: 'img/ejercicios/mini/peso_muerto_rumano_mancuernas.webp', seg: 55, equipo: ['mancuernas'] },
     ],
   },
   hombro: {
@@ -83,7 +83,7 @@ export const ESCALERAS = {
     niveles: [
       { name: 'Círculos de hombro, 10 chicos y 10 grandes', how: 'De pie, brazos sueltos. Parte con círculos chicos y ve agrandándolos, lentos y sin encoger los hombros hacia las orejas.', imagen: 'img/articulaciones/hombro.webp', seg: 40 },
       { name: 'Deslizamiento en pared, 10 repeticiones', how: 'Espalda y brazos en la pared, codos a 90°. Sube los brazos hasta donde mantengas el contacto, cada vez un poco más alto, sin arquear la espalda.', imagen: 'img/articulaciones/hombro.webp', seg: 40 },
-      { name: 'Deslizamiento en pared con banda, 10 repeticiones', how: 'Igual, con una banda liviana entre las muñecas que mantienes tensa abriendo un poco los brazos al subir.', imagen: 'img/equipos/bandas.webp', seg: 45, equipo: ['bandas'] },
+      { name: 'Deslizamiento en pared con banda, 10 repeticiones', how: 'Espalda y brazos en la pared, codos a 90°, con una banda liviana entre las muñecas. Sube los brazos manteniéndola tensa, abriéndolos un poco, sin arquear la espalda.', imagen: 'img/equipos/bandas.webp', seg: 45, equipo: ['bandas'] },
       { name: 'Paso de banda sobre la cabeza, 10 repeticiones', how: 'Banda liviana tomada ancho, brazos estirados: pásala por sobre la cabeza hasta atrás y vuelve, lento. Si duele, toma la banda más ancha.', imagen: 'img/equipos/bandas.webp', seg: 45, equipo: ['bandas'] },
     ],
   },
@@ -100,7 +100,7 @@ export const ESCALERAS = {
     nombre: 'ensayo del tirón', fase: ENS, zonas: ['hombro', 'codo', 'muneca'], cuidado: ['hombro', 'codo'], por_que: 'Activa la espalda alta antes de los tirones de esta sesión.',
     niveles: [
       { name: 'Face pull con banda, 15 repeticiones', how: 'Banda fija a la altura de la cara. Tira separando las manos y llevando los codos atrás, hombros abajo. Resistencia liviana.', imagen: 'img/equipos/bandas.webp', seg: 45, equipo: ['bandas'] },
-      { name: 'Face pull con banda y pausa, 12 repeticiones', how: 'Igual, y atrás quédate 2 segundos con los omóplatos juntos.', imagen: 'img/equipos/bandas.webp', seg: 50, equipo: ['bandas'] },
+      { name: 'Face pull con banda y pausa, 12 repeticiones', how: 'Banda fija a la altura de la cara. Tira separando las manos y llevando los codos atrás, hombros abajo, y atrás quédate 2 segundos con los omóplatos juntos.', imagen: 'img/equipos/bandas.webp', seg: 50, equipo: ['bandas'] },
       { name: 'Dominadas escapulares, 8 repeticiones', how: 'Cuelga de la barra con los brazos estirados. Sin doblar los codos, baja los hombros lejos de las orejas, aguanta 1 segundo y vuelve lento.', imagen: 'img/ejercicios/mini/dominadas_escapulares.webp', seg: 45, equipo: ['barra_dominadas'] },
       { name: 'Remo invertido rápido, 2 × 5', how: 'Bajo una barra baja (Smith o rack), cuerpo recto: sube el pecho a la barra lo más rápido que puedas y baja controlado. Dos veces cinco.', imagen: 'img/ejercicios/mini/remo_invertido.webp', seg: 60, equipo: ['smith'], salto: true },
     ],

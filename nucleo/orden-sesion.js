@@ -1,5 +1,5 @@
 // Orden de una sesión: las pesas primero, el core después y el cardio al final. Un ejercicio agregado (por la IA, el
-// coach o "Ajustar tiempo") quedaba al final de la lista, después del core: el 5 de diciembre de 2026 Paloma tenía
+// coach o "Ajustar tiempo") quedaba al final de la lista, después del core: el 5 de diciembre de 2026 una persona de la beta tenía
 // plancha lateral antes de la hiperextensión de glúteo, y la aductora al final de todo ("el orden está raro").
 // El resto del orden no se toca: es el que eligió el plan o la persona.
 

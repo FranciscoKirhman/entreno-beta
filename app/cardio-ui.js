@@ -9,7 +9,7 @@ import { metaElegida } from './premios-ui.js';
 import * as nube from './nube.js';
 
 export function elegirCardio({ volver, alCambiar }) {
-  // Primero los que la persona más hace (caminata inclinada, caminata y escaladora, en el caso de Francisco y Paloma).
+  // Primero los que la persona más hace (caminata inclinada, caminata y escaladora, en el caso de Francisco y de otra persona de la beta).
   const veces = id => (E.sesiones || []).reduce((a, s) => a + (s.series || []).some(x => x.ejercicio_id === id), 0);
   const opciones = [...CARDIOS].map((c, i) => ({ c, i, n: veces(c.id) })).sort((a, b) => b.n - a.n || a.i - b.i).map(({ c }) => c).map(c => {
     const motivo = motivoNoCardio(c, ctxNucleo());

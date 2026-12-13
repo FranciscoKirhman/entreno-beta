@@ -55,6 +55,8 @@ const EXTRA_POR_MUSCULO = {
 };
 
 // Qué movimiento del cuestionario (pregunta técnica) corresponde a cada patrón.
+// Dominadas colgado del propio peso, sin máquina ni banda: piden técnica y fuerza que quien recién parte no tiene.
+const DOMINADA_SIN_AYUDA = new Set(['dominadas', 'dominadas_supinas', 'dominadas_neutras', 'dominadas_lastre', 'dominadas_supinas_lastre']);
 const TECNICA_DE = { sentadilla: 'sentadilla', bisagra: 'bisagra', empuje_horizontal: 'press_horizontal', tiron_horizontal: 'remo', empuje_vertical: 'press_vertical', tiron_vertical: 'dominada' };
 
 // Días preferidos según cuántos se entrena (0 = domingo). Se reemplazan por el más cercano si no se puede.
@@ -406,7 +408,18 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     // La rotación con menos días de pierna entre los opcionales (con 4 días y 2 firmes no hay una sin ninguna).
     const piernas = k => rotada(k).slice(d.dias_firmes).filter(t => t.startsWith('pierna')).length;
     const k = plantillas.map((_, j) => j).sort((a, b) => piernas(a) - piernas(b) || a - b)[0];
-    if (k > 0 && piernas(k) < piernas(0)) plantillas = rotada(k);
+    if (k > 0 && piernas(k) < piernas(0)) {
+      plantillas = rotada(k);
+      // Después de rotar, la A va antes que la B: la semana del ejemplo quedaba Pierna A, Torso B, Pierna B, Torso A y
+      // confundía (13 de diciembre de 2026). Se cambian de lugar solo las del mismo tipo, así el orden entre pierna y
+      // torso no se toca, y el día firme pasa a ser la A.
+      const familia = t => t.match(/^(.+)_[abc]$/)?.[1];
+      for (const f of new Set(plantillas.map(familia).filter(Boolean))) {
+        const lugares = plantillas.map((t, j) => (familia(t) === f ? j : -1)).filter(j => j >= 0);
+        const enOrden = lugares.map(j => plantillas[j]).sort();
+        lugares.forEach((j, n) => { plantillas[j] = enOrden[n]; });
+      }
+    }
   }
 
   // Zonas prioritarias: un aislado extra en los días que ya trabajan esa zona.
@@ -456,6 +469,10 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       if (favoritos.has(e.id) && !((usadosSemana.get(e.id) || 0) >= 2 && d.musculos_prioridad.length && !e.musculos_primarios.some(m => d.musculos_prioridad.includes(m)))) p -= 100;
       p -= Math.min(20, usoHistorial.get(e.id) || 0);
       if (tecnicaFloja && e.equipamiento.includes('barra_rack')) p += 15;
+      // "Dominadas o jalón" en "no lo he hecho" o "más o menos": jalón o asistidas antes que colgarse sin ayuda (el
+      // cuestionario promete una variante más fácil de aprender; antes salían dominadas 4 × 6 a 10 sin ayuda). Con
+      // historial pesa menos: quien ya las hace las sigue teniendo.
+      if (tecnicaFloja && DOMINADA_SIN_AYUDA.has(e.id)) p += 15;
       // Variedad entre los días A y B del mismo tipo: otro remo, otro press (pesa más que la costumbre del historial).
       if (r.rotacion !== 'mismos' && usadosSemana.has(e.id) && !favoritos.has(e.id)) p += 22;
       if (LASTRE[e.id] && pideLastre(e.id)) p += 30;
@@ -860,7 +877,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
           ...zonasCalentar.map(z => CALENTAMIENTO_ZONA[z]).filter(Boolean),
         ],
         cardio: cardio(x, i),
-        ejercicios: descarga ? descargaDia(x.ejercicios, e => indice.porId.get(e.ejercicio_id)?.tipo === 'core')
+        ejercicios: descarga ? descargaDia(x.ejercicios, e => indice.porId.get(e.ejercicio_id)?.tipo === 'core', e => favoritos.has(e.ejercicio_id))
           : x.ejercicios.map(e => ({ ...e, rir: Math.min(RIR_MAXIMO_ESCALA, conservadora ? Math.max(e.rir, 3) : rirSemana(e)) })),
       });
     }
@@ -919,7 +936,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   }
   for (const dia of diasPlan.filter(x => x.semana === 4)) {
     const base = diasPlan.find(x => x.semana === 1 && x.plantilla === dia.plantilla);
-    dia.ejercicios = descargaDia(base.ejercicios, e => porId.get(e.ejercicio_id)?.tipo === 'core');
+    dia.ejercicios = descargaDia(base.ejercicios, e => porId.get(e.ejercicio_id)?.tipo === 'core', e => favoritos.has(e.ejercicio_id));
     preparar(dia);
   }
   // Lo que va después de otros ejercicios del mismo músculo no rinde como fresco: su carga baja (nucleo/fatiga-sesion.js).
@@ -982,7 +999,7 @@ export const TEXTO_DESCARGA = 'Semana de descarga: la mitad de las series en los
 
 /**
  * Series de un ejercicio en la descarga: la mitad, pero no menos de 2 (lo que ya era 1 queda en 1). Una serie suelta
- * casi no vale el traslado y el calentamiento de la máquina: el 5 de diciembre de 2026 la descarga de Paloma tenía cuatro
+ * casi no vale el traslado y el calentamiento de la máquina: el 5 de diciembre de 2026 la descarga de una persona de la beta tenía cuatro
  * ejercicios de 1 serie (Francisco: "es raro poner 1 sola serie"). La descarga baja igual: los básicos a la mitad y
  * todo con 2 repeticiones más de reserva.
  */
@@ -996,13 +1013,15 @@ export const comoDescarga = e => ({ ...e, series: seriesDescarga(e.series), rir:
  * único core y dejando al menos 3 ejercicios: mejor uno menos que varios de 1 serie. Si aún así no baja (pocos
  * ejercicios), lo menos importante queda en 1 serie, para que la descarga siempre tenga menos que la semana normal.
  * @param esCore (e) => si es de core; sin él no se saca ningún ejercicio entero
+ * @param seQueda (e) => si no se puede sacar entero, aunque baje de series: los favoritos ("esos no se tocan nunca",
+ *   11 de diciembre de 2026; antes la descarga sacaba la patada de glúteo de quien la tenía como favorita)
  */
-export function descargaDia(ejercicios = [], esCore = null) {
+export function descargaDia(ejercicios = [], esCore = null, seQueda = null) {
   const suma = xs => xs.reduce((a, e) => a + (Number(e.series) || 0), 0);
   const antes = suma(ejercicios), meta = Math.round(antes * 0.6);
   let lista = ejercicios.map((e, i) => ({ ...comoDescarga(e), orden: e.orden ?? i }));
   const menos = xs => [...xs].sort((a, b) => b.prioridad - a.prioridad || b.orden - a.orden);
-  const sacable = () => (esCore ? menos(lista).find(e => e.prioridad >= 2 && !(esCore(e) && lista.filter(esCore).length === 1)) : null);
+  const sacable = () => (esCore ? menos(lista).find(e => e.prioridad >= 2 && !seQueda?.(e) && !(esCore(e) && lista.filter(esCore).length === 1)) : null);
   while (suma(lista) > meta && lista.length > 3 && sacable()) { const x = sacable(); lista = lista.filter(e => e !== x); }
   for (const e of menos(lista)) { if (antes <= 1 || suma(lista) < antes) break; if (e.series > 1) e.series--; }
   return lista.map((e, i) => ({ ...e, orden: i }));
@@ -1034,7 +1053,9 @@ function cardioPara(r, indice, equipo) {
   const comun = hace.includes('escaladora') ? 'Escaladora' : hace.includes('bici') ? 'Bicicleta' : hace.includes('trote') ? 'Trote suave' : 'Caminata inclinada';
   return (x, i) => {
     const tipo = favoritos.length ? favoritos[i % favoritos.length].nombre : comun;
-    if (para === 'condicion' && x.plantilla.startsWith('torso')) return `${favoritos.length ? `${tipo} en intervalos` : 'Intervalos'}: 6 × 1 minuto fuerte y 1 minuto suave. Después de las pesas.`;
+    // Con la actividad que hace: "Intervalos" solo no decía en qué, y al acortarlo quedaba "Intervalos 10 minutos" (11 de
+    // diciembre de 2026, en la escaladora de una persona de la beta).
+    if (para === 'condicion' && x.plantilla.startsWith('torso')) return `${favoritos.length || hace.length ? `${tipo} en intervalos` : 'Intervalos'}: 6 × 1 minuto fuerte y 1 minuto suave. Después de las pesas.`;
     if (x.plantilla.startsWith('pierna')) return `${tipo} 10 minutos suave, solo para soltar.`;
     return `${tipo} 20 a 30 minutos a ritmo moderado: puedes hablar pero no cantar. Después de las pesas.`;
   };

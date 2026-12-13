@@ -553,7 +553,7 @@ export function vueltaAlMundo() {
       const pelvis = v3(0, 0, 0.12);
       const t = tronco(m, pelvis, { arriba: Y, frente: Z });
       const piernas = [-1, 1].map((l, i) => pierna(m, t.caderas[i], v3(l * 0.3, -0.62, -0.36), { rodilla: v3(l * 0.3, 0, 1), pie: v3(l * 0.2, -0.6, 0), abajo: v3(0, 0, -1) }));
-      const psi = mix(168, 8, suave(s)); // desde arriba de la cabeza (0°) hasta los muslos (180°), por el lado
+      const psi = mix(168, 8, Math.min(1, s)); // desde arriba de la cabeza (0°) hasta los muslos (180°), por el lado
       const brazos = [0, 1].map(i => {
         const l = i ? 1 : -1, h = t.hombros[i], r = (m.brazo + m.antebrazo) * 0.95;
         return brazo(m, h, sum(h, v3(l * r * Math.sin(R(psi)), r * Math.cos(R(psi)), 0.05)), v3(l * 0.2, 0, 1));

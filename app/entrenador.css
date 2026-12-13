@@ -64,3 +64,37 @@
 .entrenador-instrucciones li{align-items:flex-start;flex-direction:column;gap:2px}
 
 .entrenador-invitacion{padding:10px 12px;margin:8px 0;border-radius:12px;background:var(--fill);overflow-wrap:anywhere}
+
+.panel-entrenador {
+  .barra{display:grid;grid-template-columns:minmax(6ch,12ch) 1fr 4ch;align-items:center;gap:.7rem;margin:.35rem 0;font-variant-numeric:tabular-nums}.barra meter{width:100%;accent-color:#91daa7}.barra b{text-align:right}a{color:#b3efba}
+  .row,.atajos,.clave{flex-wrap:wrap}
+  .agenda{display:grid;gap:20px;margin:20px 0;align-items:start;grid-template-columns:minmax(0,1fr)}
+  .nav,.clave,.atajos{display:flex;align-items:center;justify-content:space-between;gap:5px}
+  .nav b,.detalle h2{text-transform:capitalize}
+  .dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center;margin:12px 0}
+  .dias b,.clave,.atajos button{font-size:.84rem}
+  .dias button{padding:4px 0;min-height:46px;background:transparent;border-color:transparent;font-variant-numeric:tabular-nums}
+  .dias button:hover,.dias [aria-current]{border-color:currentColor}
+  .dias [aria-pressed=true]{background:#b3efba;color:#112b19;font-weight:700}
+  .dias span{display:flex;justify-content:center;gap:3px;height:8px}
+  .agenda i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#51c58b;box-shadow:0 0 0 1px #163527}
+  .agenda i.Plan{border-radius:1px;background:#72aafa}
+  .agenda i.Indicación{border-radius:0;background:#ffb552;transform:rotate(45deg)}
+  .detalle h2{font-size:1.24rem;margin:0 0 12px}
+  .detalle section,.detalle article+article{border-top:1px solid #6a8676;margin:12px 0;padding-top:12px}
+  .detalle button{margin-top:6px}
+  .detalle p{margin:.55rem 0}
+  .ciclo{margin-top:1rem}
+  .ciclo button{display:grid;width:100%;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:.3rem;margin-top:.45rem}
+  .ciclo meter{width:100%;min-width:0}
+  .ciclo small:last-child{grid-column:1/-1}
+  .barra{grid-template-columns:auto minmax(0,1fr) auto}
+  .agenda button{background:var(--surface);color:inherit;border:1px solid var(--line);border-radius:10px;min-height:42px}
+  .dias [aria-pressed=true]{background:#135937;color:white}
+  .agenda,.resultado{overflow-wrap:anywhere}
+  #grafico-alumno select{max-width:100%;width:100%}
+  .barra{display:grid;align-items:center;gap:6px;font-size:.85rem}
+  .barra meter{width:100%;min-width:0}
+  .clave,.atajos{flex-wrap:wrap}
+  .ciclo{margin-bottom:1rem}
+}

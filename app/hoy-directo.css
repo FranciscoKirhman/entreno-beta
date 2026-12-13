@@ -210,3 +210,6 @@ body:has(#pantalla-pasos) .acciones-sesion{visibility:hidden}
 [data-tema="oscuro"] .pasos-tabla-fila.completa strong{color:#83d5a2}
 
 .cardio-atajos,.progreso-accesos{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.cardio-atajos>span{width:100%}.cardio-atajos button{min-height:44px}.paso-dosis{font-size:12px;padding:8px 4px;min-height:44px;overflow-wrap:anywhere}.ej-textos{user-select:none;-webkit-user-select:none}.fila-agregar{flex-wrap:wrap;gap:8px}
+
+.pasos-cuerpo .paso-dibujo{width:100%;flex:none}
+.paso-dibujo summary{cursor:pointer;padding:12px;font-weight:600}

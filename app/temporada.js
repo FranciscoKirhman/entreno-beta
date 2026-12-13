@@ -6,13 +6,12 @@ import { NOMBRE_MUSCULO } from './musculos.js';
 import { E, guardar, R, D, C, esc, $, hoy, indice, fechaCorta, cambiarPlan, mostrarSemana, avisar, alGuardarPlanCuenta } from './comun.js';
 import { derivar } from '../nucleo/derivar.js';
 import { borradorCiclo, respuestasDelCiclo, aplicarBorrador, guardarEnBorrador } from '../nucleo/ciclo-siguiente.js';
-import { macroDelPlan, semanaDe, propuestaDescarga, adelantarDescarga, aplicarFase } from '../nucleo/ciclos.js';
-import { generarPlan } from '../nucleo/motor-plan.js';
+import { macroDelPlan, semanaDe, propuestaDescarga, adelantarDescarga } from '../nucleo/ciclos.js';
 import { progresoNivel } from '../nucleo/nivel.js';
-import { validarPlan } from '../nucleo/validador.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { sumarDias } from '../nucleo/agenda.js';
-import { bloqueSiguienteDisponible, bloquePorEmpezar, conDiasQueQuedan, lunesDesde } from '../nucleo/bloque-siguiente.js';
+import { bloqueSiguienteDisponible, bloquePorEmpezar, lunesDesde } from '../nucleo/bloque-siguiente.js';
+import { armarBloque } from '../nucleo/rehacer-plan.js';
 import * as nube from './nube.js';
 import { datoCambiado } from './datos-nube.js';
 import { descargaHtml } from './estados-visuales.js';
@@ -136,23 +135,16 @@ export function planBloqueSiguiente({ forzar = false, cambios = null } = {}) {
   const disp = porEmpezar || bloqueSiguienteDisponible(E.plan, hoy()) || (forzar && E.plan?.dias?.length && !E.plan.libre && !E.plan.bloqueado ? { desde: hoy() } : null);
   if (!disp) return null;
   const m = macroDelPlan(E.plan, E.macro, { nivel: D().nivel });
-  const sig = m?.bloques.find(b => b.n === m.actual + (rehacer ? 0 : 1));
   // El nivel sube entre bloques, con lo que se entrenó.
   const nv = progresoNivel({ respuestas: R(), fechas: fechasEntrenadas(), hoy: hoy() });
   const respuestas = { ...respuestasDelCiclo(R()), ...(cambios || {}), ...(nv.sube ? { nivel_ganado: nv.alcanzado } : {}) };
   const derivados = derivar(respuestas, C, hoy());
-  const ctx = { derivados, respuestas, indice, hoy: disp.desde };
-  // Si a la persona le gusta variar, el bloque nuevo cambia algunos ejercicios del que termina.
-  // Al elegirlo de nuevo, "los de antes" son los que entrenó, no los del bloque que no alcanzó a empezar.
-  const historial = historialReciente();
-  const anteriores = new Set(rehacer ? historial.map(x => x.ejercicio_id) : (E.plan?.dias || []).flatMap(d => d.ejercicios.map(e => e.ejercicio_id)));
-  const base = generarPlan({ ...ctx, ritmo: ritmoHoy(), historial, anteriores, previo: E.plan });
-  if (base.bloqueado) return { bloqueado: true, mensaje: base.mensaje };
-  let plan = sig ? aplicarFase(base, sig, { minutos: derivados.duracion_min, ritmo: ritmoHoy() }) : base;
-  if (sig && !validarPlan(plan, ctx).ok) plan = { ...base, bloque: sig.n }; // si la fase no cabe en tus reglas, el plan base
-  // Lo que queda del bloque actual solo sale si cae en un día recién marcado en este cambio: si ya estaba marcado y la
-  // sesión sigue ahí, es porque la persona entrena ese día (como en el chat, nucleo/agente-chat.js).
-  plan = conDiasQueQuedan(E.plan, plan, hoy(), { respuestas, derivados, indice, noPuedoAntes: R().dias_no_puedo || [] });
+  // El bloque se arma igual que al rehacer el plan (nucleo/rehacer-plan.js). Lo que queda del bloque actual solo sale si
+  // cae en un día recién marcado en este cambio: si ya estaba marcado y la sesión sigue ahí, es porque la persona entrena
+  // ese día (como en el chat, nucleo/agente-chat.js).
+  const r = armarBloque({ actual: E.plan, macro: m, rehacer, desde: disp.desde, respuestas, derivados, indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente(), noPuedoAntes: R().dias_no_puedo || [] });
+  if (r.bloqueado) return r;
+  const { plan, sig, anteriores } = r;
   return { plan, sig, nv, anteriores, respuestas, derivados, rehacer };
 }
 

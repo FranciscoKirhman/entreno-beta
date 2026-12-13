@@ -15,25 +15,41 @@ import { encuadre, musculosDePaso } from '../nucleo/animaciones.js';
 import { sinMovimiento } from './movimiento.js';
 
 const K = 100; // píxeles por metro dentro del dibujo
-let activas = [], cuadro = 0, inicio = performance.now();
+let activas = [], cuadro = 0;
 const mirar = typeof IntersectionObserver === 'function'
-  ? new IntersectionObserver(es => { for (const e of es) { const a = activas.find(x => x.caja === e.target); if (a) a.visible = e.isIntersecting; } seguir(); }, { rootMargin: '80px' })
+  ? new IntersectionObserver(es => { for (const e of es) { const a = activas.find(x => x.caja === e.target); if (a) { a.visible = e.isIntersecting; a.ultimo = null; } } seguir(); }, { rootMargin: '80px' })
   : null;
 
-function pintar(a, segundos) {
-  const { s, fase, enFase, aire = 0 } = a.corre ? enElTiempo(a.anim, segundos + a.t0) : { s: 1, fase: a.anim.fases[0], enFase: 0 };
+function pintar(a) {
+  const { s, fase, enFase, aire = 0, total } = enElTiempo(a.anim, a.tiempo);
+  if (a.barra) {
+    a.barra.value = Math.round(1000 * (a.tiempo % total) / total);
+    if (a.etiqueta.textContent !== fase.nombre) {
+      a.etiqueta.textContent = fase.nombre;
+      a.barra.setAttribute('aria-valuetext', fase.nombre);
+    }
+  }
   const p = a.anim.pose(s, a.m, fase, enFase);
   a.figura.dibujar({ ...(a.anim.vista === 'frente' ? proyectarPose(p, a.anim.camara) : p), radioCabeza: a.m.cabeza }, { aire });
 }
 function seguir() {
-  activas = activas.filter(a => a.caja.isConnected);
+  activas = activas.filter(a => {
+    if (!a.caja.isConnected) mirar?.unobserve(a.caja);
+    return a.caja.isConnected;
+  });
   if (cuadro || !activas.some(a => a.visible && a.corre)) return;
   const paso = ahora => {
     cuadro = 0;
-    activas = activas.filter(a => a.caja.isConnected);
-    const vivas = activas.filter(a => a.visible && a.corre);
-    for (const a of vivas) pintar(a, (ahora - inicio) / 1000);
-    if (vivas.length) cuadro = requestAnimationFrame(paso);
+    if (activas.some(a => !a.caja.isConnected)) return seguir();
+    let continuar = false;
+    for (const a of activas) {
+      if (!a.visible || !a.corre) continue;
+      continuar = true;
+      if (a.ultimo != null) a.tiempo += Math.min(80, ahora - a.ultimo) * a.velocidad / 1000;
+      a.ultimo = ahora;
+      pintar(a);
+    }
+    if (continuar) cuadro = requestAnimationFrame(paso);
   };
   cuadro = requestAnimationFrame(paso);
 }
@@ -42,8 +58,11 @@ function seguir() {
  * Pone la animación dentro de "caja". nombre: para el lector de pantalla. musculos: { primarios, secundarios } del
  * catálogo, que se pintan en rojo; sin músculos, la figura queda gris.
  */
-export function montarAnimacion(caja, anim, { nombre = '', musculos = null } = {}) {
+export function montarAnimacion(caja, anim, { nombre = '', musculos = null, controles = null } = {}) {
   if (!caja || !anim) return;
+  // Una caja puede reutilizarse al cambiar de ejercicio sin salir de la pantalla.
+  activas = activas.filter(a => a.caja !== caja);
+  mirar?.unobserve(caja);
   const variante = varianteDe(R()), m = medidas(VARIANTES[variante].estatura), e = encuadre(anim, m);
   const x = e.x * K, y = -(e.y + e.lado) * K, lado = e.lado * K;
   caja.innerHTML = `<svg viewBox="${x.toFixed(1)} ${y.toFixed(1)} ${lado.toFixed(1)} ${lado.toFixed(1)}" role="img" aria-label="${esc(`Cómo se mueve: ${nombre}`)}">
@@ -51,16 +70,42 @@ export function montarAnimacion(caja, anim, { nombre = '', musculos = null } = {
   const crear = anim.vista === 'frente' ? crearFiguraAnatomicaFrente : crearFiguraAnatomica;
   caja.classList.add('figura-anatomica');
   const figura = crear(caja.querySelector('g'), { escala: K, variante, musculos: musculos || {}, sombra: anim.suelo !== false });
-  const a = { caja, anim, m, figura, visible: !mirar, corre: !sinMovimiento(), t0: Math.random() * 2 };
-  if (!a.corre) {
-    // Con reducir movimiento queda quieta; un toque la pone en movimiento.
+  const a = { caja, anim, m, figura, visible: !mirar, corre: !sinMovimiento(), tiempo: 0, ultimo: null, velocidad: 1 };
+  if (controles || !a.corre) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'ver-movimiento'; b.textContent = 'Ver el movimiento';
-    b.onclick = () => { a.corre = !a.corre; b.textContent = a.corre ? 'Detener' : 'Ver el movimiento'; if (!a.corre) pintar(a, 0); seguir(); };
-    caja.append(b);
+    b.type = 'button';
+    const reproducir = valor => {
+      a.corre = valor;
+      a.ultimo = null;
+      b.textContent = valor ? 'Pausar' : 'Reproducir';
+      seguir();
+    };
+    b.onclick = () => reproducir(!a.corre);
+    if (controles) {
+      controles.innerHTML = '<div><strong></strong><button type="button" aria-pressed="false">Cámara lenta</button></div><input type="range" min="0" max="1000" value="0" aria-label="Recorrer la repetición">';
+      a.etiqueta = controles.querySelector('strong');
+      a.barra = controles.querySelector('input');
+      const lento = controles.querySelector('button');
+      lento.before(b);
+      lento.onclick = () => {
+        a.velocidad = a.velocidad === 1 ? 0.4 : 1;
+        lento.setAttribute('aria-pressed', String(a.velocidad !== 1));
+      };
+      const total = anim.fases.reduce((t, f) => t + f.seg, 0);
+      a.barra.onpointerdown = () => reproducir(false);
+      a.barra.oninput = () => {
+        reproducir(false);
+        a.tiempo = Math.min(0.999999, Number(a.barra.value) / 1000) * total;
+        pintar(a);
+      };
+    } else {
+      b.className = 'ver-movimiento';
+      caja.append(b);
+    }
+    reproducir(a.corre);
   }
   activas.push(a);
-  pintar(a, 0);
+  pintar(a);
   mirar?.observe(caja);
   seguir();
 }
