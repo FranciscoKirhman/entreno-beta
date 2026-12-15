@@ -6,17 +6,32 @@ import { porLados } from './lados.js';
 // de 90 minutos duraban 112 a 115.
 //
 // Entre dos series marcadas pasa el descanso más la serie siguiente: el descanso es ese intervalo menos lo que dura la
-// serie: 4 segundos por repetición, como el modelo, el doble si se hace un lado y después el otro, y 20 segundos de
-// preparar y anotar (sentarse y ajustar la máquina, tomar las mancuernas, escribir las repeticiones). Sin esos 20
-// segundos ni los dos lados, la serie misma quedaba contada como descanso (Francisco, 1 de diciembre de 2026: "esto no
-// toma en cuenta el tiempo de realizar el ejercicio mismo"). No cuentan los intervalos de menos de 15 segundos (series marcadas
+// serie. Nadie aprieta nada al empezar la serie (el reloj de descanso sigue corriendo mientras se hace), así que la app
+// estima cuánto dura cada una según el ejercicio: 5 segundos por repetición en los básicos y 4 en el resto, el doble si
+// se hace un lado y después el otro, más lo que toma prepararla y anotarla, que depende del equipo: 40 segundos con barra
+// (cargar, sacar del rack, acomodarse), 30 en la prensa, 25 con mancuernas y 20 en máquinas y poleas. Una sentadilla con
+// barra de 10 son 90 segundos; un curl en polea de 12, poco más de un minuto. Antes la serie misma quedaba contada como
+// descanso (Francisco, 1 de diciembre de 2026: "esto no toma en cuenta el tiempo de realizar el ejercicio mismo"; y el 14
+// de diciembre: "la aplicación cree que uno descansó más del tiempo real"). No cuentan los intervalos de menos de 15 segundos (series marcadas
 // juntas, al final) ni los de más de 8 minutos (una pausa, una interrupción o una serie que se marcó tarde): esos se
 // cuentan aparte. En una superserie, el descanso es el de cada vuelta (de la última serie de la vuelta a la primera de
 // la siguiente); el paso de un ejercicio a otro dentro de la vuelta no es descanso.
 
 import { descansoDelPlan } from './descanso-ejercicio.js';
 
-export const DESCANSOS = { minimo: 15, maximo: 480, cambioModelo: 60, segPorRep: 4, preparacion: 20, minimoMedidos: 4 };
+export const DESCANSOS = { minimo: 15, maximo: 480, cambioModelo: 60, segPorRep: 4, segPorRepBasico: 5, preparacion: 20, minimoMedidos: 4 };
+
+/** Preparar y anotar una serie, según el equipo (el primero que calce manda). */
+const PREPARACION = [
+  [['barra_rack', 'smith'], 40], // cargar discos, sacar la barra, acomodarse
+  [['prensa', 'hip_thrust_maquina'], 30], // subir discos y acomodarse en la máquina
+  [['mancuernas', 'kettlebells', 'barra_ez'], 25], // ir a buscarlas y ponerse en posición
+];
+export function preparacionDe(ej) {
+  const eq = ej?.equipamiento || [];
+  for (const [qs, seg] of PREPARACION) if (qs.some(q => eq.includes(q))) return seg;
+  return DESCANSOS.preparacion;
+}
 
 const mediana = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return Math.round(s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2); };
 const TRABAJO = new Set(['normal', 'fallo']);
@@ -24,15 +39,16 @@ const TRABAJO = new Set(['normal', 'fallo']);
 /** De a un lado por vez: las repeticiones (o los segundos) se hacen dos veces (nucleo/lados.js). */
 export const deUnLado = ej => porLados(ej);
 
-/** Segundos que dura una serie: repeticiones a 4 segundos (por lado), segundos tal cual y metros a 1 por segundo, más
- *  lo que toma prepararla y anotarla. */
+/** Segundos que dura una serie: repeticiones a 5 segundos en los básicos y 4 en el resto (por lado), segundos tal cual
+ *  y metros a 1 por segundo, más lo que toma prepararla y anotarla según el equipo (preparacionDe). */
 export function duracionSerie(e, fila, ej = null) {
   const n = Number(fila?.reps) || ((Number(e.reps_min) || 0) + (Number(e.reps_max) || 0)) / 2 || 10;
   // Un brazo por vez (el interruptor de las isolaterales, nucleo/brazos.js) también son dos lados.
   const lados = deUnLado(ej) || e.brazos === 'uno';
+  const porRep = ej?.tipo === 'compuesto' ? DESCANSOS.segPorRepBasico : DESCANSOS.segPorRep;
   // Por lados: los dos lados y unos segundos para cambiar de postura entre medio.
-  const trabajo = (e.unidad === 'seg' || e.unidad === 'm' ? n : n * DESCANSOS.segPorRep) * (lados ? 2 : 1) + (lados && e.unidad === 'seg' ? 5 : 0);
-  return trabajo + DESCANSOS.preparacion;
+  const trabajo = (e.unidad === 'seg' || e.unidad === 'm' ? n : n * porRep) * (lados ? 2 : 1) + (lados && e.unidad === 'seg' ? 5 : 0);
+  return trabajo + preparacionDe(ej);
 }
 
 /**

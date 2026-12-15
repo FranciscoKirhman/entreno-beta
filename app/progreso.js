@@ -377,14 +377,17 @@ function listaHistorialHtml(h = historial()) {
 
 // Desde Perfil se vuelve a Perfil (informe del usuario nuevo: decía Mi plan y llevaba a otra pestaña). La app pasa
 // `extra` al navegar; los repintados internos no lo pasan y conservan de dónde se llegó.
-let desdePerfil = false;
+let origenProgreso = 'miplan';
 
 export async function vistaProgreso(ir, extra) {
-  if (extra) desdePerfil = extra.desde === 'perfil';
+  if (extra) {
+    origenProgreso = extra.desde === 'perfil' ? 'mas' : extra.desde === 'entrenar' ? 'entrenar' : 'miplan';
+    if (origenProgreso === 'entrenar') elegirSeccionProgreso(null);
+  }
   const sec = seccionProgreso();
   $('app').innerHTML = `<div id="vista-progreso"${sec ? ` data-en-seccion="${sec}"` : ''}>
     ${sec ? `<button type="button" class="volver" id="p-volver" data-vuelve-a="progreso">${icono('flecha', 'icono flecha-atras')} Progreso</button>`
-      : `<button type="button" class="volver" id="p-a-miplan" data-vuelve-a="${desdePerfil ? 'mas' : 'miplan'}">${icono('flecha', 'icono flecha-atras')} ${desdePerfil ? 'Perfil' : 'Mi plan'}</button>`}
+      : `<button type="button" class="volver" id="p-a-miplan" data-vuelve-a="${origenProgreso}">${icono('flecha', 'icono flecha-atras')} ${{ mas: 'Perfil', entrenar: 'Entrenar', miplan: 'Mi plan' }[origenProgreso]}</button>`}
     <h1>${sec ? TITULO_SECCION[sec] : 'Progreso'}</h1>
     ${bienvenidaProgreso()}
     ${graficoSemanasHtml()}
@@ -427,7 +430,7 @@ export async function vistaProgreso(ir, extra) {
 
   </div>`;
   enlazarCalendario(() => vistaProgreso(ir));
-  $('p-a-miplan')?.addEventListener('click', () => ir(desdePerfil ? 'mas' : 'miplan'));
+  $('p-a-miplan')?.addEventListener('click', () => ir(origenProgreso));
   enlazarHistorial(ir);
   enlazarProgresoHevy(() => { const y = scrollY; vistaProgreso(ir); scrollTo(0, y); }, () => { vistaProgreso(ir); scrollTo(0, 0); });
   enlazarAnio();

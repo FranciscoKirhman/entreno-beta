@@ -15,6 +15,7 @@ import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { msActivos } from '../nucleo/duracion-sesion.js';
 import { cardioHabitualHoy } from './cardio-ui.js';
+import { estiramientoPendiente, conEstiramiento } from './estiramiento-hoy.js';
 
 /** Minutos que lleva la sesión de hoy (sin las pausas), o 0 si no empezó. */
 const llevaHoy = f => { const inicio = E.inicioSesion?.[f]; return inicio ? Math.max(0, Math.round(msActivos({ inicio, pausa: E.pausas?.[f] || null, ahora: Date.now() }) / 60000)) : 0; };
@@ -33,8 +34,10 @@ export const soloCardioHoy = dia => !dia?.ejercicios?.length && Boolean(dia?.car
 /** La sesión del plan sin ajustar: la guardada al primer ajuste de hoy, mientras nadie haya cambiado el día de otra forma. */
 function baseDe(f, dia) {
   const g = E.tiempoHoy?.[f];
-  if (g && g.firma === firmaDe(dia)) return g;
-  return { base: { ejercicios: structuredClone(dia.ejercicios), cardio: dia.cardio ?? null, calentamiento: dia.calentamiento }, minutos: undefined };
+  // El estiramiento de cierre cuenta en los minutos mientras falte (app/estiramiento-hoy.js); no se guarda en la base.
+  const estiramiento = estiramientoPendiente(g && g.firma === firmaDe(dia) && g.base?.ejercicios?.length ? { ...dia, ejercicios: g.base.ejercicios } : dia, f);
+  if (g && g.firma === firmaDe(dia)) return { ...g, base: { ...g.base, estiramiento } };
+  return { base: { ejercicios: structuredClone(dia.ejercicios), cardio: dia.cardio ?? null, calentamiento: dia.calentamiento, estiramiento }, minutos: undefined };
 }
 
 const punto = grados => {
@@ -137,7 +140,8 @@ async function guardarTiempo({ f, r, minutos, base, mensaje, alCambiar }) {
     if (E.filas?.[f]?.[e.ejercicio_id] != null) E.filas[f][e.ejercicio_id] = t.filas;
   }
   // Solo se guarda el día de hoy: la base de otros días ya no sirve.
-  E.tiempoHoy = minutos === 'plan' ? {} : { [f]: { base, firma: firmaDe(d), minutos } };
+  const { estiramiento: _, ...guardable } = base; // el estiramiento se recalcula cada vez (baseDe)
+  E.tiempoHoy = minutos === 'plan' ? {} : { [f]: { base: guardable, firma: firmaDe(d), minutos } };
   const id = `tiempo:${f}`;
   if (E.vivaPend?.[f]?.tipo === 'tiempo') delete E.vivaPend[f];
   if (minutos === 'plan') {
@@ -180,7 +184,8 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
   // A mitad de la sesión, los minutos de abajo (planMin, ahora, lo que calcula ajustarTiempo) son los que quedan; la
   // rueda muestra el total salvo que se elija ver el restante.
   const planMin = enCurso ? minutosRestantes(base, hechas, cardioHecho, ritmo) : duracionReal(base, ritmo) ?? duracionSesion(base) ?? 60;
-  const ahora = enCurso ? minutosRestantes(dia, hechas, cardioHecho, ritmo) : duracionReal(dia, ritmo) ?? planMin;
+  const diaT = conEstiramiento(dia, f);
+  const ahora = enCurso ? minutosRestantes(diaT, hechas, cardioHecho, ritmo) : duracionReal(diaT, ritmo) ?? planMin;
   const lleva = enCurso ? llevaHoy(f) : 0;
   let modo = enCurso && E.tiempoModo === 'restante' ? 'restante' : 'total';
   const total = () => enCurso && modo === 'total';
@@ -205,8 +210,8 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
   // menos el calentamiento y la transición (a mitad de la sesión, lo que queda).
   let sin = conCardio && ajustada && !dia.ejercicios.length;
   const conUno = conMinutosCardio(baseC.cardio, 1);
-  const fijoSinPesas = enCurso ? minutosRestantes({ ejercicios: [], cardio: conUno }, hechas, false, ritmo) - 1
-    : (duracionReal({ ejercicios: [], cardio: conUno, calentamiento: base.calentamiento }, ritmo) ?? 11) - 1;
+  const fijoSinPesas = enCurso ? minutosRestantes({ ejercicios: [], cardio: conUno, estiramiento: base.estiramiento }, hechas, false, ritmo) - 1
+    : (duracionReal({ ejercicios: [], cardio: conUno, calentamiento: base.calentamiento, estiramiento: base.estiramiento }, ritmo) ?? 11) - 1;
   const maxCardio = n => Math.max(5, aRestantes(n) - fijoSinPesas);
   // Ejercicios que la persona eligió hacer (fijos) o sacó (fuera) en la lista de abajo: mandan sobre la sugerencia.
   const fijos = new Set(), fuera = new Set();
@@ -400,7 +405,8 @@ export function etiquetaTiempo(dia) {
   const marca = E.cardioHecho?.[f];
   const enCurso = Object.values(hechas).some(h => h.empezado);
   const ritmo = factorRitmo();
-  const min = enCurso ? minutosRestantes(dia, hechas, Boolean(marca?.hecho), ritmo) : duracionReal(dia, ritmo) ?? duracionSesion(dia);
+  const diaT = conEstiramiento(dia, f);
+  const min = enCurso ? minutosRestantes(diaT, hechas, Boolean(marca?.hecho), ritmo) : duracionReal(diaT, ritmo) ?? duracionSesion(diaT);
   const g = E.tiempoHoy?.[f];
   const sinLimite = g && g.firma === firmaDe(dia) && g.minutos === null;
   if (sinLimite) return 'Sin límite de tiempo';

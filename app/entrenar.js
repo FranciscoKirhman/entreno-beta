@@ -8,7 +8,7 @@ import { avisoPausa, enlazarPausa } from './esta-semana.js';
 import { avisoDescargaCorto, avisoBloqueSiguiente, bloqueElegido } from './temporada.js';
 import { abrirArmarBloque } from './armar-bloque.js';
 import { descansoHtml } from './estados-visuales.js';
-import { estadoHoy, empezarHoy } from './hoy.js';
+import { estadoHoy, empezarHoy, descartarSesion } from './hoy.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { elegirCardio, ponerCardioHabitual } from './cardio-ui.js';
 import { proponer, elegirDiaPara, elegirSesionDeHoy, elegirSesionDeMiSemana, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
@@ -16,7 +16,7 @@ import { abrirTiempo, minutosDeBoton, ajustableHoy, soloCardioHoy } from './tiem
 import { sufijo } from '../nucleo/unidades.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { minutosDe } from './ritmo.js';
-import { cardioDelDia } from '../nucleo/cardio.js';
+import { cardioDelDia, cardioGuardado } from '../nucleo/cardio.js';
 import { miniatura } from './imagenes.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
@@ -57,10 +57,8 @@ function rutinaHtml(d, s) {
   const lista = nombres.length > 4 ? `${nombres.slice(0, 4).join(', ')} y ${nombres.length - 4} más` : nombres.join(', ');
   const esHoy = d.fecha === s.f;
   const hecha = /Hecha/.test(chipDia(d, s));
-  const boton = esHoy ? (s.enCurso ? '<button type="button" class="boton primario" data-ir-sesion>Seguir la sesión</button>'
-      : hecha ? '<button type="button" class="boton" data-ir-sesion>Ver la sesión</button>'
-      : '<button type="button" class="boton primario" data-empezar-hoy>Empezar rutina</button>')
-    : hecha || d.fecha < s.f ? '' : `<button type="button" class="boton primario" data-traer="${d.fecha}">Empezar rutina</button>`;
+  const boton = !esHoy && !hecha && d.fecha > s.f
+    ? `<button type="button" class="boton" data-traer="${esc(d.fecha)}">Hacer hoy esta rutina</button>` : '';
   return `<li class="rutina${esHoy ? ' es-hoy' : ''}">
     <div class="rutina-cab"><h3>${esc(d.foco)}</h3>${chipDia(d, s)}</div>
     <p class="pequeno suave rutina-ejercicios">${esc(lista || 'Sin ejercicios todavía')}</p>
@@ -79,7 +77,7 @@ const dosisDe = e => `${e.series} × ${e.reps_min}${e.reps_max !== e.reps_min ? 
 function hoyHtml(s) {
   const d = s.dia, cardio = cardioDelDia(d?.cardio, E.cardioHecho?.[s.f]);
   if (!d) return descansoHtml(s.proxima, { compacta: true });
-  if (s.hechaEnHevy) return `${s.registradoHtml}<button type="button" class="boton" data-ir-sesion>Ver la sesión del plan</button>`;
+  if (s.hechaEnHevy) return `${s.registradoHtml}<button type="button" class="boton primario grande" data-ir-sesion>Ver la sesión del plan</button>`;
   // Hoy en solo cardio (Ajustar tiempo, sin pesas): se ve el cardio y se puede volver a ajustar.
   const a = s.avance, hay = d.ejercicios.length > 0, soloCardio = soloCardioHoy(d);
   const estado = s.enCurso ? `En curso · ${a.hechas} de ${a.total} series` : s.guardada ? 'Guardada hoy' : soloCardio ? 'Hoy solo cardio' : `${d.ejercicios.length} ejercicio${d.ejercicios.length === 1 ? '' : 's'}`;
@@ -91,8 +89,9 @@ function hoyHtml(s) {
     </div>
     ${cambio ? `<p class="hoy-entrenar-cambio pequeno" role="status">${esc(cambio)} <button type="button" class="enlace" id="hoy-deshacer">Deshacer</button></p>` : ''}
     ${s.enCurso ? '<button type="button" class="boton primario grande" data-ir-sesion>Seguir la sesión</button>'
-      : s.guardada ? '<button type="button" class="boton grande" data-ir-sesion>Ver la sesión</button>'
+      : s.guardada ? '<button type="button" class="boton primario grande" data-ir-sesion>Ver la sesión</button>'
       : '<button type="button" class="boton primario grande" data-empezar-hoy>Empezar</button>'}
+    ${s.enCurso ? '<button type="button" class="enlace" id="descartar-en-entrenar">Descartar sesión</button>' : ''}
     ${!s.guardada && (d.libre || /^cuerpo/.test(d.plantilla || '')) ? `<button type="button" class="boton hoy-mi-semana" id="hoy-mi-semana" aria-haspopup="dialog">${icono('calendario')}<span>Elegir la sesión de mi semana</span></button>` : ''}
     ${ajustableHoy(d) && !s.guardada ? `<div class="hoy-entrenar-acciones">
       <button type="button" class="boton hoy-tiempo" id="hoy-ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>Ajustar tiempo</span><b class="num">${esc(minutosDeBoton(d))}</b></button>
@@ -101,6 +100,36 @@ function hoyHtml(s) {
     </div>` : ''}
     ${hay || soloCardio ? `<ol class="hoy-entrenar-lista">${d.ejercicios.map(e => `<li><button type="button" data-ir-sesion="${esc(e.ejercicio_id || '')}" aria-label="${esc(`Ver ${nombreEj(e)} en la sesión de hoy`)}">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<span><strong>${esc(nombreEj(e))}</strong><small class="num">${esc(dosisDe(e))}</small></span></button></li>`).join('')}
       ${cardio ? `<li class="hoy-entrenar-cardio pequeno suave">${esc(cardio)}</li>` : ''}</ol>` : ''}
+  </section>`;
+}
+
+function cumplimientoHtml(s) {
+  const [lunes, domingo] = semanaDe(hoy());
+  const dias = (E.plan?.dias || []).filter(d => d.fecha >= lunes && d.fecha <= domingo && d.firme !== false);
+  const sesiones = dias.filter(d => d.ejercicios?.length || d.cardio);
+  const completas = new Set(['hecha', 'recuperada', 'adelantada', 'hecha_sin_registro']);
+  const estado = d => s.reg.porDia.get(d.fecha);
+  const cardioDelRegistro = d => cardioGuardado(estado(d)?.sesion) ||
+    (!d.ejercicios?.length && E.sesiones.some(x => x.fecha === d.fecha && cardioGuardado(x)));
+  const hecha = d => completas.has(estado(d)?.t) || (!d.ejercicios?.length && cardioDelRegistro(d));
+  const cardio = dias.filter(d => d.cardio);
+  const conCardio = cardio.filter(d => E.cardioHecho?.[d.fecha]?.hecho || cardioDelRegistro(d));
+  const faltaRegistro = d => estado(d)?.t === 'sin_datos' ||
+    (!d.ejercicios?.length && d.fecha < hoy() && !hecha(d) && !E.cardioHecho?.[d.fecha]?.hecho);
+  const sinRegistro = sesiones.filter(faltaRegistro);
+  const hechas = sesiones.filter(hecha).length;
+  let resumen = 'Esta semana no tienes sesiones fijas programadas.';
+  if (sesiones.length) {
+    resumen = sinRegistro.length === sesiones.length ? 'Todavía no hay datos de cumplimiento para esta semana.'
+      : `Sesiones del plan completadas: <strong>${hechas} de ${sesiones.length}</strong>`;
+  }
+  const avanceCardio = !conCardio.length && cardio.every(faltaRegistro) ? 'Sin datos' : `${conCardio.length} de ${cardio.length}`;
+  return `<section class="tarjeta" aria-labelledby="semana-alumno">
+    <h2 id="semana-alumno">Tu semana</h2>
+    <p>${resumen}</p>
+    ${sinRegistro.length ? `<p class="pequeno suave">${sinRegistro.length === 1 ? 'Hay una sesión pasada sin registro.' : `Hay ${sinRegistro.length} sesiones pasadas sin registro.`}</p>` : ''}
+    ${cardio.length ? `<p>Cardio del plan registrado: <strong>${avanceCardio}</strong></p>` : ''}
+    <button type="button" class="enlace" id="abrir-graficos">Ver gráficos de progreso</button>
   </section>`;
 }
 
@@ -120,7 +149,7 @@ function mesHtml(f) {
   return `<section class="tarjeta mes-cerrado" aria-label="${esc(`Tu ${MESES[d.getUTCMonth()]}`)}">
     <p class="sobretitulo">¡Cerraste ${MESES[d.getUTCMonth()]}!</p>
     <div class="mes-cifras">${cifra(xs.length, xs.length === 1 ? 'sesión' : 'sesiones')}${cifra(String(horas).replace('.', ','), 'horas')}${cifra(esc(volumenTexto(vol)), 'levantados')}${cifra(nRec, nRec === 1 ? 'récord' : 'récords')}</div>
-    <div class="fila-botones"><button type="button" class="boton" id="mes-ver">Ver el resumen</button><button type="button" class="boton primario" id="mes-listo">Listo</button></div>
+    <div class="fila-botones"><button type="button" class="boton" id="mes-ver">Ver el resumen</button><button type="button" class="boton" id="mes-listo">Listo</button></div>
   </section>`;
 }
 
@@ -147,6 +176,7 @@ export function vistaEntrenar(ir) {
     ${propuestasHtml({ enCurso: s.enCurso })}
     ${pausa}
     ${hoyHtml(s)}
+    ${cumplimientoHtml(s)}
     ${pausa ? '' : avisoBloqueSiguiente()}
     ${filaHistoriasHtml()}
     <div class="entrenar-herramientas"><button type="button" class="boton" id="abrir-rutinas" aria-expanded="${rutinasAbiertas}" aria-controls="rutinas-panel">Rutinas</button><button type="button" class="boton" id="sesion-vacia">Sesión vacía</button></div>
@@ -168,6 +198,8 @@ export function vistaEntrenar(ir) {
     ${feedHtml(feed)}
   </div>`;
   const raiz = $('vista-entrenar');
+  $('abrir-graficos').onclick = () => ir('progreso', { desde: 'entrenar' });
+  $('descartar-en-entrenar')?.addEventListener('click', ev => descartarSesion({ volver: ev.currentTarget, alDescartar: () => vistaEntrenar(ir) }));
   enlazarPropuestas(raiz, () => vistaEntrenar(ir));
   enlazarFeed(raiz, ir, () => vistaEntrenar(ir), feed);
   $('abrir-rutinas').onclick = ev => {

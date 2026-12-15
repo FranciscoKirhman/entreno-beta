@@ -516,7 +516,7 @@ function pintarModo() {
     m.setAttribute('role', 'button'); m.setAttribute('aria-haspopup', 'dialog'); m.tabIndex = 0; m.hidden = false; m.classList.remove('sin-senal');
     return;
   }
-  const texto = modoEjemplo ? 'Ejemplo ficticio · Volver a mis datos' : !navigator.onLine ? 'Sin señal · se guarda igual' : nube.conectado() ? (R().demo_privada ? 'Demo privada · Perfil ficticio' : nube.correo() || 'Cuenta') : nube.hay() ? 'Sin cuenta' : '';
+  const texto = modoEjemplo ? `${navigator.onLine ? '' : 'Sin señal · '}Ejemplo ficticio · Volver a mis datos` : !navigator.onLine ? 'Sin señal · se guarda igual' : nube.conectado() ? (R().demo_privada ? 'Demo privada · Perfil ficticio' : nube.correo() || 'Cuenta') : nube.hay() ? 'Sin cuenta' : '';
   const aviso = perfilDePrueba && !modoEjemplo ? `${perfilDePrueba.nombre}${texto ? ' · ' + texto : ''}` : texto;
   const html = !navigator.onLine ? sinSenalHtml(aviso) : esc(aviso);
   if (m.dataset.html !== html) { m.innerHTML = html; m.dataset.html = html; } // sin parpadeo al cambiar de pantalla

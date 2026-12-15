@@ -93,7 +93,7 @@ export function premiosCardioHtml(p) {
   return `<div class="premios-cardio">
     <div class="premios-cardio-cab"><button type="button" class="meta-semana" data-meta-cardio aria-haspopup="dialog" aria-label="${`${p.semana} de ${p.meta} minutos de cardio esta semana. Cambiar la meta`}"><span><strong class="num">${p.semana}</strong> ${p.listo ? '' : `de ${p.meta} `}min esta semana</span>${icono('flecha')}</button><button type="button" class="racha${p.racha ? '' : ' apagada'}" data-racha-cardio aria-haspopup="dialog" aria-label="${esc(`Racha de cardio: ${seguidas(p.racha)}. Ver el mes`)}"><span>${icono('fuego')}<b class="num">${p.racha}</b></span></button></div>
     <div class="premios-barra" role="progressbar" aria-label="Minutos de cardio esta semana" aria-valuemin="0" aria-valuemax="${p.meta}" aria-valuenow="${Math.min(p.meta, p.semana)}"><i style="width:${(parte * 100).toFixed(1)}%"></i></div>
-    ${linea ? `<p class="pequeno suave">${esc(linea)}</p>` : ''}${cumplida && !p.listo ? '<button type="button" class="boton chico meta-nueva" data-meta-cardio aria-haspopup="dialog">Meta cumplida: elige la próxima</button>' : ''}
+    ${linea ? `<p class="pequeno suave">${esc(linea)}</p>` : ''}${cumplida && !p.listo ? '<button type="button" class="boton chico meta-nueva" data-meta-cardio aria-haspopup="dialog">Modifica tu meta</button>' : ''}
   </div>`;
 }
 
@@ -132,7 +132,7 @@ export function celebrarPremio({ tipo, antes, despues, extra = '', meta = null }
       <button type="button" class="boton-icono premio-cerrar" aria-label="Cerrar">${icono('cerrar')}</button></div>
     ${barra}${racha}
     ${nuevos.length ? `<ul class="premio-hitos">${nuevos.map(h => `<li>${icono('trofeo')}<span>${esc(h.texto)}</span></li>`).join('')}</ul>` : ''}
-    ${extra ? `<p class="premio-proximo">${esc(extra)}</p>` : ''}${meta ? `<button type="button" class="boton primario premio-meta" data-meta-nueva aria-haspopup="dialog">Siguiente meta: ${meta.recomendada} min</button><p class="premio-proximo">La semana termina el ${fechaDicha(meta.domingo)}.</p>` : proximo}`;
+    ${extra ? `<p class="premio-proximo">${esc(extra)}</p>` : ''}${meta ? `<button type="button" class="boton primario premio-meta" data-meta-nueva aria-haspopup="dialog">Modifica tu meta</button><p class="premio-proximo">Sugerencia: <strong>${esc(meta.recomendada)} min esta semana</strong>. La semana termina el ${fechaDicha(meta.domingo)}.</p>` : proximo}`;
   el.addEventListener('click', ev => { quitar(el); if (ev.target.closest('[data-racha-cardio]')) abrirRachaCardio(despues); else if (meta && !ev.target.closest('.premio-cerrar')) meta.abrir(); });
   document.body.append(el);
   requestAnimationFrame(() => {

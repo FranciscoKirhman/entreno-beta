@@ -16,7 +16,7 @@ export function propuestasHtml({ enCurso = false } = {}) {
   const p = vigentes()[0];
   return p ? `<section class="tarjeta por-aceptar" aria-labelledby="por-aceptar-titulo"><h2 id="por-aceptar-titulo">${p.paquete?.plan || p.plan ? 'Tu plan tiene cambios' : 'Tienes cambios'} por aceptar</h2>${propuestaChatHtml(p)}
     ${enCurso ? '<p class="pequeno">Lo que anotaste hoy sigue guardado.</p>' : ''}
-    <button type="button" class="boton primario grande" data-propuesta-si="${p.id}">Aceptar</button><button type="button" class="enlace" data-propuesta-no="${p.id}">Descartar</button></section>` : '';
+    <button type="button" class="boton" data-propuesta-si="${p.id}">Aceptar</button><button type="button" class="enlace" data-propuesta-no="${p.id}">Descartar</button></section>` : '';
 }
 
 async function traer() {

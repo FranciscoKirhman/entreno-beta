@@ -48,7 +48,8 @@ import { tramosDePaso, tramosDeCardio, seriesDeCalentamiento, descansoCalentamie
 import { descansoDelPlan, descansoTipico, baseCalentamiento } from '../nucleo/descanso-ejercicio.js';
 import { seriesFuera, rescatarSeriesFuera } from '../nucleo/plan-al-sincronizar.js';
 import { calentamientoDeSesion, minutosCalentamiento, partePaso, aproximacionesDelPlan, conAproximaciones, nivelesAproximacion, zonasDeSesion } from '../nucleo/calentamiento-sesion.js';
-import { estiramientoDeSesion, pasoEstiramiento, musculoEstiramiento, NIVEL_INICIAL_ESTIRAMIENTO } from '../nucleo/estiramiento-sesion.js';
+import { estiramientoArmado, estiramientoPendiente } from './estiramiento-hoy.js';
+import { pasoEstiramiento, musculoEstiramiento, NIVEL_INICIAL_ESTIRAMIENTO } from '../nucleo/estiramiento-sesion.js';
 import { articulacionesBloqueadas } from '../nucleo/catalogo.js';
 import { comprobacionHoy, comprobaciones, punteria, textoComprobacion } from '../nucleo/comprobacion-rir.js';
 import { tecnicaPendiente, avisoTecnica } from '../nucleo/tecnica-primero.js';
@@ -702,9 +703,6 @@ function calentamientoCompleto(dia, f) {
 }
 // Las series de aproximación van en la tabla de cada ejercicio (filas C): en la pantalla del calentamiento no se repiten.
 const pasosGenerales = todos => todos.filter(p => !p.agregar_id && !/aproximaci/i.test(p.name));
-// La forma de cada estiramiento rota con las veces que se hizo antes de hoy (hoy no cambia a mitad de sesión).
-const estiramientoArmado = (dia, f) => estiramientoDeSesion({ dia, porId: indice.porId, bloqueadas: articulacionesBloqueadas(R().lesiones, f), nivelDe: clave => nivelParte(clave, f).nivel,
-  vecesDe: clave => registrosParte(clave).filter(x => x.f < f).length, equipo: lugarDe(dia)?.equipamiento || null });
 
 /** Los pasos de hoy: los del plan o, si la sesión no los trae y la persona aceptó la sugerencia, los que arma la app. */
 function pasosDe(dia, f, tipo) {
@@ -1102,7 +1100,8 @@ function propuestaTiempo(dia, f) {
   if (Object.values(hechas).reduce((a, h) => a + h.trabajo, 0) > 3) return null;
   const marca = E.cardioHecho?.[f], cardioHecho = Boolean(marca?.hecho);
   const ritmo = factorRitmo();
-  const base = { ejercicios: structuredClone(dia.ejercicios), cardio: dia.cardio ?? null, calentamiento: dia.calentamiento };
+  // El estiramiento de cierre también ocupa tiempo: si no se cuenta, el ajuste suma pesas y no queda para estirar.
+  const base = { ejercicios: structuredClone(dia.ejercicios), cardio: dia.cardio ?? null, calentamiento: dia.calentamiento, estiramiento: estiramientoPendiente(dia, f) };
   const transcurridos = empezada ? Math.round((Date.now() - (inicioDe(f) || Date.now())) / 6e4) : 0;
   const quedan = Math.max(15, disponibles - transcurridos);
   const ahora = empezada ? minutosRestantes(base, hechas, cardioHecho, ritmo) : duracionReal(base, ritmo);
@@ -1162,7 +1161,7 @@ function vivaDe(dia, f) {
   // Lo que falta y no son pesas (cardio como ejercicio o al final, core): también ocupa el tiempo que queda.
   const noPesas = e => ['cardio', 'core', 'movilidad'].includes(indice.porId.get(e.ejercicio_id)?.tipo);
   const marcaCardio = E.cardioHecho?.[f];
-  const restoMin = minutosRestantes({ ejercicios: dia.ejercicios.filter(noPesas), cardio: dia.cardio }, hechasDelDia(E.registro[f] || {}), Boolean(marcaCardio?.hecho), factorRitmo());
+  const restoMin = minutosRestantes({ ejercicios: dia.ejercicios.filter(noPesas), cardio: dia.cardio, estiramiento: estiramientoPendiente(dia, f) }, hechasDelDia(E.registro[f] || {}), Boolean(marcaCardio?.hecho), factorRitmo());
   const v = sesionViva({ ...dia, ejercicios: dia.ejercicios.map(e => enSuMaquina(e, dia, f)) }, E.registro[f] || {}, { notas, porId: indice.porId, minutos: avance(dia).cifras.minutos, disponibles, restoMin,
     prioridad: R().musculos_prioridad || [], candidato, alternativa, incrementoDe: ej => incrementoPara(ej, lugar),
     cambioPorNota: (id, texto) => ejercicioDeNota(texto, indice, id), fase: faseSemana(E.plan, dia.semana) });

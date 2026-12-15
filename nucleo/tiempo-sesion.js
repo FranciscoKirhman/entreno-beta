@@ -44,6 +44,12 @@ export function conMinutosCardio(texto, minutos) {
 }
 
 const minutosCal = dia => (dia.calentamiento?.length ? minutosCalentamiento(dia.calentamiento) : 8);
+/**
+ * Minutos del estiramiento de cierre: los pasos de hoy (los del plan o los que arma la app si la sesión no los trae). Antes
+ * no contaban: con 90 minutos, el ajuste al empezar llenaba todo con pesas y no quedaba tiempo para estirar (Francisco,
+ * 23 de noviembre de 2026: la sesión pasó de 20 a 28 series al empezar; aprobado el 14 de diciembre).
+ */
+export const minutosEstiramiento = pasos => (pasos?.length ? minutosCalentamiento(pasos) : 0);
 
 /**
  * Minutos de una sesión a tu ritmo: el calentamiento y el cardio como vienen, y las pesas por el ritmo de tus últimas
@@ -54,7 +60,7 @@ export function duracionReal(dia, ritmo = 1) {
   if (cardio === null) return null;
   // Sin pesas (solo cardio) no hay calentamiento de pesas ni cambio de una cosa a otra: el cardio parte suave solo.
   const pesas = (dia.ejercicios || []).length > 0;
-  return (pesas ? minutosCal(dia) : 0) + pesasReales(dia.ejercicios || [], ritmo) + cardio + (cardio && pesas ? 2 : 0);
+  return (pesas ? minutosCal(dia) : 0) + pesasReales(dia.ejercicios || [], ritmo) + cardio + (cardio && pesas ? 2 : 0) + minutosEstiramiento(dia.estiramiento);
 }
 
 const mediana = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
@@ -99,7 +105,7 @@ export function ritmoPersonal({ sesiones = [], plan = null, porId, descansos = {
       return { ejercicio_id: id, orden: i, series: n, reps_min: e?.reps_min ?? tipico[0], reps_max: e?.reps_max ?? tipico[1], unidad: e?.unidad ?? 'reps', descanso_seg: e?.descanso_seg ?? tipico[2], superserie: e?.superserie ?? null };
     });
     const modelo = duracionEstimada(hecho, 0, modeloPersonal) + aprox;
-    const real = Number(s.duracion_min) - (dia ? minutosCal(dia) : 8) - cardioSeg / 60 - (cardioSeg ? 2 : 0);
+    const real = Number(s.duracion_min) - (dia ? minutosCal(dia) + minutosEstiramiento(dia.estiramiento) : 8) - cardioSeg / 60 - (cardioSeg ? 2 : 0);
     if (modelo > 0 && real > 0) ratios.push(real / modelo);
   }
   if (ratios.length < RITMO.minimo) return null;
@@ -118,14 +124,15 @@ export function hechasDelDia(registro = {}) {
   }));
 }
 
-/** Minutos que le quedan a una sesión ya empezada: las series que faltan, sus descansos (a tu ritmo) y el cardio si falta. */
-export function minutosRestantes({ ejercicios, cardio }, hechas = {}, cardioHecho = false, ritmo = 1) {
+/** Minutos que le quedan a una sesión ya empezada: las series que faltan, sus descansos (a tu ritmo), el cardio si falta
+ *  y el estiramiento si falta. */
+export function minutosRestantes({ ejercicios, cardio, estiramiento = null }, hechas = {}, cardioHecho = false, ritmo = 1, estiramientoHecho = false) {
   const pendientes = deshacer(ejercicios, new Set(ejercicios.filter(e => hechas[e.ejercicio_id]?.empezado).map(e => e.ejercicio_id)));
   const faltan = pendientes.map(e => ({ ...e, series: Math.max(0, e.series - (hechas[e.ejercicio_id]?.trabajo || 0)) }))
     .filter(e => e.series > 0);
   const min = faltan.length ? pesasReales(faltan, ritmo) : 0;
   const c = cardioHecho ? 0 : minutosCardio(cardio) || 0;
-  return min + c + (c ? 2 : 0);
+  return min + c + (c ? 2 : 0) + (estiramientoHecho ? 0 : minutosEstiramiento(estiramiento));
 }
 
 /** Series por ejercicio como máximo cuando la sesión se acorta, por cualquiera de los caminos (aquí y checkin.js). */
@@ -137,6 +144,7 @@ export const MAX_SERIES_CORTA = 3;
  * @param minutos     número, o null para "tiempo indefinido" (la versión más larga razonable)
  * @param hechas      hechasDelDia(registro): con algo hecho, los minutos son los que quedan
  * @param cardioHecho el cardio ya se marcó: no se toca
+ * @param estiramientoHecho el estiramiento ya se hizo o se saltó: no ocupa tiempo (base.estiramiento son sus pasos)
  * @param quitarCardio false: el cardio se acorta, pero no se quita (el ajuste automático al empezar)
  * @param cardioMin   minutos de cardio elegidos (0 lo quita); null: el cardio se ajusta solo
  * @param sinPesas    hoy solo cardio: fuera las pesas, salvo las series que ya se hicieron
@@ -150,7 +158,7 @@ export const MAX_SERIES_CORTA = 3;
  * @returns {{ejercicios, cardio, minutos, quitados: string[], agregados: string[], enCurso: boolean, tope: boolean}}
  *   tope: la sesión no crece más aunque haya tiempo (ya tiene lo razonable para hoy)
  */
-export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado, descarga = false, quitarCardio = true, cardioMin = null, sinPesas = false, fijos = [], fuera = [] } = {}) {
+export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho = false, estiramientoHecho = false, ritmo = 1, accesorios = [], porId = null, topeSeries = TOPE_SERIES_SESION.avanzado, descarga = false, quitarCardio = true, cardioMin = null, sinPesas = false, fijos = [], fuera = [] } = {}) {
   const enCurso = Object.values(hechas).some(h => h.empezado);
   let lista = structuredClone(base.ejercicios || []).sort((a, b) => a.orden - b.orden);
   let cardio = base.cardio ?? null;
@@ -162,8 +170,9 @@ export function ajustarTiempo(base, { minutos = null, hechas = {}, cardioHecho =
   const tocaCardio = !fijo && !cardioHecho && cardioBase !== null && cardioBase > 0;
   const hecho = e => hechas[e.ejercicio_id] || { trabajo: 0, empezado: false };
   const minimo = e => Math.max(hecho(e).trabajo, 1);
-  const estimar = () => (enCurso ? minutosRestantes({ ejercicios: lista, cardio }, hechas, cardioHecho, ritmo)
-    : duracionReal({ ejercicios: lista, cardio, calentamiento: base.calentamiento }, ritmo) ?? (lista.length ? 8 : 0) + pesasReales(lista, ritmo));
+  const estiramiento = estiramientoHecho ? null : base.estiramiento || null, estirar = minutosEstiramiento(estiramiento);
+  const estimar = () => (enCurso ? minutosRestantes({ ejercicios: lista, cardio, estiramiento }, hechas, cardioHecho, ritmo)
+    : duracionReal({ ejercicios: lista, cardio, calentamiento: base.calentamiento, estiramiento }, ritmo) ?? (lista.length ? 8 : 0) + pesasReales(lista, ritmo) + estirar);
   const quitados = [], agregados = [], superseries = [];
   const quitar = e => {
     lista = lista.filter(x => x !== e);
