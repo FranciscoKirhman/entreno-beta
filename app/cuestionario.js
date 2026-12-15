@@ -119,7 +119,7 @@ function pasoNivel(r) {
 /** Qué significa lo elegido, en una línea. Siempre quedan al menos 2 firmes (nucleo/derivar.js). */
 function textoDiasFirmes(r) {
   const meta = Number(r.dias_meta), firmes = Math.max(2, Math.min(Number(r.dias_firmes) || meta, meta)), n = meta - firmes;
-  return n ? `${firmes} firmes con lo principal y ${n} ${n === 1 ? 'opcional' : 'opcionales'} con accesorios y tus prioridades: si no vas a ${n === 1 ? 'ese' : 'esos'}, no pierdes nada importante.`
+  return n ? `${firmes} firmes y ${n} ${n === 1 ? 'opcional' : 'opcionales'}: tus sesiones no cambian, y si no vas a ${n === 1 ? 'esa' : 'esas'}, no ${n === 1 ? 'queda pendiente' : 'quedan pendientes'}.`
     : 'Todos firmes. Si alguno no es seguro, baja el número y queda como opcional.';
 }
 

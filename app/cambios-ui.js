@@ -10,6 +10,7 @@ import { responder, aplicarOpcion } from '../nucleo/coach.js';
 import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
 import { soltarSesion } from '../nucleo/arrastre-semana.js';
+import { cambiarFirmeza } from '../nucleo/sesion-opcional.js';
 import { srcMiniatura } from './imagenes.js';
 import { textoSello, ultimasDelUsuario } from './sello-datos.js';
 import * as nube from './nube.js';
@@ -154,6 +155,33 @@ export function proponerMover(de, a, { volver = null, alCambiar } = {}) {
     opciones: [{ valor: 'si', icono: icono('visto'), nombre: r.tipo === 'intercambiar' ? 'Intercambiar' : 'Mover' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejar como está' }],
     alElegir: async v => {
       if (v !== 'si') return;
+      const aviso = await cambiarPlan(r.plan, `Listo: ${r.texto}`, nube);
+      if (aviso) avisar(aviso);
+      alCambiar?.();
+    },
+  });
+}
+
+/** Dejar una sesión como opcional, o volver a dejarla firme: solo esa o también en las semanas que siguen. La hoja dice qué
+ *  cambia y qué no; elegir una de las dos es el sí. Queda en "Deshacer un cambio del plan". */
+export function proponerFirmeza(fecha, { volver = null, alCambiar } = {}) {
+  const d = sesionDe(E.plan, fecha), opcional = d?.firme !== false;
+  const armar = todas => cambiarFirmeza(E.plan, fecha, { opcional, todas, hoy: hoy(), hechas: new Set(E.sesiones.map(s => s.fecha)) });
+  const una = armar(false), varias = armar(true);
+  if (!una.ok) { avisar(una.error, 'ojo'); return; }
+  const como = opcional ? 'opcional' : 'firme';
+  abrirHoja({
+    titulo: `¿Dejar ${d.foco} como ${como}?`, volver,
+    nota: opcional ? 'Ahora es firme. Como opcional, si no vas no queda pendiente. Su día y sus ejercicios no cambian.' : 'Ahora es opcional. Como firme, si no vas queda pendiente. Su día y sus ejercicios no cambian.',
+    opciones: [
+      { valor: 'una', icono: icono('visto'), nombre: `Solo el ${fechaEnPalabras(fecha)}` },
+      ...(varias.ok && varias.fechas.length > 1 ? [{ valor: 'varias', icono: icono('calendario'), nombre: 'Todas las semanas de este bloque', detalle: `Desde el ${fechaEnPalabras(fecha)}: ${varias.fechas.length} sesiones` }] : []),
+      { valor: 'no', icono: icono('cerrar'), nombre: 'Dejar como está' },
+    ],
+    alElegir: async v => {
+      if (v === 'no') return;
+      const r = armar(v === 'varias'); // con el plan de ahora: pudo llegar otro mientras la hoja estaba abierta
+      if (!r.ok) { avisar(r.error, 'ojo'); return; }
       const aviso = await cambiarPlan(r.plan, `Listo: ${r.texto}`, nube);
       if (aviso) avisar(aviso);
       alCambiar?.();

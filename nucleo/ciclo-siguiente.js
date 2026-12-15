@@ -3,6 +3,7 @@
 // del perfil. Se aplica recién al armar el bloque siguiente, que la persona confirma con un botón (AGENTS.md, regla 10).
 
 import { esDiaExtra } from './agenda.js';
+import { fraseFirmes, conFraseFirmes } from './sesion-opcional.js';
 
 /** Lo que el borrador puede cambiar del perfil. */
 export const CAMPOS_CICLO = ['musculos_prioridad', 'dias_meta', 'duracion_min', 'rotacion', 'cambios_ejercicios'];
@@ -150,6 +151,10 @@ export function rehacerDesde(actual, nuevo, desde) {
   const porSemana = new Map();
   for (const d of plan.dias) if (d.fecha >= desde && d.semana && d.ejercicios?.length) porSemana.set(d.semana, [...(porSemana.get(d.semana) || []), d]);
   if (!porSemana.size) return null;
+  // Lo firme y lo opcional siguen al perfil si dice que hay días opcionales, o si los de ahora salieron de ahí. Si no, queda
+  // lo que la persona marcó a mano en Mover o faltar o al bajar los días por un tiempo.
+  const mandaPerfil = Boolean(fraseFirmes(nuevo.justificacion) || fraseFirmes(actual.justificacion));
+  if (mandaPerfil) plan.justificacion = conFraseFirmes(plan.justificacion, fraseFirmes(nuevo.justificacion));
   let cambiados = 0;
   for (const [w, dias] of porSemana) {
     // La semana entera, también lo que ya pasó, para emparejar por posición: el lunes de la semana pareja con el lunes.
@@ -159,8 +164,7 @@ export function rehacerDesde(actual, nuevo, desde) {
       const par = pareja.get(d);
       if (!par) continue;
       for (const k of ['plantilla', 'foco', 'racional', 'calentamiento', 'estiramiento', 'cardio']) if (par[k] !== undefined) d[k] = structuredClone(par[k]);
-      // Con días opcionales, lo firme y lo opcional van con su sesión.
-      if ([par, d].some(x => String(x.plantilla || '').startsWith('opcional_')) && par.firme !== undefined) d.firme = par.firme;
+      if (mandaPerfil && par.firme !== undefined) d.firme = par.firme;
       d.ejercicios = structuredClone(par.ejercicios);
       cambiados++;
     }
@@ -168,13 +172,10 @@ export function rehacerDesde(actual, nuevo, desde) {
   return { plan, cambiados };
 }
 
-const esFlexible = plan => (plan?.dias || []).some(d => String(d.plantilla || '').startsWith('opcional_'));
-/** Cuántas sesiones firmes trae una semana normal (la que más tiene). */
-const firmesTipicas = plan => Math.max(0, ...[...new Set((plan?.dias || []).map(d => d.semana))].filter(w => w && w !== plan.semana_descarga)
-  .map(w => plan.dias.filter(d => d.semana === w && d.ejercicios?.length && d.firme !== false).length));
-/** Si el reparto nuevo ya no calza día por día con el vigente: otra cantidad de días, o de días firmes cuando hay opcionales. */
-export const cambianLosDias = (actual, nuevo) => sesionesTipicas(actual) !== sesionesTipicas(nuevo) || esFlexible(actual) !== esFlexible(nuevo)
-  || (esFlexible(nuevo) && firmesTipicas(actual) !== firmesTipicas(nuevo));
+/** Los planes del 13 de diciembre de 2026 con días opcionales: cuerpo completo y accesorios, en otros días. */
+const conAccesorios = plan => (plan?.dias || []).some(d => String(d.plantilla || '').startsWith('opcional_'));
+/** Si el reparto nuevo ya no calza día por día con el vigente. Los días firmes no cuentan: no cambian las sesiones. */
+export const cambianLosDias = (actual, nuevo) => sesionesTipicas(actual) !== sesionesTipicas(nuevo) || conAccesorios(actual) !== conAccesorios(nuevo);
 
 /**
  * Cambiaron los días por semana a mitad de bloque (Francisco, 13 de diciembre de 2026): sigue la semana en que iba y solo

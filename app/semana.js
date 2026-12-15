@@ -6,7 +6,7 @@ import { seriesAnotadas } from '../nucleo/semanal.js';
 import { NOMBRE_MUSCULO, lista } from './musculos.js';
 import { reagendarConCalendario, sesionDe } from '../nucleo/agenda.js';
 import { abrirHoja } from './hoja.js';
-import { proponer, proponerMover, elegirDiaPara } from './cambios-ui.js';
+import { proponer, proponerMover, proponerFirmeza, elegirDiaPara } from './cambios-ui.js';
 import { leerIcs } from '../nucleo/ics.js';
 import { minutosDe } from './ritmo.js';
 import { avisoCheckin } from './checkin.js';
@@ -113,11 +113,15 @@ export function vistaSemana(ir) {
       opciones: [
         { valor: 'mover', icono: icono('calendario'), nombre: 'Mover a otro día', detalle: 'A un día libre o cambiándola con otra' },
         { valor: 'falte', icono: icono('cambiar'), nombre: fecha < hoy() ? 'Falté: reacomodar la semana' : 'Reacomodar la semana', detalle: 'Te muestro cómo queda antes de cambiar algo' },
+        ...(fecha < hoy() || !d.ejercicios?.length ? [] : [d.firme === false
+          ? { valor: 'firmeza', icono: icono('estrella'), nombre: 'Dejar como firme', detalle: 'Vuelve a contar como sesión principal' }
+          : { valor: 'firmeza', icono: icono('estrella'), nombre: 'Dejar como opcional', detalle: 'Si no vas, no queda pendiente' }]),
         ...(fecha < hoy() ? [] : [{ valor: 'no-voy', icono: icono('cerrar'), nombre: 'No voy a ir', detalle: 'La salto, sin mover nada' }]),
         { valor: 'coach', icono: icono('chat'), nombre: `Preguntarle a ${nombreAsistente()}` },
       ],
       alElegir: v => {
         if (v === 'mover') return elegirDiaPara(fecha, { volver, alCambiar: alMover });
+        if (v === 'firmeza') return proponerFirmeza(fecha, { volver, alCambiar: alMover });
         if (v === 'no-voy') return avisarQueNoVoy(fecha, alMover);
         if (v === 'coach') return ir('coach', `Quiero mover ${d.foco} del ${fechaCorta(fecha)}. ¿Dónde la pongo?`);
         proponer({ tipo: 'falte', fecha }, { titulo: d.foco, volver, alCambiar: () => vistaSemana(ir) });

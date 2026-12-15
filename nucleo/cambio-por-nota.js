@@ -4,7 +4,7 @@
 // lo que se hizo en una máquina (Francisco, 1 de diciembre de 2026). Aquí se reconoce el ejercicio nombrado, en español
 // o con su nombre de Hevy en inglés y con errores de tipeo, para que la sesión viva lo cambie (nucleo/sesion-viva.js)
 // y para corregir una sesión ya guardada (pasarSeriesA).
-import { normalizar } from './catalogo.js';
+import { normalizar, buscar } from './catalogo.js';
 import { admiteUnBrazo, conMarcaTotal } from './brazos.js';
 
 // Lo que anuncia el cambio. Sin una de estas frases, nombrar otro ejercicio no cuenta ("el remo me duele" no cambia).
@@ -67,12 +67,17 @@ export function ejercicioDeNota(texto, indice, actual = null) {
   if (!nombre) return null;
   const escritas = [...new Set(palabras(nombre))];
   if (!escritas.length) return null;
+  // Escrito igual a uno de sus nombres: es ese.
+  const exacto = buscar(indice, nombre);
+  if (exacto && !exacto.propio && !exacto.extra) return exacto.id === actual ? null : exacto;
   const delActual = actual ? indice.porId.get(actual) : null;
   let mejor = null, puntaje = 0;
   for (const ej of indice.ejercicios) {
     if (ej.propio || ej.extra) continue;
-    const nombres = [ej.nombre, ej.nombre_hevy, ...(ej.alias || [])].filter(Boolean);
-    let p = Math.max(...nombres.map(n => parecido(escritas, n)));
+    // Una palabra suelta ("voy a hacer remo") no dice cuál: sin esto calzaba con "Remo en máquina", uno de sus otros nombres.
+    const otros = (ej.alias || []).filter(n => escritas.length > 1 || !normalizar(n).includes(' '));
+    // Si calza igual con el nombre de uno y con otro nombre de otro, gana el nombre.
+    let p = Math.max(...[ej.nombre, ej.nombre_hevy].filter(Boolean).map(n => parecido(escritas, n)), ...otros.map(n => parecido(escritas, n) - 0.01));
     // Con dos parecidos, gana el del mismo movimiento que el de la tarjeta (un remo por otro remo).
     if (delActual && ej.patron === delActual.patron) p += 0.02;
     if (p > puntaje) { mejor = ej; puntaje = p; }

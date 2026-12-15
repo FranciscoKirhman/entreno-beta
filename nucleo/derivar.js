@@ -90,6 +90,10 @@ export function derivar(r, cuestionario, hoy) {
     ejercicios_por_sesion: pp.ejercicios_por_sesion[String(duracion)] || 6,
     estructura: r.estructura || 'fija',
     musculos_prioridad: r.musculos_prioridad || [],
+    // El reparto de 3 días elegido en el perfil (nucleo/division.js, REPARTOS); null deja que el motor lo deduzca.
+    reparto: ['pierna', 'torso', 'cuerpo'].includes(r.reparto) ? r.reparto : null,
+    // Con 4 a 6 días, cómo van los dos de pierna (nucleo/division.js, DIAS_PIERNA).
+    dias_pierna: ['foco', 'mezclados'].includes(r.dias_pierna) ? r.dias_pierna : null,
     mayor_65: anios != null && anios >= 65,
     ciclo: conSalud && r.seguimiento_ciclo === true,
     usa_ia: r.ia_transferencia === true,

@@ -8,7 +8,7 @@
 //
 // Lo que no reconoce con seguridad queda marcado para que la persona (o la IA) lo elija; nunca se adivina en
 // silencio. Para fotos o PDF escaneados, la IA primero los transcribe a este formato.
-import { normalizar } from './catalogo.js';
+import { normalizar, buscar } from './catalogo.js';
 import { elegirDias } from './motor-plan.js';
 
 const DIAS = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
@@ -17,7 +17,7 @@ const DIAS = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes
 const SINONIMOS = [
   [/\bbanca( plana)?\b|\bpress plano\b|\bpecho plano\b/, 'press de banca'],
   [/\bbanca inclinada\b|\bpress inclinado\b/, 'press inclinado'],
-  [/\bpeso muerto rumano\b|\brdl\b|\brumano\b/, 'peso muerto rumano'],
+  [/\bpeso muerto (rumano|romano)( libre)?\b|\bromanian deadlift\b|\brdl\b|\brumano\b/, 'peso muerto romano libre rdl'],
   [/\bjalon( al pecho)?\b|\bpulldown\b/, 'jalon al pecho'],
   [/\bestocadas?\b|\bzancadas?\b|\blunges?\b/, 'zancadas'],
   [/\bbulgaras?\b|\bsplit squat\b/, 'sentadilla bulgara'],
@@ -42,6 +42,9 @@ const tokens = s => normalizar(s).split(' ').filter(t => t && !VACIAS.has(t));
 
 /** El ejercicio del catálogo que mejor calza con un nombre escrito a mano, con un puntaje de 0 a 1. */
 export function reconocer(nombre, indice) {
+  // Escrito igual a uno de sus nombres: es ese. Comparar por palabras queda para lo demás.
+  const exacto = buscar(indice, nombre);
+  if (exacto) return { ejercicio: exacto, sugerido: exacto, puntaje: 1 };
   let n = normalizar(nombre);
   for (const [re, canon] of SINONIMOS) if (re.test(n)) { n = n.replace(re, canon); }
   const pedidos = tokens(n);

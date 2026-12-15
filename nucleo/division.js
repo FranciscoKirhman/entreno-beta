@@ -90,6 +90,26 @@ export function semanaDelPlan(plan, conocidas, dias) {
 
 const mismaSemana = (a, b) => [...a].sort().join() === [...b].sort().join();
 
+/** Los repartos de 3 días que se pueden elegir en el perfil (respuestas.reparto), con cómo se nombran. */
+export const REPARTOS = Object.freeze({
+  pierna: 'dos días de pierna y uno de tren superior',
+  torso: 'dos días de tren superior y uno de pierna',
+  cuerpo: 'cuerpo completo los tres días',
+});
+
+/**
+ * Con 4 a 6 días, los dos de pierna pueden ir mezclados (Pierna A y Pierna B) o con foco: uno de glúteo y femoral y otro de
+ * cuádriceps y glúteo (respuestas.dias_pierna, 14 de diciembre de 2026). Cambia solo esas dos sesiones de la semana.
+ */
+const FOCO = { pierna_a: 'pierna_posterior', pierna_b: 'pierna_anterior' }, MEZCLA = { pierna_posterior: 'pierna_a', pierna_anterior: 'pierna_b' };
+export const DIAS_PIERNA = Object.freeze({ foco: 'un día de glúteo y femoral, y otro de cuádriceps y glúteo', mezclados: 'los dos días de pierna mezclados' });
+export const conFocoEnPierna = (semana, eleccion) => semana.map(t => (eleccion === 'foco' ? FOCO : eleccion === 'mezclados' ? MEZCLA : {})[t] || t);
+
+/** Las plantillas del reparto elegido para 3 días, o null si no eligió (o eligió algo que no existe). */
+export function semanaElegida(reparto, porDefecto) {
+  return reparto === 'pierna' ? [...SEMANA_PIERNA] : reparto === 'torso' ? [...SEMANA_TORSO] : reparto === 'cuerpo' ? [...porDefecto] : null;
+}
+
 /**
  * La regla única del reparto de la semana (11 de diciembre de 2026). Francisco: "un usuario no va a pedir que le cambien
  * el plan salvo que haya una explicación". Todos los caminos que arman un plan o un bloque pasan por aquí (el motor):
@@ -105,27 +125,26 @@ const mismaSemana = (a, b) => [...a].sort().join() === [...b].sort().join();
  * @param p.hayEquipo  lo mismo mirando solo el lugar y el nivel (para decir si fue el equipo o la lesión)
  * @returns {{ plantillas: string[], cambio: null | { antes: string[], despues: string[], motivo: string, porque: string } }}
  */
-export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, dias, derivados: d, conocidas, porDefecto, hay, hayEquipo = hay, lugar = null, conOpcionales = null, firmes = dias }) {
+export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, dias, derivados: d, conocidas, porDefecto, hay, hayEquipo = hay, lugar = null }) {
   const ref = semanaDeReferencia(previo);
-  // Con días opcionales el reparto sale de cuántos son firmes: los firmes traen la semana completa y los opcionales,
-  // accesorios y prioridades (13 de diciembre de 2026). Si el plan anterior no era así, se muestra el cambio.
-  if (conOpcionales) {
-    if (!ref || mismaSemana(ref.map(x => x.plantilla || ''), conOpcionales)) return { plantillas: [...conOpcionales], cambio: null };
-    const opcionales = dias - firmes;
-    return { plantillas: [...conOpcionales], cambio: { antes: ref.map(x => x.foco || conocidas[x.plantilla]?.foco || 'Sesión'), despues: conOpcionales.map(t => conocidas[t].foco), motivo: ref.length !== dias ? 'dias' : 'opcionales',
-      porque: `Tienes ${firmes} días firmes y ${opcionales} ${opcionales === 1 ? 'opcional' : 'opcionales'}: lo principal va en los firmes, y ${opcionales === 1 ? 'el opcional suma' : 'los opcionales suman'} accesorios y tus prioridades.` } };
-  }
   const todoCuerpo = ref?.every(x => familia(x.plantilla) === 'cuerpo');
+  // El reparto que la persona eligió en su perfil (respuestas.reparto) manda sobre lo deducido, aunque no haya plan
+  // anterior ni historial (13 de diciembre de 2026). Si la sesión elegida no se puede armar, sigue la regla de siempre.
+  const conPierna = dias >= 4 && DIAS_PIERNA[d.dias_pierna] ? conFocoEnPierna(semanaDelPlan(previo, conocidas, dias) || porDefecto, d.dias_pierna) : null;
+  const elegida = dias === 3 ? semanaElegida(d.reparto, porDefecto) : conPierna;
+  const preferida = elegida?.every(hay) ? elegida : null;
   // Un plan anterior en cuerpo completo que la persona entrenó repartido: vuelve a lo que entrenó.
-  const recuperado = dias === 3 && todoCuerpo ? divisionDeHistorial(historial, indice, hoy, d.musculos_prioridad) : null;
+  const recuperado = dias === 3 && todoCuerpo && !preferida ? divisionDeHistorial(historial, indice, hoy, d.musculos_prioridad) : null;
   const igual = recuperado ? null : semanaDelPlan(previo, conocidas, dias);
-  if (igual?.every(hay)) return { plantillas: [...igual], cambio: null };
+  // La semana anterior se mantiene sesión por sesión (con su orden) si ya es el reparto elegido.
+  if (igual?.every(hay) && (!preferida || mismaSemana(igual, preferida))) return { plantillas: [...igual], cambio: null };
 
   let plantillas = [...porDefecto];
-  if (dias === 3) {
+  if (preferida) plantillas = [...preferida];
+  else if (dias === 3) {
     const previa = recuperado || divisionDe(previo, indice) || divisionDeHistorial(historial, indice, hoy, d.musculos_prioridad);
     // Con un plan anterior en cuerpo completo que se entrenó así, las prioridades no lo cambian solas.
-    const division = todoCuerpo && !recuperado && ref.length === 3 ? null : divisionTresDias({ previa, prioridades: d.musculos_prioridad, nivel: d.nivel, firmes: d.dias_firmes });
+    const division = todoCuerpo && !recuperado && ref.length === 3 ? null : divisionTresDias({ previa, prioridades: d.musculos_prioridad, nivel: d.nivel, firmes: dias });
     const semana = division === 'pierna' ? SEMANA_PIERNA : division === 'torso' ? SEMANA_TORSO : null;
     if (semana?.every(hay)) plantillas = [...semana];
   }
@@ -138,6 +157,9 @@ export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, 
   if (ref.length !== dias) {
     cambio.motivo = 'dias';
     cambio.porque = `Ahora entrenas ${dias} ${dias === 1 ? 'día' : 'días'} por semana y antes ${ref.length}: con otra cantidad de días, las sesiones se reparten de nuevo.`;
+  } else if (preferida) {
+    cambio.motivo = 'preferencia';
+    cambio.porque = `En tu perfil elegiste ${dias === 3 ? REPARTOS[d.reparto] : DIAS_PIERNA[d.dias_pierna]}: la semana se arma así.`;
   } else if (recuperado) {
     cambio.motivo = 'historial';
     cambio.porque = `Tu plan anterior salió en cuerpo completo, pero en las últimas 4 semanas entrenaste ${recuperado === 'pierna' ? 'dos días de pierna y uno de tren superior' : 'dos días de tren superior y uno de pierna'}: vuelve ese reparto.`;
@@ -147,6 +169,10 @@ export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, 
     cambio.porque = porEquipo
       ? `${lugar ? `En ${lugar}` : 'Donde entrenas'} no hay equipo para armar la sesión ${conocidas[t].foco}, así que la semana se reparte de otra forma.`
       : `Con tu lesión o los ejercicios que sacaste, la sesión ${conocidas[t].foco} se queda sin ejercicios suficientes, así que la semana se reparte de otra forma.`;
+  } else if (antes.some(t => t.startsWith('opcional_'))) {
+    // Los planes del 13 de diciembre de 2026 con días opcionales traían cuerpo completo y accesorios.
+    cambio.motivo = 'opcionales';
+    cambio.porque = 'Los días opcionales ya no cambian el reparto: vuelven las sesiones de siempre, y la que no es segura queda como opcional.';
   } else if (antes.some(t => !conocidas[t])) {
     cambio.motivo = 'desconocido';
     cambio.porque = 'Tu plan anterior tenía sesiones hechas a mano o importadas que no puedo repetir tal cual: armé el reparto más parecido.';
@@ -157,11 +183,12 @@ export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, 
 }
 
 /** Si una zona va en ese día de la semana repartida. El día de cuádriceps recibe también la segunda vuelta de torso. */
-export const vaEnElDia = (musculo, plantilla) => (PIERNA.has(musculo) ? plantilla.startsWith('pierna') : TORSO.has(musculo) ? plantilla !== 'pierna_gluteo' : true);
+export const vaEnElDia = (musculo, plantilla) => (PIERNA.has(musculo) ? plantilla.startsWith('pierna') && !(musculo === 'cuadriceps' && plantilla === 'pierna_posterior') : TORSO.has(musculo) ? !['pierna_gluteo', 'pierna_posterior', 'pierna_anterior'].includes(plantilla) : true);
+export const esDePierna = musculo => PIERNA.has(musculo);
 
 /**
  * El reparto para 3 días, o null para cuerpo completo. Manda lo que la persona ya hacía; si no hay, las prioridades: dos
- * o más de pierna y más que las de torso. Quien empieza, o tiene menos de 3 días seguros, sigue con cuerpo completo:
+ * o más de pierna y más que las de torso. Quien empieza, sigue con cuerpo completo:
  * si falta a una sesión, no se queda una semana sin torso.
  */
 export function divisionTresDias({ previa = null, prioridades = [], nivel, firmes }) {

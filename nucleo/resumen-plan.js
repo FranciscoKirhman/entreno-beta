@@ -59,7 +59,7 @@ export function resumenPlan({ plan, respuestas: r, derivados: d, indice, hoy }) 
   cumple.push({
     tema: 'Días',
     estado: dias.length === Math.min(6, d.dias_meta) && !enNoPuedo.length ? 'si' : 'parcial',
-    texto: `${dias.length} días: ${nombresDias}.${r.dias_meta ? '' : ' No elegiste cuántos: partimos con 3.'}${noPuedo.length ? enNoPuedo.length ? ` ${lista(enNoPuedo.map(x => x.nombre_dia))} cae en un día que marcaste: no había otro libre.` : ` Ninguno ${noPuedo.length === 1 ? 'el' : 'los'} ${lista(noPuedo.map(n => NOMBRE_DIA[n]))}, como pediste.` : ''}${d.dias_meta > 6 ? ' Un día a la semana queda de descanso.' : ''}${d.dias_firmes < dias.length ? ` ${d.dias_firmes} son firmes y traen lo importante; ${dias.length - d.dias_firmes === 1 ? 'el opcional suma' : 'los opcionales suman'} accesorios y prioridades si alcanzas.` : ''}`,
+    texto: `${dias.length} días: ${nombresDias}.${r.dias_meta ? '' : ' No elegiste cuántos: partimos con 3.'}${noPuedo.length ? enNoPuedo.length ? ` ${lista(enNoPuedo.map(x => x.nombre_dia))} cae en un día que marcaste: no había otro libre.` : ` Ninguno ${noPuedo.length === 1 ? 'el' : 'los'} ${lista(noPuedo.map(n => NOMBRE_DIA[n]))}, como pediste.` : ''}${d.dias_meta > 6 ? ' Un día a la semana queda de descanso.' : ''}${d.dias_firmes < dias.length ? ` ${d.dias_firmes} son firmes y ${dias.length - d.dias_firmes === 1 ? 'uno es opcional: si no vas, no queda pendiente' : `${dias.length - d.dias_firmes} son opcionales: si no vas, no quedan pendientes`}.` : ''}`,
   });
 
   // Tiempo.

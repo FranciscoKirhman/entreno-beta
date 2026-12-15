@@ -21,6 +21,7 @@ import { abrirHoja } from './hoja.js';
 import { conDiasQueQuedan } from '../nucleo/bloque-siguiente.js';
 import { rehacerPlan } from '../nucleo/rehacer-plan.js';
 import { textoPausa } from '../nucleo/pausas.js';
+import { textoCambioFirmes } from '../nucleo/sesion-opcional.js';
 import { vistaHoy, irAlEjercicioEnCurso } from './hoy.js';
 import { vistaEntrenar } from './entrenar.js';
 import { vistaRutina } from './rutinas.js';
@@ -127,11 +128,17 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
       opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Rehacer así' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
       alElegir: x => { if (x === 'si') armarPlan({ ...visto, pausaVista: true }); },
     });
-    const t = repartoVisto ? null : textoCambioReparto(previa?.cambio);
+    // Qué sesiones quedan opcionales también se muestra antes, junto con el reparto o solo (nucleo/sesion-opcional.js).
+    const t = repartoVisto ? null : textoCambioReparto(previa?.cambio), f = repartoVisto ? null : textoCambioFirmes(E.plan, previa?.plan);
     if (t) return abrirHoja({
       titulo: t.titulo, nota: t.porque,
-      contenido: `<p class="pequeno">${esc(t.antes)}</p><p class="pequeno"><strong>${esc(t.despues)}</strong></p>`,
+      contenido: `<p class="pequeno">${esc(t.antes)}</p><p class="pequeno"><strong>${esc(t.despues)}</strong></p>${f ? `<p class="pequeno">${esc(`${f.titulo}. ${f.porque}`)}</p>` : ''}`,
       opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: t.si }, { valor: 'no', icono: icono('cerrar'), nombre: t.no }],
+      alElegir: x => { if (x === 'si') armarPlan({ ...visto, repartoVisto: true }); },
+    });
+    if (f) return abrirHoja({
+      titulo: f.titulo, nota: f.porque,
+      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Sí, rehacer así' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
       alElegir: x => { if (x === 'si') armarPlan({ ...visto, repartoVisto: true }); },
     });
     if (!reinicioVisto && previa?.reinicia) return abrirHoja({
