@@ -1,10 +1,13 @@
-import { estadoDelPlan } from './registrado.js';
+import { estadoDelPlan, parteHecha, enParte } from './registrado.js';
 import { sumarDias } from './agenda.js';
 
 const HECHAS = new Set(['hecha', 'recuperada', 'adelantada', 'hecha_sin_registro']);
 /** El color representa asistencia, no el cumplimiento de cada serie. */
 export function estadoAsistencia(fecha, { hoy, dia, registrado, marca }) {
-  if (HECHAS.has(registrado?.t)) return { color: 'verde', etiqueta: registrado.t === 'hecha_sin_registro' ? 'Confirmado por vos, sin series anotadas' : 'Entrenamiento registrado', confirmado: true };
+  if (HECHAS.has(registrado?.t)) {
+    if (enParte(registrado.parte)) return { color: 'verde', etiqueta: `Hecha en parte: ${Math.round(registrado.parte * 100)}% de las series`, confirmado: true, enParte: true };
+    return { color: 'verde', etiqueta: registrado.t === 'hecha_sin_registro' ? 'Lo confirmaste, sin series anotadas' : 'Entrenamiento registrado', confirmado: true };
+  }
   if (marca === 'saltada') return { color: 'gris', etiqueta: fecha < hoy ? 'Falta confirmada' : 'No voy a ir', confirmado: false };
   if (!dia) return { color: 'gris', etiqueta: 'Sin entrenamiento planificado', confirmado: false };
   if (fecha === hoy) return { color: 'azul', etiqueta: 'Hoy te toca entrenar', confirmado: false };
@@ -23,7 +26,11 @@ export function calendarioAsistencia(plan, sesiones, { hoy, mes = hoy.slice(0, 7
   return { mes, espacios: (new Date(`${primero}T12:00:00Z`).getUTCDay() + 6) % 7,
     dias: Array.from({ length: Number(fin.slice(8)) }, (_, i) => {
       const fecha = sumarDias(primero, i), dia = dias.get(fecha);
-      const registrado = porFecha.has(fecha) ? { t: 'hecha', sesion: porFecha.get(fecha) } : reg.porDia.get(fecha);
+      let registrado = reg.porDia.get(fecha);
+      if (porFecha.has(fecha) && registrado?.sesion !== porFecha.get(fecha)) {
+        const parte = parteHecha(dia, porFecha.get(fecha));
+        registrado = { t: 'hecha', sesion: porFecha.get(fecha), ...(parte != null ? { parte } : {}) };
+      }
       return { fecha, dia, registrado, ...estadoAsistencia(fecha, { hoy, dia, registrado, marca: marcas[fecha] }) };
     }) };
 }

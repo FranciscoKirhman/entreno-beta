@@ -308,7 +308,12 @@ export async function guardarCheckin({ semana, plan_inicio, respuestas = {}, ban
 // consulta: id de la consulta (lo genera el teléfono). Si se corta, la respuesta se pide con respuestaChat.
 // sesionEnCurso va en su propio campo: el servidor la agrega solo al mensaje para la IA, nunca al texto que leen la
 // alarma y las reglas (nucleo/sesion-en-curso.js).
-export const chat = (mensaje, historial, archivo, modo = 'chat', consulta = null, sesionEnCurso = '') => funcion('coach', { cuerpo: { mensaje, historial, ...(archivo ? { archivo } : {}), ...(modo !== 'chat' ? { modo } : {}), ...(consulta ? { consulta } : {}), ...(sesionEnCurso ? { sesion_en_curso: sesionEnCurso } : {}) } });
+// tema: {ejercicio_ids, texto_visible, sesion_fecha} (nucleo/tema-chat.js): de qué ejercicio habla y lo que se ve en el
+// chat, para que el servidor arme el contexto de ese ejercicio y guarde la conversación (migración 20261215000000).
+export const chat = (mensaje, historial, archivo, modo = 'chat', consulta = null, sesionEnCurso = '', tema = {}) => funcion('coach', { cuerpo: { mensaje, historial, ...(archivo ? { archivo } : {}), ...(modo !== 'chat' ? { modo } : {}), ...(consulta ? { consulta } : {}), ...(sesionEnCurso ? { sesion_en_curso: sesionEnCurso } : {}),
+  ...(tema.ejercicio_ids?.length ? { ejercicio_ids: tema.ejercicio_ids } : {}), ...(tema.texto_visible ? { texto_visible: tema.texto_visible.slice(0, 4000) } : {}), ...(tema.sesion_fecha ? { sesion_fecha: tema.sesion_fecha } : {}) } });
+/** Borrar la conversación en la app también la borra de la cuenta: el documento y los mensajes guardados por fila. */
+export async function borrarMensajesCoach() { ok(await supa.from('mensajes_coach').delete().eq('user_id', uid())); }
 export const respuestaChat = consulta => funcion(`coach?consulta=${encodeURIComponent(consulta)}`, { metodo: 'GET' });
 export const estadoChat = () => funcion('coach', { metodo: 'GET' });
 export async function cargarSuplementos() {

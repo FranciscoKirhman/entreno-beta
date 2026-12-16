@@ -94,6 +94,8 @@ export function derivar(r, cuestionario, hoy) {
     reparto: ['pierna', 'torso', 'cuerpo'].includes(r.reparto) ? r.reparto : null,
     // Con 4 a 6 días, cómo van los dos de pierna (nucleo/division.js, DIAS_PIERNA).
     dias_pierna: ['foco', 'mezclados'].includes(r.dias_pierna) ? r.dias_pierna : null,
+    // Y cómo van los dos de tren superior (nucleo/division.js, DIAS_TORSO).
+    dias_torso: ['foco', 'mezclados'].includes(r.dias_torso) ? r.dias_torso : null,
     mayor_65: anios != null && anios >= 65,
     ciclo: conSalud && r.seguimiento_ciclo === true,
     usa_ia: r.ia_transferencia === true,

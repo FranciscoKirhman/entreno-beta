@@ -1,7 +1,8 @@
 // "Esta semana tengo tiempo" (Francisco, 13 de diciembre de 2026): las series que quedan de la semana en curso se reparten
 // en 5 días y se suman como máximo 2 a 4 series para las prioridades. El plan de las otras semanas no cambia.
 // El día extra es opcional: no cuenta para la semana a medias (nucleo/semana-a-medias.js solo mira lo firme), no sube
-// cargas por sí solo (nucleo/progresion.js) y no existe en la semana de descarga. Nada cambia sin confirmar.
+// cargas por sí solo (nucleo/progresion.js). En la semana de descarga se puede igual, con aviso: la app no frena lo que la
+// persona quiere entrenar (regla 12 de AGENTS.md, 15 de diciembre de 2026). Nada cambia sin confirmar.
 import { sumarDias, diaSemana, nombreDia, esDiaExtra } from './agenda.js';
 import { CUBRE_FIRME, cargaSugerida, duracionSesion, juntarSuperseries, lugaresDe, prescripcion, registrosParaCarga, volumenParaTopes } from './motor-plan.js';
 import { articulacionesBloqueadas, cargaZonaBloqueada, nivelAlcanza, tieneEquipo } from './catalogo.js';
@@ -19,7 +20,6 @@ const series = d => (d?.ejercicios || []).reduce((a, e) => a + (Number(e.series)
 export function puedeTenerTiempo({ plan, hoy, respuestas = {}, hechas = [] }) {
   const semana = plan?.dias?.length && !plan.libre && !plan.bloqueado ? semanaDe(plan, hoy) : null;
   if (!semana) return { error: 'Esta semana no tienes un bloque en curso.' };
-  if (semana === plan.semana_descarga) return { error: 'Esta semana es de descarga: lo que toca es recuperar, así que no sumo un día.' };
   const dias = plan.dias.filter(d => d.semana === semana && entrena(d));
   if (dias.some(esDiaExtra)) return { error: 'Ya repartiste esta semana en más días.' };
   const faltan = DIAS_CON_TIEMPO - dias.length;
@@ -28,7 +28,7 @@ export function puedeTenerTiempo({ plan, hoy, respuestas = {}, hechas = [] }) {
   const noPuedo = respuestas.dias_no_puedo || [];
   const libres = [0, 1, 2, 3, 4, 5, 6].map(k => sumarDias(lunes, k)).filter(f => f >= hoy && !ocupados.has(f) && !noPuedo.includes(diaSemana(f)));
   if (!libres.length) return { error: 'Esta semana ya no te queda un día libre para repartir.' };
-  return { semana, faltan, libres };
+  return { semana, faltan, libres, descarga: semana === plan.semana_descarga };
 }
 
 /** El cambio para nucleo/coach.js (calcularCambio): { plan, ir, semana, propone, hecho } o { error }. */
@@ -106,7 +106,8 @@ export function cambioConTiempo(_accion, ctx) {
   const vista = deSemana().map(d => { const a = antes.get(d.fecha), n = series(d); return { fecha: d.fecha, foco: d.foco, cambio: a == null ? `Nuevo, ${n} series` : a !== n ? `${n} series en vez de ${a}` : '' }; });
   const cuando = lista(extras.map(x => `el ${diaCorto(x.fecha)}`));
   return { plan: nuevo, ir: 'semana', semana: vista, sumadas, prioridades: conMas,
-    propone: `Esta semana entrenarías ${antes.size + extras.length} días: ${cuando} ${extras.length > 1 ? 'se suman' : 'se suma'}, con accesorios de tus otras sesiones, que quedan más cortas${sumadas ? `, y ${sumadas} series más para tus prioridades` : ''}. Lo principal queda en tus días de siempre: lo extra es opcional.`,
+    ...(puede.descarga ? { aviso: 'Esta semana es de descarga: lo que toca es recuperar. Si igual quieres entrenar más días, lo reparto con los valores de la descarga.' } : {}),
+    propone: `${puede.descarga ? 'Ojo, esta semana es de descarga, pensada para recuperar. ' : ''}Esta semana entrenarías ${antes.size + extras.length} días: ${cuando} ${extras.length > 1 ? 'se suman' : 'se suma'}, con accesorios de tus otras sesiones, que quedan más cortas${sumadas ? `, y ${sumadas} series más para tus prioridades` : ''}. Lo principal queda en tus días de siempre: lo extra es opcional.`,
     hecho: `Listo: repartí tu semana en ${antes.size + extras.length} días.` };
 }
 

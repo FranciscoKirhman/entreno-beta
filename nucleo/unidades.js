@@ -48,7 +48,8 @@ export function camposGuardados(e, r) {
     ...(cardio === 'km' && r.dist != null ? { distancia_m: Math.round(r.dist * 1000) } : {}) };
   const u = unidadDe(e);
   return {
-    carga_kg: u === 'seg' ? null : r.kg ?? null,
+    // Por tiempo, el peso solo si lleva (la plancha con disco, nucleo/siguiente-nivel.js).
+    carga_kg: u === 'seg' ? (Number(r.kg) > 0 ? r.kg : null) : r.kg ?? null,
     reps: u === 'reps' ? r.reps ?? null : null,
     duracion_seg: u === 'seg' ? r.reps ?? null : null,
     ...(u === 'm' ? { distancia_m: r.reps ?? null } : {}),

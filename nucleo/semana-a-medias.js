@@ -185,7 +185,7 @@ export function repetirSemana(plan, { semana: n, hechas = [], hoy, noPuedo = [] 
   const sig = n + 1, deSig = plan.dias.filter(d => d.semana === sig && entrena(d));
   if (!plan.dias.some(d => d.semana === n && entrena(d)) || !deSig.length) return { error: 'Tu plan cambió desde esa propuesta.' };
   if (deSig.some(d => d.fecha < hoy || hechas.includes(d.fecha))) return { error: 'Esta semana ya empezó: repetir la anterior correría lo que ya hiciste.' };
-  if ((plan.semanas || 0) >= MAX_SEMANAS) return { error: `El bloque ya tiene ${MAX_SEMANAS} semanas, el máximo.` };
+  if ((plan.semanas || 0) >= MAX_SEMANAS) return { error: `El bloque ya tiene ${MAX_SEMANAS} semanas, lo más que se puede guardar. Arma tu próximo bloque en Mi plan y sigue desde ahí.` };
   const nuevo = structuredClone(plan);
   for (const d of nuevo.dias) if (d.semana >= sig) { d.semana += 1; d.fecha = sumarDias(d.fecha, 7); }
   const copia = structuredClone(plan.dias.filter(d => d.semana === n)).map(d => ({ ...d, semana: sig, fecha: sumarDias(d.fecha, 7) }));

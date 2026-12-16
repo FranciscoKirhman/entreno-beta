@@ -33,6 +33,7 @@ const P = {
   reproducir: '<path d="M8 5.5v13l10.5-6.5z" class="lleno"/>',
   compartir: '<path d="M12 14.5V3.5M7.5 8 12 3.5 16.5 8"/><path d="M7 10.5H5.5v10h13v-10H17"/>',
   curita: '<rect x="2.8" y="8.2" width="18.4" height="7.6" rx="3.8" transform="rotate(-45 12 12)"/><path d="M10.6 10.6l2.8 2.8M13.4 10.6l-2.8 2.8"/>',
+  microfono: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   chat: '<path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z"/>',
   libro: '<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5v13c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5zM12 6v13"/>',
   buscar: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/>',

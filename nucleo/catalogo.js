@@ -68,6 +68,9 @@ const COMO_LASTRE = {
   puente_gluteo: 'con un disco o una mancuerna sobre la cadera',
   pantorrilla_de_pie: 'con una mancuerna en la mano',
   crunch: 'con un disco sobre el pecho',
+  // Al final de la escalera de la plancha (nucleo/siguiente-nivel.js): disco de 5 kg y después de a 2,5.
+  plancha: 'con un disco sobre la espalda',
+  plancha_lateral_elevacion: 'con un disco sobre la cadera',
 };
 /**
  * Cómo sumarle peso a un ejercicio de peso corporal ("con cinturón o una mancuerna entre los pies"), o null si no se

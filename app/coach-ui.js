@@ -35,13 +35,16 @@ import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
 import { ejerciciosMencionados } from '../nucleo/ejercicios-mencionados.js';
 import { miniatura } from './imagenes.js';
 import { sinGuiones } from '../nucleo/sin-guiones.js';
+import { etiquetarMensaje, historialParaTema, temasDe } from '../nucleo/tema-chat.js';
+import { prepararDictado, dictadoDisponible } from './dictado.js';
+import { paraIADictado } from '../nucleo/dictado.js';
 // Propuestas recién aceptadas: la próxima vez que se pintan, su visto se dibuja (una sola vez).
 const aplicadasRecien = new WeakSet();
 
 const borradores = new WeakMap(), decisiones = new WeakSet();
 let consultaActual = null, limpiarRedaccion = () => {}, irActual = null, estadoChatTexto = null, pidiendoIdeas = null;
 // Lo que pone lo nuevo del chat en la pantalla viva (vistaCoach) y la pantalla a la que pertenece.
-let refrescarLista = null, vistaViva = null, revisarAbajoActual = null;
+let refrescarLista = null, vistaViva = null, revisarAbajoActual = null, dictarAhora = () => {};
 function borradorChat() {
   if (!borradores.has(E)) borradores.set(E, { texto: E.borradorChat || '', archivo: null, lectura: 0, leyendo: false });
   return borradores.get(E);
@@ -93,7 +96,7 @@ async function esperarRespuesta(pendiente) {
 function aplicarRespuesta(pendiente, ia) {
   const persona = E.chat.find(m => m.rol === 'persona' && m.consulta === pendiente.consulta);
   const i = E.chat.indexOf(pendiente);
-  const mensaje = { rol: 'coach', texto: ia.texto || 'Listo.', propuesta: ia.propuesta || null, opciones: ia.propuesta ? confirmarIA(ia.propuesta.id) : ia.opciones || null, sugerencias: ia.sugerencias || null, enlace: ia.enlace || null, ...(persona?.sesionId ? { sesionId: persona.sesionId } : {}) };
+  const mensaje = { rol: 'coach', t: Date.now(), ...(persona?.ejercicio_ids ? { ejercicio_ids: persona.ejercicio_ids } : {}), texto: ia.texto || 'Listo.', propuesta: ia.propuesta || null, opciones: ia.propuesta ? confirmarIA(ia.propuesta.id) : ia.opciones || null, sugerencias: ia.sugerencias || null, enlace: ia.enlace || null, ...(persona?.sesionId ? { sesionId: persona.sesionId } : {}) };
   if (i >= 0) E.chat.splice(i, 1, mensaje); else E.chat.push(mensaje);
   if (!$('vista-coach')?.isConnected) { E.chatSinLeer = true; marcarNovedadCoach(); }
   guardar(); avisoChat(); pintarChat();
@@ -148,7 +151,9 @@ export function vistaCoach(ir, mensajeInicial) {
         <button type="button" class="coach-plus" id="coach-herramientas" aria-label="Herramientas" aria-haspopup="dialog">${icono('mas')}</button>
         <div class="coach-entrada">
           <span class="adjunto-pildora" id="adjunto-pildora" ${adjunto ? '' : 'hidden'}>${icono('libro', 'icono icono-chico')}<span id="archivo-chat-nombre" role="status">${borrador.leyendo ? 'Leyendo el archivo…' : esc(borrador.archivo?.nombre || '')}</span><button type="button" id="quitar-archivo" aria-label="Quitar archivo">${icono('cerrar', 'icono icono-chico')}</button></span>
-          <div class="fila-entrada"><textarea id="mensaje" rows="1" maxlength="30000" placeholder="Escríbele a ${esc(quien)}" aria-label="Mensaje"></textarea><button type="submit" class="coach-enviar" id="enviar-chat" aria-label="Enviar">${icono('enviar')}</button></div>
+          <span class="adjunto-pildora tema-pildora" id="tema-pildora" hidden>${icono('pesa', 'icono icono-chico')}<span id="tema-nombre" role="status"></span><button type="button" id="quitar-tema" aria-label="Quitar el ejercicio: va como pregunta general">${icono('cerrar', 'icono icono-chico')}</button></span>
+          <div class="dictado" id="dictado" hidden role="group" aria-label="Dictado"><span class="dictado-punto" aria-hidden="true"></span><span class="dictado-tiempo" data-dictado-tiempo>0:00 de 2:00</span><p class="dictado-parcial" data-dictado-parcial aria-live="polite"></p><div class="dictado-botones"><button type="button" class="enlace" data-dictado-cancelar>Cancelar</button><button type="button" class="boton secundario" data-dictado-pausa>Pausa</button><button type="button" class="boton" data-dictado-listo>Listo</button></div></div>
+          <div class="fila-entrada"><textarea id="mensaje" rows="1" maxlength="30000" placeholder="Escríbele a ${esc(quien)}" aria-label="Mensaje"></textarea><button type="button" class="coach-mic" id="coach-mic" aria-label="Dictar: lo que digas se escribe aquí">${icono('microfono')}</button><button type="submit" class="coach-enviar" id="enviar-chat" aria-label="Enviar">${icono('enviar')}</button></div>
         </div>
       </form>
       <input id="archivo-chat" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
@@ -172,8 +177,35 @@ export function vistaCoach(ir, mensajeInicial) {
     $('archivo-chat-nombre').textContent = borrador.leyendo ? 'Leyendo el archivo…' : borrador.archivo?.nombre || '';
     flecha();
   };
-  flecha();
-  $('mensaje').oninput = ev => { crecer(ev.target); flecha(); if (!vigente()) return; borrador.texto = ev.target.value; E.borradorChat = borrador.texto; guardar(); };
+  // "Sobre: Face pull ×": de qué ejercicio va a hablar lo que se escribe (nucleo/tema-chat.js), para verlo y quitarlo
+  // antes de mandar. Sin chip, la pregunta es general.
+  const pintarTema = () => {
+    const t = $('mensaje').value.trim(), pildora = $('tema-pildora');
+    if (!t) borrador.sinTema = false;
+    const anterior = [...E.chat].reverse().find(m => m.rol === 'persona' && !m.app);
+    const ids = t ? etiquetarMensaje(t, { anterior, indice, quitado: Boolean(borrador.sinTema) }) : [];
+    pildora.hidden = !ids.length;
+    $('tema-nombre').textContent = ids.length ? `Sobre: ${ids.map(id => indice.porId.get(id)?.nombre || id).join(' y ')}` : '';
+  };
+  $('quitar-tema').onclick = () => { borrador.sinTema = true; pintarTema(); $('mensaje').focus(); };
+  // Micrófono: lo dicho se escribe en la caja mientras se habla (app/dictado.js), con pausa, y queda para corregir.
+  // Sin dictado en el navegador, el micrófono del teclado escribe igual en la caja.
+  const dictado = prepararDictado({ campo: $('mensaje'), barra: $('dictado'), avisar: t => avisar(t, 'ojo'),
+    alCambiar: t => { borrador.porVoz = Boolean(t.trim()); }, alTerminar: () => { delete $('form-chat').dataset.dictando; } });
+  dictarAhora = ({ otro = false } = {}) => {
+    if (!vigente()) return;
+    borrador.otroAudio = otro;
+    if (dictado.activo()) return;
+    $('form-chat').dataset.dictando = '1';
+    if (!dictadoDisponible() || !dictado.empezar()) {
+      delete $('form-chat').dataset.dictando;
+      $('mensaje').focus();
+      avisar('Para dictar, toca el micrófono del teclado: lo que digas se escribe en la caja.');
+    }
+  };
+  $('coach-mic').onclick = () => dictarAhora();
+  flecha(); pintarTema();
+  $('mensaje').oninput = ev => { crecer(ev.target); flecha(); pintarTema(); if (!vigente()) return; borrador.texto = ev.target.value; E.borradorChat = borrador.texto; guardar(); };
   $('quitar-archivo').onclick = () => {
     if (!vigente()) return;
     borrador.lectura++; borrador.leyendo = false; borrador.archivo = null;
@@ -222,6 +254,9 @@ export function vistaCoach(ir, mensajeInicial) {
   });
   $('coach-menu').onclick = ev => menuCoach(ir, ev.currentTarget);
   $('vista-coach').addEventListener('click', ev => {
+    // Bajo la respuesta a un audio: mandar otro (cambia solo lo que se diga) o escribir.
+    if (ev.target.closest('[data-voz-otro]')) return dictarAhora({ otro: true });
+    if (ev.target.closest('[data-voz-escribir]')) { borrador.otroAudio = true; return $('mensaje').focus(); }
     const b = ev.target.closest('[data-coach-ir]');
     if (b) return ir(b.dataset.coachIr);
     const ej = ev.target.closest('[data-ver-ejercicio]');
@@ -423,7 +458,13 @@ function menuCoach(ir, volver) {
         abrirHoja({
           titulo: '¿Borrar la conversación?', volver, nota: 'Se borra de este teléfono y de tu cuenta. Tu plan y tus sesiones no cambian.',
           opciones: [{ valor: 'si', icono: icono('basurero'), nombre: 'Borrar', peligro: true }, { valor: 'no', icono: icono('cerrar'), nombre: 'Cancelar' }],
-          alElegir: x => { if (x !== 'si') return; E.chat = []; E.chatBorrado = Date.now(); guardar(); vistaCoach(ir); },
+          alElegir: x => {
+            if (x !== 'si') return;
+            E.chat = []; E.chatBorrado = Date.now(); guardar(); vistaCoach(ir);
+            // También los mensajes guardados por fila (migración 20261215000000). Antes de esa migración la tabla no
+            // existe y no hay nada que borrar.
+            if (nube.conectado() && nube.borrarMensajesCoach) nube.borrarMensajesCoach().catch(e => { if (!['PGRST205', '42P01'].includes(e?.code)) avisar('No pude borrar la conversación guardada en tu cuenta. Vuelve a borrarla cuando tengas señal.', 'ojo'); });
+          },
         });
       }
     },
@@ -490,9 +531,11 @@ export function marcarNovedadCoach() {
   document.querySelector('#nav [data-ir="coach"]')?.classList.toggle('con-novedad', Boolean(E.chatSinLeer));
 }
 /** Deja el mensaje a la vista en el chat y lo manda en cuanto se pueda (con señal y el permiso de la IA). */
-export function mandarAlCoach({ texto, paraIA, modo, tipo, sesionId, notaEj }) {
-  // notaEj: la nota de un ejercicio enviada en plena sesión; con eso Hoy muestra la respuesta bajo la nota (nucleo/nota-al-coach.js).
-  E.chat.push({ rol: 'persona', texto, tipo, modo, ...(paraIA && paraIA !== texto ? { paraIA } : {}), ...(sesionId ? { sesionId } : {}), ...(notaEj ? { notaEj } : {}), porEnviar: true });
+export function mandarAlCoach({ texto, paraIA, modo, tipo, sesionId, notaEj, desdeEj, ejercicioIds }) {
+  // notaEj: lo escrito desde un ejercicio en plena sesión, sobre ese ejercicio; desdeEj: escrito desde su hoja pero sin el
+  // chip "Sobre: X" (pregunta general). Con eso Hoy muestra la conversación en la hoja del ejercicio (nucleo/tema-chat.js).
+  // ejercicioIds: de qué ejercicio habla, para que a la IA vaya solo lo de ese ejercicio.
+  E.chat.push({ rol: 'persona', texto, tipo, modo, t: Date.now(), ...(paraIA && paraIA !== texto ? { paraIA } : {}), ...(sesionId ? { sesionId } : {}), ...(notaEj ? { notaEj } : {}), ...(desdeEj ? { desdeEj } : {}), ...(ejercicioIds ? { ejercicio_ids: ejercicioIds } : {}), porEnviar: true });
   guardar(); avisoChat();
   pintarChat();
   procesarColaCoach();
@@ -980,10 +1023,14 @@ function burbuja(m, i) {
   const semana = m.semana?.length ? `<ul class="semana-chat">${m.semana.map(d => `<li class="${d.libre ? 'libre' : d.cambio ? 'cambia' : ''}"><span class="num">${esc(diaCorto(d.fecha))}</span><strong>${esc(d.foco)}</strong>${d.cambio ? `<small>${esc(d.cambio)}</small>` : ''}</li>`).join('')}</ul>` : '';
   // Las notas de una sesión y la revisión semanal se escribieron solas: llevan su etiqueta y el mismo formato del coach.
   const etiqueta = m.tipo === 'sesion' ? 'Tu sesión' : m.tipo === 'nota' ? 'Nota de la sesión' : m.tipo === 'revision' ? 'Revisión semanal' : m.tipo === 'descarga' ? 'Propuesta de descarga' : m.tipo === 'semana_a_medias' ? 'Semana a medias' : m.tipo === 'pausa' ? 'De vuelta' : '';
-  const cabeza = etiqueta ? `<span class="tipo-mensaje">${icono(m.tipo === 'revision' || m.tipo === 'descarga' || m.tipo === 'semana_a_medias' || m.tipo === 'pausa' ? 'calendario' : m.tipo === 'sesion' ? 'pesa' : 'lapiz', 'icono icono-chico')} ${etiqueta}${m.porEnviar ? ` · ${esperaTexto()}` : ''}</span>` : '';
+  // Lo hablado sobre un ejercicio, en la sesión o aquí, lleva su nombre: el historial es uno solo, pero se ve de qué trata.
+  const temas = m.rol === 'persona' ? (m.ejercicio_ids || (indice.porId?.has(m.notaEj?.id) ? [m.notaEj.id] : [])) : [];
+  const fechaSesion = m.notaEj?.fecha || m.desdeEj?.fecha;
+  const sobre = !etiqueta && (temas.length || fechaSesion) ? `<span class="tipo-mensaje tema-mensaje">${icono('pesa', 'icono icono-chico')} ${esc([temas.length ? `Sobre ${temas.map(id => indice.porId.get(id)?.nombre || id).join(' y ')}` : '', fechaSesion ? `en la sesión del ${diaCorto(fechaSesion)}` : ''].filter(Boolean).join(', '))}</span>` : '';
+  const cabeza = sobre || etiqueta ? `${sobre}${etiqueta ? `<span class="tipo-mensaje">${icono(m.tipo === 'revision' || m.tipo === 'descarga' || m.tipo === 'semana_a_medias' || m.tipo === 'pausa' ? 'calendario' : m.tipo === 'sesion' ? 'pesa' : 'lapiz', 'icono icono-chico')} ${etiqueta}${m.porEnviar ? ` · ${esperaTexto()}` : ''}</span>` : ''}` : '';
   // Lo escrito sin señal: el mensaje queda a la vista, más tenue, con "En espera" debajo.
   const espera = m.porEnviar && !etiqueta ? `<span class="estado-envio">En espera · ${esperaTexto()}</span>` : '';
-  return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja ${m.rol}${etiqueta ? ' automatico' : ''}${espera ? ' en-espera' : ''}${m.propuesta ? ' con-propuesta' : ''}">${cabeza}<div class="texto-chat">${m.rol === 'coach' || etiqueta ? textoRico(m.texto, { conservarGuiones: m.rol !== 'coach' }) : esc(m.texto)}${m.enlace ? ` <a class="enlace" href="${esc(m.enlace)}" target="_blank" rel="noopener">Ver videos</a>` : ''}</div>${m.rol === 'coach' ? mencionadosHtml(m.texto) : ''}${calendario}${semana}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado, recien: aplicadasRecien.delete(m) }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${m.deshacer ? '<button type="button" class="enlace deshacer-chat" data-deshacer>Deshacer</button>' : ''}${m.sugerencias?.length && i === E.chat.length - 1 ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia">${esc(x)}</button>`).join('')}</div>` : ''}</div>${espera}`;
+  return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja ${m.rol}${etiqueta ? ' automatico' : ''}${espera ? ' en-espera' : ''}${m.propuesta ? ' con-propuesta' : ''}">${cabeza}<div class="texto-chat">${m.rol === 'coach' || etiqueta ? textoRico(m.texto, { conservarGuiones: m.rol !== 'coach' }) : esc(m.texto)}${m.enlace ? ` <a class="enlace" href="${esc(m.enlace)}" target="_blank" rel="noopener">Ver videos</a>` : ''}</div>${m.rol === 'coach' ? mencionadosHtml(m.texto) : ''}${calendario}${semana}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado, recien: aplicadasRecien.delete(m) }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${m.rol === 'coach' && i === E.chat.length - 1 && E.chat[i - 1]?.porVoz ? `<div class="voz-acciones" role="group" aria-label="Responder"><button type="button" class="boton secundario" data-voz-otro>${icono('microfono', 'icono icono-chico')} Otro audio</button><button type="button" class="boton secundario" data-voz-escribir>${icono('lapiz', 'icono icono-chico')} Escribir</button></div>` : ''}${m.deshacer ? '<button type="button" class="enlace deshacer-chat" data-deshacer>Deshacer</button>' : ''}${m.sugerencias?.length && i === E.chat.length - 1 ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia">${esc(x)}</button>`).join('')}</div>` : ''}</div>${espera}`;
 }
 
 /**
@@ -1043,13 +1090,28 @@ async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
   const abierta = !existente && !archivo && propuestaAbiertaPara(texto);
   if (abierta) return aceptarConTexto(abierta, texto, ir, borrador);
   let completada = true, consulta;
-  const persona = existente || { rol: 'persona', texto };
+  const persona = existente || { rol: 'persona', texto, t: Date.now() };
+  // De qué ejercicio habla (nucleo/tema-chat.js): lo que se escribe en Coach se marca por los nombres completos que trae
+  // o hereda el de la pregunta anterior; el chip "Sobre: X" de la caja deja verlo y quitarlo antes de mandar.
+  if (!existente && !persona.ejercicio_ids) {
+    const anterior = [...E.chat].reverse().find(m => m.rol === 'persona' && !m.app);
+    const ids = etiquetarMensaje(texto, { anterior, indice, quitado: Boolean(borrador.sinTema) });
+    if (ids.length) persona.ejercicio_ids = ids;
+    borrador.sinTema = false;
+    // Dictado (app/dictado.js): la IA sabe que puede traer nombres mal entendidos; tras "Otro audio" o "Escribir" bajo
+    // una propuesta, que cambie solo lo dicho.
+    if (borrador.porVoz || borrador.otroAudio) {
+      if (borrador.porVoz) persona.porVoz = true;
+      if (!persona.paraIA) persona.paraIA = borrador.porVoz ? paraIADictado(texto, { otro: Boolean(borrador.otroAudio) }) : `(Sobre tu propuesta anterior: cambia solo esto y deja lo demás igual) ${texto}`;
+    }
+    borrador.porVoz = false; borrador.otroAudio = false;
+  }
   if (existente) delete existente.porEnviar; else E.chat.push(persona);
   persona.consulta ||= typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`;
   const modo = existente?.modo || (E.chatModo === 'plan' ? 'plan' : 'chat');
   // Como en Mensajes: al enviar, el campo queda vacío de inmediato. Si la consulta falla, lo escrito vuelve al campo.
   const vaciado = !existente && (nube.conectado() || iaSinCuenta()) && borrador.texto.trim() === texto.trim() && Boolean(texto.trim());
-  if (vaciado) { borrador.texto = E.borradorChat = ''; const campo = $('mensaje'); if (campo?.isConnected) { campo.value = ''; crecer(campo); } }
+  if (vaciado) { borrador.texto = E.borradorChat = ''; const campo = $('mensaje'); if (campo?.isConnected) { campo.value = ''; crecer(campo); } const tema = $('tema-pildora'); if (tema) tema.hidden = true; }
   const enVista = () => Boolean($('vista-coach')?.isConnected);
   // El chat es siempre con IA: las reglas de Entreno son una herramienta de la IA en el servidor. Sin cuenta o sin
   // señal no hay coach; se explica qué falta.
@@ -1070,8 +1132,13 @@ async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
     guardar();
     if (enVista()) actualizarChat(ir);
     try {
-      const historial = historialParaIA(E.chat.slice(0, E.chat.indexOf(persona)));
-      const ia = await nube.chat(persona.paraIA || texto, historial, archivo ? { tipo: archivo.tipo, texto: archivo.texto } : null, modo, persona.consulta, sesionParaChat(modo));
+      // En el chat, lo anterior va según el tema: los mensajes de ese ejercicio, o los generales (nucleo/tema-chat.js).
+      const previos = E.chat.slice(0, E.chat.indexOf(persona)), temas = modo === 'chat' ? temasDe(persona) : [];
+      const historial = modo === 'chat' ? historialParaTema(previos, temas) : historialParaIA(previos);
+      const sesionFecha = persona.notaEj?.fecha || persona.desdeEj?.fecha || null;
+      // Sobre un ejercicio, la sesión completa no va: el mensaje ya trae lo hecho en ese ejercicio y el servidor suma sus cargas.
+      const ia = await nube.chat(persona.paraIA || texto, historial, archivo ? { tipo: archivo.tipo, texto: archivo.texto } : null, modo, persona.consulta, temas.length ? '' : sesionParaChat(modo),
+        { ejercicio_ids: temas, texto_visible: persona.paraIA ? persona.texto : '', sesion_fecha: sesionFecha });
       if (E !== estado || usuario !== nube.usuarioId()) return false;
       if (ia.estado === 'pensando') { consultaActual = null; esperarRespuesta(mensaje); return false; } // ya la estaba respondiendo
       E.chat = E.chat.filter(m => m !== mensaje);
@@ -1083,7 +1150,7 @@ async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
       }
       completada = !ia.requiere_ia && !ia.requiere_permiso && !ia.motivo;
       const pidePermiso = ia.requiere_permiso ? { app: true, opciones: [{ etiqueta: 'Activar el chat y enviar', accion: { tipo: 'activar_chat', consulta: persona.consulta } }] } : {};
-      E.chat.splice(E.chat.indexOf(persona) + 1, 0, { rol: 'coach', texto: ia.texto || r.texto, propuesta: ia.propuesta || null, opciones: ia.propuesta ? confirmarIA(ia.propuesta.id) : ia.opciones || null, sugerencias: ia.sugerencias || null, enlace: ia.enlace || null, ...(persona.sesionId ? { sesionId: persona.sesionId } : {}), ...pidePermiso });
+      E.chat.splice(E.chat.indexOf(persona) + 1, 0, { rol: 'coach', t: Date.now(), ...(persona.ejercicio_ids ? { ejercicio_ids: persona.ejercicio_ids } : {}), texto: ia.texto || r.texto, propuesta: ia.propuesta || null, opciones: ia.propuesta ? confirmarIA(ia.propuesta.id) : ia.opciones || null, sugerencias: ia.sugerencias || null, enlace: ia.enlace || null, ...(persona.sesionId ? { sesionId: persona.sesionId } : {}), ...pidePermiso });
       if (!enVista()) { E.chatSinLeer = true; marcarNovedadCoach(); }
       else if (ia.requiere_permiso) revisarEstadoChat(ir);
     } catch (e) {

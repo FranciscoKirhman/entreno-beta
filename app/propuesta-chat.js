@@ -1,6 +1,6 @@
 import { E, guardar, guardarConEspacio, estadoAlmacenamiento, esc, ambitoDatos, EXTRAS, indice } from './comun.js';
 import { descansoDelPlan } from '../nucleo/descanso-ejercicio.js';
-import { REPARTOS, DIAS_PIERNA } from '../nucleo/division.js';
+import { REPARTOS, DIAS_PIERNA, DIAS_TORSO } from '../nucleo/division.js';
 import * as nube from './nube.js';
 import { conPropios, idsPropios } from '../nucleo/propios.js';
 import { planAlSincronizar } from '../nucleo/plan-al-sincronizar.js';
@@ -9,7 +9,9 @@ import { firmaPerfil } from '../nucleo/firma-perfil.js';
 
 // El descanso como lo hará la sesión (nucleo/descanso-ejercicio.js): un 0 que sobró de una superserie no es "0 s".
 const descansoTexto = e => { const d = descansoDelPlan(e, indice.porId.get(e.ejercicio_id), { enSuperserie: Boolean(e.superserie) }); return d ? `descanso ${d} s` : d === 0 ? 'sin descanso' : 'descanso por defecto'; };
-const ETIQUETAS = { objetivo_principal: 'Objetivo', tiempo_entrenando: 'Experiencia', dias_meta: 'Días por semana', dias_firmes: 'Días seguros', duracion_min: 'Minutos por sesión', dias_no_puedo: 'Días que no puedes', musculos_prioridad: 'Prioridades', rotacion: 'Variedad', reparto: 'Reparto con 3 días', dias_pierna: 'Días de pierna' };
+// Lo pedido que no se puede dejar fijo va en amarillo (el mismo texto que PREFIJO_NO_CABE en nucleo/agente-chat.js).
+export const PREFIJO_NO_CABE = 'Todavía no lo puedo dejar fijo: ';
+const ETIQUETAS = { objetivo_principal: 'Objetivo', tiempo_entrenando: 'Experiencia', dias_meta: 'Días por semana', dias_firmes: 'Días seguros', duracion_min: 'Minutos por sesión', dias_no_puedo: 'Días que no puedes', musculos_prioridad: 'Prioridades', rotacion: 'Variedad', reparto: 'Reparto con 3 días', dias_pierna: 'Días de pierna', dias_torso: 'Días de tren superior', estructura: 'Cómo se arma cada día', estilo_prescripcion: 'Cómo te indico el peso', core: 'Core', movilidad: 'Movilidad', cardio_actual: 'Cardio que haces' };
 export function propuestaChatHtml(p) {
   const estado = ({ aplicada: 'Cambios aceptados', descartada: 'Propuesta descartada', por_comprobar: 'Confirmación por comprobar', no_disponible: 'Propuesta no disponible' })[p.estado] || 'Cambios por aceptar';
   const paquete = p.paquete || { plan: p.plan };
@@ -17,11 +19,11 @@ export function propuestaChatHtml(p) {
   const filas = (paquete.sesiones || []).map(x => `<li><strong>${esc(x.sesion.fecha || new Date(x.sesion.inicio).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' }))}: ${esc(x.sesion.titulo)}</strong>${x.sesion.comentario ? `<p>${esc(x.sesion.comentario)}</p>` : ''}<ul>${x.series.map(s => `<li>${esc(s.ejercicio_nombre)}: ${detalleSerie(s)}${s.ejercicio_id ? '' : ' (conservado por nombre)'}</li>`).join('')}</ul></li>`).join('');
   // Recién aceptada: un visto que se dibuja al lado del estado (app/estilo-hevy.css, visto-dibujado).
   const visto = p.estado === 'aplicada' ? `<svg class="visto-dibujado${p.recien ? ' recien' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7"/></svg>` : '';
-  const resumen = `<div class="propuesta-chat"><p class="propuesta-estado">${visto}<strong>${estado}</strong></p><ul>${(p.resumen || ['Revisa el plan antes de decidir.']).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  const resumen = `<div class="propuesta-chat"><p class="propuesta-estado">${visto}<strong>${estado}</strong></p><ul>${(p.resumen || ['Revisa el plan antes de decidir.']).map(t => `<li${t.startsWith(PREFIJO_NO_CABE) ? ' class="no-cabe"' : ''}>${esc(t)}</li>`).join('')}</ul>`;
   // Una propuesta resuelta o vencida ya no trae su paquete (nucleo/compactar-chat.js): queda solo el resumen.
   if (!p.paquete && !p.plan) return `${resumen}</div>`;
   return `${resumen}<details><summary>Ver los cambios completos</summary>
-    ${paquete.respuestas ? `<dl>${Object.entries(ETIQUETAS).filter(([k]) => paquete.respuestas[k] !== undefined).map(([k, label]) => `<dt>${label}</dt><dd>${esc(k === 'reparto' || k === 'dias_pierna' ? (k === 'reparto' ? REPARTOS : DIAS_PIERNA)[paquete.respuestas[k]] || 'Que Entreno decida' : Array.isArray(paquete.respuestas[k]) ? paquete.respuestas[k].join(', ') : paquete.respuestas[k])}</dd>`).join('')}</dl>` : ''}
+    ${paquete.respuestas ? `<dl>${Object.entries(ETIQUETAS).filter(([k]) => paquete.respuestas[k] !== undefined).map(([k, label]) => `<dt>${label}</dt><dd>${esc(['reparto', 'dias_pierna', 'dias_torso'].includes(k) ? ({ reparto: REPARTOS, dias_pierna: DIAS_PIERNA, dias_torso: DIAS_TORSO })[k][paquete.respuestas[k]] || 'Que Entreno decida' : Array.isArray(paquete.respuestas[k]) ? paquete.respuestas[k].join(', ') : paquete.respuestas[k])}</dd>`).join('')}</dl>` : ''}
     ${plan ? plan.dias.map(d => `<p><strong>${esc(d.fecha)}${d.hora ? ', ' + esc(d.hora).slice(0, 5) : ''}: ${esc(d.foco)}</strong><br>${d.ejercicios.map(e => `${esc(e.nombre || e.ejercicio_id)}: ${esc(e.series)} series de ${esc(e.reps_min)} a ${esc(e.reps_max)} ${esc(e.unidad || 'reps')}, RIR ${esc(e.rir)}, ${e.carga_kg == null ? 'peso por elegir' : esc(e.carga_kg) + ' kg'}, ${descansoTexto(e)}`).join('<br>')}</p>`).join('') : ''}
     ${filas ? `<ul>${filas}</ul>` : ''}
     ${(paquete.suplementos || []).map(s => `<p>${esc(s.nombre)}: ${esc(s.dosis || 'sin dosis anotada')}, ${esc(s.horas.join(', ') || 'sin horario')}, días ${esc(s.dias.length ? s.dias.join(', ') : 'todos')}, ${s.activo ? 'activo' : 'pausado'}</p>`).join('')}

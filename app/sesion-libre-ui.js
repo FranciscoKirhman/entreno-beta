@@ -10,7 +10,7 @@ export function proponerSesionVacia({ volver, alCambiar }) {
   const r = prepararSesionVacia(contexto());
   if (r.error) return avisar(r.error.replace(/[–—]/g, ' a '));
   abrirHoja({ titulo: 'Empezar sesión vacía', volver,
-    nota: 'Hoy quedará como Sesión libre, sin ejercicios ni cardio sugerido. Después eliges desde el banco. Las otras fechas y el historial se conservan. Las series ya hechas hoy también se conservan; si vuelves a agregar ese ejercicio, continúas sus series de hoy.',
+    nota: `Hoy quedará como Sesión libre, sin ejercicios ni cardio sugerido. Después eliges desde el banco. Las otras fechas y el historial se conservan. Las series ya hechas hoy también se conservan; si vuelves a agregar ese ejercicio, continúas sus series de hoy.${r.avisos?.length ? ` Ojo: ${r.avisos.map(x => x.texto).join(' ')}` : ''}`,
     opciones: [{ valor: 'si', icono: icono('visto'), nombre: 'Confirmar y empezar vacía' }, { valor: 'no', icono: icono('flecha'), nombre: 'Dejar como está' }],
     alElegir: async v => {
       if (v !== 'si') return;

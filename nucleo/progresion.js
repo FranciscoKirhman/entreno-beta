@@ -6,6 +6,7 @@ import { calidadPermiteSubir } from './notas.js';
 import { queCede, quedoPesado } from './bajo-rango.js';
 import { faseSemana } from './mesociclo.js';
 import { esDiaExtra } from './agenda.js';
+import { SOBRA_SEG } from './siguiente-nivel.js';
 
 /** Kilos con coma decimal, como se escriben en Chile. */
 const kg = x => `${String(x).replace('.', ',')} kg`;
@@ -48,7 +49,7 @@ function ajustarBase({ objetivo: o, hechas, semanas = [], subioRecien = false, i
   if (!incremento && lastre && carga) incremento = PASO_LASTRE;
   const mantener = (regla, motivo) => ({ accion: 'mantener', carga_kg: carga, reps_min: o.reps_min, reps_max: o.reps_max, regla, motivo });
   if (!hechas.length) return mantener('sin_registro', 'No hay series registradas esta semana.');
-  if (o.unidad === 'seg') return mantener('isometrico', 'Los isométricos progresan en segundos dentro del rango.');
+  if (o.unidad === 'seg') return ajustarSegundos({ o, hechas, carga, calidad, mantener });
   // Transporte (metros): con todas las series en el tope de metros se sube el peso; si no, más metros con el mismo.
   if (o.unidad === 'm') {
     const alTope = hechas.length >= o.series && hechas.slice(0, o.series).every(s => s.reps >= o.reps_max);
@@ -70,7 +71,9 @@ function ajustarBase({ objetivo: o, hechas, semanas = [], subioRecien = false, i
   }
 
   // Anclaje: si la carga nueva no salió limpia, se vuelve a la anterior una semana.
-  if (subioRecien && bajoElRango && incremento) {
+  // Una sesión con menos series que las del plan no cuenta para bajar el peso (Francisco, 15 de diciembre de 2026): lo que
+  // no se hizo mantiene su peso. Lo mismo vale para el pesado y el estancamiento de más abajo.
+  if (completas && subioRecien && bajoElRango && incremento) {
     return { accion: 'bajar_carga', carga_kg: carga - incremento, reps_min: o.reps_min, reps_max: o.reps_max, regla: 'anclaje',
       motivo: `Con ${kg(carga)} no salió el rango completo. Vuelves a ${kg(carga - incremento)} una semana antes de intentarlo de nuevo.` };
   }
@@ -80,7 +83,7 @@ function ajustarBase({ objetivo: o, hechas, semanas = [], subioRecien = false, i
   // Baja lo que haga falta: al menos un escalón y como mucho un 15%. Si el máximo sí da (la caída fue por cansancio o por
   // poco descanso), se mantiene. Antes un peso que no salía se repetía igual la vez siguiente (en la beta, un rumano con
   // 40 que salió 10 y 6 a RPE 9,5, y la tercera con 30).
-  if (incremento && carga) {
+  if (completas && incremento && carga) {
     const aCarga = hechas.filter(s => Number(s.carga_kg) === Number(carga));
     const bajoDuro = aCarga.filter(s => s.reps < o.reps_min && reserva(s) != null && (reserva(s) <= 1 || quedoPesado(o, s.reps, reserva(s))));
     const casiAlFallo = bajoDuro.filter(s => reserva(s) <= 1).length; // con más reserva, tiene que ser más de la mitad
@@ -101,7 +104,7 @@ function ajustarBase({ objetivo: o, hechas, semanas = [], subioRecien = false, i
   const ultimas = [...semanas, actual].slice(-4);
   // Con la reserva corregida por su serie de comprobación y de sobra, no está estancado: está levantando de menos.
   const levantaDeMenos = correccion > 0 && hechas.every(s => reserva(s) != null && reserva(s) >= o.rir);
-  if (ultimas.length === 4 && Math.max(...ultimas.slice(1)) <= ultimas[0] * 1.005 && incremento && carga && !levantaDeMenos) {
+  if (completas && ultimas.length === 4 && Math.max(...ultimas.slice(1)) <= ultimas[0] * 1.005 && incremento && carga && !levantaDeMenos) {
     // Si las repeticiones no bajan entre series aunque se anote 1 de reserva o menos, lo que no calza es la reserva y no
     // el peso: bajarlo hundía a quien levanta de menos (50, 47,5, 45 kg en la simulación del 28 de octubre de 2026).
     const delPeso = hechas.filter(s => Number(s.carga_kg) === Number(carga));
@@ -150,6 +153,27 @@ function ajustarBase({ objetivo: o, hechas, semanas = [], subioRecien = false, i
 }
 
 /**
+ * Por tiempo (la plancha): con disco o lastre, todas las series al tope sobrando 15 segundos o más suben 2,5 kg. Sin
+ * peso, al tope y sobrando no se alarga: toca el siguiente nivel, que se propone entre series (nucleo/siguiente-nivel.js)
+ * y la persona elige. Dentro del rango, unos segundos más. Los segundos de sobra vienen en cada serie (sobra) o en la
+ * nota del ejercicio de esa sesión (calidad.sobra, uno por serie de trabajo).
+ */
+function ajustarSegundos({ o, hechas, carga, calidad, mantener }) {
+  const seg = s => Number(s.reps ?? s.duracion_seg);
+  const sobra = (s, i) => Number(s.sobra ?? calidad?.sobra?.[i]);
+  const completas = hechas.length >= o.series;
+  const alTope = completas && hechas.slice(0, o.series).every(s => seg(s) >= o.reps_max);
+  const sobrando = completas && hechas.slice(0, o.series).every((s, i) => sobra(s, i) >= SOBRA_SEG);
+  if (alTope && sobrando) {
+    if (carga > 0) return { accion: 'subir_carga', carga_kg: carga + PASO_LASTRE, reps_min: o.reps_min, reps_max: o.reps_max, regla: 'segundos_tope',
+      motivo: `Todas las series en ${o.reps_max} segundos y sobrando ${SOBRA_SEG} o más: sube ${kg(PASO_LASTRE)}.` };
+    return mantener('siguiente_nivel', `Todas las series en ${o.reps_max} segundos y sobrando: más tiempo suma poco. Te propongo el siguiente nivel en la sesión.`);
+  }
+  if (hechas.some(s => !(seg(s) >= o.reps_min))) return mantener('repetir', 'Algunas series quedaron bajo el tiempo pedido: repite el mismo nivel.');
+  return { ...mantener('segundos_primero', 'Dentro del rango: mismo nivel y unos segundos más por serie.'), accion: 'subir_reps_dentro' };
+}
+
+/**
  * Lo mismo para un ejercicio asistido: el peso es la ayuda de la máquina, así que progresar es bajarla y costar más es
  * subirla. Sin máximo estimado (con ayuda no se puede calcular) ni la regla del 5% (la ayuda no es la carga real).
  */
@@ -165,7 +189,8 @@ function ajustarAsistido({ objetivo: o, hechas, subioRecien, incremento, calidad
   const conReserva = hechas.every(s => reserva(s) != null && Number.isFinite(reserva(s)) && reserva(s) >= o.rir - 0.5);
   const sobrabanMuchas = hechas.every(s => reserva(s) != null && reserva(s) >= 4);
   const bajoElRango = hechas.some(s => s.reps < o.reps_min);
-  if (subioRecien && bajoElRango && incremento) {
+  // Con menos series que las del plan, la ayuda no sube (lo mismo que el peso en ajustarBase).
+  if (completas && subioRecien && bajoElRango && incremento) {
     return { accion: 'bajar_carga', carga_kg: ayuda + incremento, reps_min: o.reps_min, reps_max: o.reps_max, regla: 'anclaje',
       motivo: `Con ${kg(ayuda)} de ayuda no salió el rango completo. Vuelves a ${kg(ayuda + incremento)} de ayuda una semana antes de intentarlo de nuevo.` };
   }

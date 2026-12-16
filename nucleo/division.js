@@ -105,6 +105,22 @@ const FOCO = { pierna_a: 'pierna_posterior', pierna_b: 'pierna_anterior' }, MEZC
 export const DIAS_PIERNA = Object.freeze({ foco: 'un día de glúteo y femoral, y otro de cuádriceps y glúteo', mezclados: 'los dos días de pierna mezclados' });
 export const conFocoEnPierna = (semana, eleccion) => semana.map(t => (eleccion === 'foco' ? FOCO : eleccion === 'mezclados' ? MEZCLA : {})[t] || t);
 
+/**
+ * Lo mismo para los dos días de tren superior (respuestas.dias_torso, 15 de diciembre de 2026): Torso A y Torso B, o con
+ * foco, uno de pecho, hombro y tríceps y otro de espalda y bíceps, con ejercicios distintos entre los dos.
+ */
+const FOCO_TORSO = { torso_a: 'torso_empuje', torso_b: 'torso_tiron' }, MEZCLA_TORSO = { torso_empuje: 'torso_a', torso_tiron: 'torso_b' };
+export const DIAS_TORSO = Object.freeze({ foco: 'un día de pecho, hombro y tríceps, y otro de espalda y bíceps', mezclados: 'los dos días de tren superior mezclados' });
+export const conFocoEnTorso = (semana, eleccion) => semana.map(t => (eleccion === 'foco' ? FOCO_TORSO : eleccion === 'mezclados' ? MEZCLA_TORSO : {})[t] || t);
+
+/** La semana con lo que eligió para sus días de pierna y de tren superior (4 a 6 días), o null si no eligió nada. */
+function conLoElegido(semana, d) {
+  if (!DIAS_PIERNA[d.dias_pierna] && !DIAS_TORSO[d.dias_torso]) return null;
+  return conFocoEnTorso(conFocoEnPierna(semana, d.dias_pierna), d.dias_torso);
+}
+/** Cómo se dice lo elegido para 4 a 6 días: "un día de glúteo y femoral, y otro de cuádriceps y glúteo", y lo del torso. */
+const textoElegido = d => [DIAS_PIERNA[d.dias_pierna], DIAS_TORSO[d.dias_torso]].filter(Boolean).join('; y ');
+
 /** Las plantillas del reparto elegido para 3 días, o null si no eligió (o eligió algo que no existe). */
 export function semanaElegida(reparto, porDefecto) {
   return reparto === 'pierna' ? [...SEMANA_PIERNA] : reparto === 'torso' ? [...SEMANA_TORSO] : reparto === 'cuerpo' ? [...porDefecto] : null;
@@ -130,7 +146,7 @@ export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, 
   const todoCuerpo = ref?.every(x => familia(x.plantilla) === 'cuerpo');
   // El reparto que la persona eligió en su perfil (respuestas.reparto) manda sobre lo deducido, aunque no haya plan
   // anterior ni historial (13 de diciembre de 2026). Si la sesión elegida no se puede armar, sigue la regla de siempre.
-  const conPierna = dias >= 4 && DIAS_PIERNA[d.dias_pierna] ? conFocoEnPierna(semanaDelPlan(previo, conocidas, dias) || porDefecto, d.dias_pierna) : null;
+  const conPierna = dias >= 4 ? conLoElegido(semanaDelPlan(previo, conocidas, dias) || porDefecto, d) : null;
   const elegida = dias === 3 ? semanaElegida(d.reparto, porDefecto) : conPierna;
   const preferida = elegida?.every(hay) ? elegida : null;
   // Un plan anterior en cuerpo completo que la persona entrenó repartido: vuelve a lo que entrenó.
@@ -159,7 +175,7 @@ export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, 
     cambio.porque = `Ahora entrenas ${dias} ${dias === 1 ? 'día' : 'días'} por semana y antes ${ref.length}: con otra cantidad de días, las sesiones se reparten de nuevo.`;
   } else if (preferida) {
     cambio.motivo = 'preferencia';
-    cambio.porque = `En tu perfil elegiste ${dias === 3 ? REPARTOS[d.reparto] : DIAS_PIERNA[d.dias_pierna]}: la semana se arma así.`;
+    cambio.porque = `En tu perfil elegiste ${dias === 3 ? REPARTOS[d.reparto] : textoElegido(d)}: la semana se arma así.`;
   } else if (recuperado) {
     cambio.motivo = 'historial';
     cambio.porque = `Tu plan anterior salió en cuerpo completo, pero en las últimas 4 semanas entrenaste ${recuperado === 'pierna' ? 'dos días de pierna y uno de tren superior' : 'dos días de tren superior y uno de pierna'}: vuelve ese reparto.`;

@@ -1,5 +1,5 @@
 import { datoCambiado } from './datos-nube.js';
-import { C, E, indice, esc, $, ctxNucleo, guardar, avisar, cambiarPlan, IMAGENES, asegurarExtras, EXTRAS, recordarReemplazo } from './comun.js';
+import { C, E, indice, esc, $, ctxNucleo, hoy, guardar, avisar, cambiarPlan, IMAGENES, asegurarExtras, EXTRAS, recordarReemplazo } from './comun.js';
 import * as nube from './nube.js';
 import { aplicarOpcion, calcularCambio } from '../nucleo/coach.js';
 import { paraReemplazar, musculosEnComun } from '../nucleo/reemplazar.js';
@@ -9,6 +9,8 @@ import { buscarEjercicios, motivoNoAgregar } from '../nucleo/editar-sesion.js';
 import { normalizar } from '../nucleo/catalogo.js';
 import { agruparBanco, comunesDelBanco, usosDe, esNombreCompleto, tipoDeCarga, TIPOS_CARGA } from '../nucleo/orden-banco.js';
 import { nombreIngles } from '../nucleo/maquinas.js';
+import { medidaDe } from '../nucleo/motor-plan.js';
+import { semanaAlAgregar } from '../nucleo/semana-del-plan.js';
 import { miniatura } from './imagenes.js';
 import { NOMBRE_MUSCULO, mayuscula, nombresMusculos } from './musculos.js';
 import { icono } from './iconos.js';
@@ -53,12 +55,15 @@ export function vistaBanco(ir, entrada = {}) {
       <button type="button" class="banco-acceso-fila" id="banco-cardio">${icono('pulso')}<span><strong>Cardio</strong><small>9 actividades con imágenes</small></span>${icono('flecha', 'icono banco-chevron')}</button>
       <button type="button" class="banco-acceso-fila" id="crear-propio">${icono('mas')}<span><strong>Crear tu ejercicio</strong><small>Si no está en el banco</small></span>${icono('flecha', 'icono banco-chevron')}</button>
     </div>`;
+  // Al agregar a la sesión, la semana del plan se ve de entrada: descarga, partida, semana 3 o un día fuera de la semana
+  // (Francisco, 15 de diciembre de 2026). Lo agregado ya sale ajustado a esa semana (nucleo/semana-del-plan.js).
+  const semanaHoy = desde === 'hoy' && !base ? semanaAlAgregar(E.plan, hoy(), ctxNucleo().derivados) : null;
   // Como en la app de Apple: título, buscador, filtros en píldoras, accesos en una lista agrupada y el banco en filas
   // ordenadas por letra, cada una con su miniatura y un + para sumarla a hoy (con vista previa antes de cambiar).
   $('app').innerHTML = `<div id="vista-banco"${base ? ' class="reemplazando"' : ''}>
     ${base ? `<div class="banco-cab-sesion"><button type="button" class="enlace" id="banco-volver" data-vuelve-a="${desde}">Cancelar</button><h1>Reemplazar</h1><span class="enlace banco-cab-espacio" aria-hidden="true">Cancelar</span></div>
     <p class="banco-reemplazo-de">En vez de <strong>${esc(base.nombre)}</strong>. Arriba, lo que trabaja ${esc(nombresMusculos(base.musculos_primarios))}.</p>`
-      : sesion ? `<div class="banco-cab-sesion"><button type="button" class="enlace" id="banco-volver" data-vuelve-a="${desde}">Cancelar</button><h1>Agregar ejercicio</h1><button type="button" class="enlace" id="banco-crear">Crear</button></div>`
+      : sesion ? `<div class="banco-cab-sesion"><button type="button" class="enlace" id="banco-volver" data-vuelve-a="${desde}">Cancelar</button><h1>Agregar ejercicio</h1><button type="button" class="enlace" id="banco-crear">Crear</button></div>${semanaHoy ? `<p class="aviso ojo pequeno banco-semana" role="note">${esc(semanaHoy.texto)}</p>` : ''}`
       : `<button type="button" class="volver" id="banco-volver" data-vuelve-a="${esc(desde)}">${icono('flecha', 'icono flecha-atras')} ${desde === 'miplan' ? 'Mi plan' : 'Perfil'}</button>
     <h1>Banco de ejercicios</h1>
     <p class="banco-resumen suave">${conTecnica} con técnica${propios ? ` y ${propios} ${propios === 1 ? 'creado' : 'creados'} por ti` : ''}. Toca uno para ver cómo se hace; con + lo sumas a hoy, aunque hoy descanses.</p>`}
@@ -76,6 +81,7 @@ export function vistaBanco(ir, entrada = {}) {
     <div id="banco-recientes"></div>
     <section class="banco-recomendaciones" id="banco-recomendaciones" aria-label="Recomendaciones de ejercicios"></section>
     <section id="banco-mismos" class="banco-mismos" aria-label="Ejercicios que trabajan los mismos músculos" hidden></section>
+    <p id="banco-tapados" class="aviso ojo pequeno" role="status" hidden></p>
     ${sesion ? accesos : ''}
     <div class="banco-filtros banco-casillas" role="group" aria-label="Qué mostrar">
       <label class="banco-filtro banco-filtro-casilla banco-filtro-fuera${soloFuera ? ' activo' : ''}"><input type="checkbox" id="banco-fuera"${soloFuera ? ' checked' : ''}> Solo los que no están hoy</label>
@@ -140,18 +146,33 @@ export function vistaBanco(ir, entrada = {}) {
     // Reemplazar: arriba "Trabajan lo mismo" (las alternativas de siempre, después el mismo patrón y más músculos en
     // común); sin buscar, los 12 primeros y abajo todo el banco por letra. Buscando, todos los que calzan arriba y el
     // resto debajo, en "Otros ejercicios". Solo se ofrecen los que se miden igual (nucleo/reemplazar.js).
+    const mostrados = new Set(xs);
     if (base) {
       const sugeridos = [...xs.filter(e => esNombreCompleto(e, texto)).map(e => e.id), ...(aplicarOpcion({ tipo: 'elegir_alternativa', fecha: reemplazo.fecha, ejercicio: base.id }, ctx).opciones || []).map(o => o.accion?.a).filter(Boolean)];
-      const { mismos, otros } = paraReemplazar(base, xs, { sugeridos, disponible, mio: e => usos.has(e.id) || favoritos.includes(e.id) });
+      const { mismos, otros, distintos } = paraReemplazar(base, xs, { sugeridos, disponible, mio: e => usos.has(e.id) || favoritos.includes(e.id) });
       const arriba = filtrando ? mismos : mismos.slice(0, 12);
-      $('banco-mismos').hidden = !arriba.length;
-      $('banco-mismos').innerHTML = arriba.length ? `<h2 class="banco-mismos-titulo">Trabajan lo mismo</h2><ul class="banco-grupo">${arriba.map(x => fila(x.ejercicio, ctx)).join('')}</ul>` : '';
+      // Los que se miden distinto van al final, con lo que pasa al elegirlos (Francisco, 15 de diciembre de 2026: buscar
+      // "plancha" para cambiar el crunch no mostraba nada).
+      const UNIDAD = { seg: 'segundos', reps: 'repeticiones', m: 'metros' };
+      const porMedida = [...new Set(distintos.map(x => x.medida))].map(m => [m, distintos.filter(x => x.medida === m).map(x => x.ejercicio)]);
+      const distintosHtml = (filtrando ? porMedida : porMedida.map(([m, es]) => [m, es.slice(0, 6)])).map(([m, es]) => `<h2 class="banco-mismos-titulo">Se miden en ${UNIDAD[m] || m}</h2><p class="pequeno suave">Si eliges uno, ajusto las series a ${UNIDAD[m] || m}.</p><ul class="banco-grupo">${es.map(e => fila(e, ctx)).join('')}</ul>`).join('');
+      $('banco-mismos').hidden = !arriba.length && !distintos.length;
+      $('banco-mismos').innerHTML = `${arriba.length ? `<h2 class="banco-mismos-titulo">Trabajan lo mismo</h2><ul class="banco-grupo">${arriba.map(x => fila(x.ejercicio, ctx)).join('')}</ul>` : ''}${distintosHtml}`;
       $('banco-titulo-todos').textContent = filtrando ? 'Otros ejercicios' : 'Todos los ejercicios';
       xs = filtrando ? otros : [...mismos.map(x => x.ejercicio), ...otros].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
       $('banco-titulo-todos').hidden = !xs.length;
     }
     // Recientes, como Hevy: lo último que hiciste, arriba de la lista completa (sin buscar ni filtrar).
     // Después, lo más común de cada movimiento, antes de la lista por letra.
+    // Lo buscado que queda tapado por un filtro o por estar hoy: se dice, con un botón para verlo (15 de diciembre de 2026).
+    const tapados = buscando ? buscarEjercicios(indice, { texto, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO })
+        .filter(e => !mostrados.has(e) && !(base && e.id === base.id) && (conAmpliado || !e.extra) && !(base && medidaDe(e) !== medidaDe(base) && ['cardio', 'movilidad'].includes(medidaDe(e)))) : [];
+    const porHoy = tapados.filter(e => enHoy.has(e.id)), porFiltro = tapados.filter(e => !enHoy.has(e.id));
+    $('banco-tapados').hidden = !porFiltro.length && !(porHoy.length && !base);
+    $('banco-tapados').innerHTML = [
+      porFiltro.length ? `${esc(porFiltro.slice(0, 3).map(e => e.nombre).join(', '))}${porFiltro.length > 3 ? ` y ${porFiltro.length - 3} más` : ''} no ${porFiltro.length === 1 ? 'aparece' : 'aparecen'} por un filtro. <button type="button" class="enlace" data-banco-sin-filtros>Quitar filtros</button>` : '',
+      porHoy.length && !base ? `${esc(porHoy.map(e => e.nombre).join(', '))} ya ${porHoy.length === 1 ? 'está' : 'están'} hoy. <button type="button" class="enlace" data-banco-ver-hoy>Mostrar igual</button>` : '',
+    ].filter(Boolean).join(' ');
     const rec = !filtrando ? recientes().filter(id => xs.some(e => e.id === id)).map(id => indice.porId.get(id)) : [];
     const comunes = filtrando || base ? [] : comunesDelBanco(xs, { disponible }).filter(e => !rec.includes(e));
     $('banco-recientes').innerHTML = [['Recientes', rec], ['Comunes', comunes]].filter(([, es]) => es.length).map(([titulo, es]) => `<h2 class="banco-titulo-lista">${titulo}</h2><ul class="banco-grupo banco-lista-recientes">${es.map(e => fila(e, ctx)).join('')}</ul>`).join('');
@@ -217,6 +238,10 @@ export function vistaBanco(ir, entrada = {}) {
     ir('hoy', { sesion: true, ej: agregados[0] });
   });
   $('banco-crear')?.addEventListener('click', ev => abrirCrear(ev.currentTarget));
+  $('vista-banco').addEventListener('click', ev => {
+    if (ev.target.closest('[data-banco-sin-filtros]')) { musculo = equipo = tipo = ''; conAmpliado = true; vistaBanco(ir, { desde }); }
+    else if (ev.target.closest('[data-banco-ver-hoy]')) { soloFuera = false; pintar(); }
+  });
   $('vista-banco').addEventListener('click', ev => {
     const b = ev.target.closest('[data-banco-elegir]');
     if (!b || b.disabled) return;

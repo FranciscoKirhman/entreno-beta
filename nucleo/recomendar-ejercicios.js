@@ -1,4 +1,4 @@
-import { motivoNoAgregar, editarSesion } from './editar-sesion.js';
+import { motivoNoSugerir, editarSesion } from './editar-sesion.js';
 import { esDeTrabajoGuardada } from './registro.js';
 import { esEspecifica, masComun } from './orden-banco.js';
 
@@ -10,7 +10,7 @@ const OBJETIVOS = { ganar_musculo: 'ganar músculo', ganar_fuerza: 'ganar fuerza
 export function recomendarEjercicios(ctx, { candidatos = ctx.indice.ejercicios, limite = 3 } = {}) {
   candidatos = candidatos.filter(e => !e.extra); // el banco ampliado no tiene revisión profesional: no se recomienda
   const { indice, hoy, derivados: d, respuestas: r, sesiones = [] } = ctx;
-  if (!ctx.plan?.dias?.length || ctx.plan.bloqueado || d.alerta === 'bloqueo') return [];
+  if (!ctx.plan?.dias?.length || ctx.plan.bloqueado) return [];
   const dia = ctx.plan.dias.find(x => x.fecha === hoy);
   const actuales = (dia?.ejercicios || []).map(e => ({ ...e, catalogo: indice.porId.get(e.ejercicio_id) })).filter(e => e.catalogo);
   const musculos = new Set(actuales.flatMap(e => e.catalogo.musculos_primarios));
@@ -20,7 +20,7 @@ export function recomendarEjercicios(ctx, { candidatos = ctx.indice.ejercicios, 
   const favoritos = new Set(r.favoritos || []);
   const desde = new Date(Date.parse(hoy + 'T12:00:00Z') - 90 * 864e5).toISOString().slice(0, 10);
   const historial = sesiones.filter(s => s.fecha >= desde && s.fecha <= hoy).flatMap(s => (s.series || []).filter(x => esDeTrabajoGuardada(x) && (Number(x.reps) > 0 || Number(x.duracion_seg) > 0)).map(x => ({ ...x, fecha: s.fecha })));
-  const puntuados = candidatos.filter(e => e.tipo !== 'cardio' && e.tipo !== 'movilidad' && !motivoNoAgregar(e, ctx)).map(e => {
+  const puntuados = candidatos.filter(e => e.tipo !== 'cardio' && e.tipo !== 'movilidad' && !motivoNoSugerir(e, ctx)).map(e => {
     const razones = [];
     let puntos = 10 - Math.min(10, Number(e.preferencia) || 0);
     if (!actuales.length && e.tipo === 'compuesto') puntos += 12;

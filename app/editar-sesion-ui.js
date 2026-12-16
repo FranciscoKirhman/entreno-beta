@@ -10,6 +10,8 @@ const contexto = () => ({ ...ctxNucleo(), registro: E.registro, sesiones: E.sesi
 const sinGuiones = t => t.replace(/[–—]/g, ' a ');
 /** Cuántas sesiones vienen con la misma plantilla que hoy: con alguna, se puede elegir "desde hoy en adelante". */
 const avisosVolumen = r => [...new Set((r.advertencias || []).filter(a => a.codigo === 'volumen_alto').map(a => sinGuiones(a.mensaje)))].join(' ');
+/** Los avisos al agregar (zona con lesión, nivel, ya está hoy, plan terminado): nunca impiden agregar (regla 12 de AGENTS.md). */
+const avisosAgregar = r => [...new Set((r.avisos || []).sort((a, b) => Number(Boolean(b.fuerte)) - Number(Boolean(a.fuerte))).map(a => sinGuiones(a.texto)))].join(' ');
 const cuantasSiguen = () => (E.plan ? siguientes(E.plan, sesionDe(E.plan, hoy())).length : 0);
 
 /** Agregar o quitar un ejercicio: muestra cómo queda hoy y, si la sesión se repite, pregunta si es solo hoy o desde
@@ -21,22 +23,26 @@ export function proponerEdicion(accion, { volver, alCambiar }) {
   const agregar = accion.tipo === 'agregar';
   const n = cuantasSiguen();
   const adelante = n ? editarSesion({ ...accion, alcance: 'adelante' }, contexto()) : null;
+  // La semana del plan cambió lo agregado (descarga, partida, semana 3 o la fase del bloque): se dice, y se puede usar
+  // la prescripción normal (opción A elegida por Francisco el 15 de diciembre de 2026).
+  const normales = agregar && r.semana ? editarSesion({ ...accion, valores: 'normales', alcance: 'hoy' }, contexto()) : null;
   const opciones = [
     { valor: 'hoy', icono: icono(agregar ? 'visto' : 'cerrar'), nombre: n ? 'Solo hoy' : agregar ? 'Confirmar y agregar' : 'Confirmar y quitar', peligro: !agregar },
     ...(adelante && !adelante.error ? [{ valor: 'adelante', icono: icono(agregar ? 'visto' : 'cerrar'), nombre: `Desde hoy en adelante (${n === 1 ? 'y la próxima sesión igual' : `y las ${n} sesiones iguales que vienen`})`, peligro: !agregar }] : []),
+    ...(normales && !normales.error ? [{ valor: 'normales', icono: icono('visto'), nombre: `Usar valores normales (${presc(normales.ejercicio)}), solo hoy` }] : []),
     { valor: 'no', icono: icono('flecha'), nombre: 'Dejar como está' },
   ];
   abrirHoja({ titulo: agregar ? 'Agregar a la sesión de hoy' : 'Quitar de la sesión de hoy', volver,
-    nota: `${r.ejercicio.nombre || 'Ejercicio'}${agregar ? `: ${presc(r.ejercicio)}` : ''}. ${r.cantidad ? `Hoy quedaría con ${r.cantidad} ${r.cantidad === 1 ? 'ejercicio' : 'ejercicios'}, unos ${r.minutos} minutos.` : 'Hoy quedaría sin ejercicios.'}${r.conservar?.length ? ` ${r.conservar.length === 1 ? 'Se conserva la serie ya hecha' : `Se conservan las ${r.conservar.length} series ya hechas`} al guardar la sesión.` : ''}${avisosVolumen(r) ? ` Aviso: ${avisosVolumen(r)} Puedes agregarlo igual.` : ''}${adelante?.error ? ` Desde hoy en adelante no se puede: ${sinGuiones(adelante.error)}` : n ? '' : ' Las otras sesiones se mantienen.'}`,
+    nota: `${r.ejercicio.nombre || 'Ejercicio'}${agregar ? `: ${presc(r.ejercicio)}` : ''}. ${r.cantidad ? `Hoy quedaría con ${r.cantidad} ${r.cantidad === 1 ? 'ejercicio' : 'ejercicios'}, unos ${r.minutos} minutos.` : 'Hoy quedaría sin ejercicios.'}${r.semana ? ` ${sinGuiones(r.semana.texto)}` : ''}${r.conservar?.length ? ` ${r.conservar.length === 1 ? 'Se conserva la serie ya hecha' : `Se conservan las ${r.conservar.length} series ya hechas`} al guardar la sesión.` : ''}${avisosAgregar(r) ? ` Ojo: ${avisosAgregar(r)}` : ''}${avisosVolumen(r) ? ` Aviso: ${avisosVolumen(r)} Puedes agregarlo igual.` : ''}${adelante?.error ? ` Desde hoy en adelante no se puede: ${sinGuiones(adelante.error)}` : n ? '' : ' Las otras sesiones se mantienen.'}`,
     opciones,
     alElegir: async v => {
       if (v === 'no') return;
       if (E !== estado || nube.usuarioId() !== usuario) return avisar('La cuenta cambió. Vuelve a revisar el cambio.');
       // Se vuelve a calcular: otra pantalla puede haber cambiado el plan o marcado series mientras estaba abierta.
-      const final = { ...accion, alcance: v };
+      const final = v === 'normales' ? { ...accion, valores: 'normales', alcance: 'hoy' } : { ...accion, alcance: v };
       const actual = editarSesion(final, contexto());
       if (actual.error) return avisar(sinGuiones(actual.error));
-      const esperado = v === 'adelante' ? adelante : r;
+      const esperado = v === 'adelante' ? adelante : v === 'normales' ? normales : r;
       if (JSON.stringify(actual.plan) !== JSON.stringify(esperado.plan)) return proponerEdicion(accion, { volver, alCambiar });
       if (!agregar && actual.conservar?.length) {
         const f = contexto().hoy;
@@ -127,11 +133,18 @@ export async function agregarVarios(ids, { superserie = false, alCambiar, despue
   let plan = null;
   const nombres = [];
   let advertencias = [];
+  const avisos = [];
+  // Los que la semana del plan ajustó (descarga, partida, semana 3 o fase): se dice en el aviso final, con el cambio.
+  const semana = [];
+  let texto = '';
   for (const id of ids) {
     const r = editarSesion({ tipo: 'agregar', ejercicio: id, despues, alcance: 'hoy' }, plan ? { ...ctx, plan } : ctx);
     if (r.error) { avisar(`No agregué ${indice.porId.get(id)?.nombre || 'un ejercicio'}: ${sinGuiones(r.error).replace(/^\d{4}-\d{2}-\d{2}: /, '')}`); continue; }
     plan = r.plan; despues = id; nombres.push(r.ejercicio.nombre);
     advertencias = r.advertencias || []; // las de la última suma ya cuentan todo lo agregado
+    if (avisosAgregar(r)) avisos.push(`${r.ejercicio.nombre}: ${avisosAgregar(r)}`);
+    if (r.semana) semana.push(r.ejercicio.nombre);
+    texto = r.semana?.texto || texto;
   }
   if (!plan) return null;
   const agregados = ids.filter(id => sesionDe(plan, ctx.hoy)?.ejercicios.some(e => e.ejercicio_id === id));
@@ -144,7 +157,8 @@ export async function agregarVarios(ids, { superserie = false, alCambiar, despue
   const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
   const aviso = await cambiarPlan(plan, `Agregado${nombres.length === 1 ? '' : 's'} a hoy${superserie && agregados.length > 1 ? ', en superserie' : ''}: ${lista}.`, nube);
   const volumen = avisosVolumen({ advertencias });
-  if (aviso || volumen) avisar([aviso, volumen && `Agregado. Aviso de volumen: ${volumen}`].filter(Boolean).join(' '));
+  const conSemana = semana.length ? `${semana.length === 1 ? `${semana[0]} va` : 'Van'} con la semana del plan. ${sinGuiones(texto)} Si prefieres los valores normales, cámbialos en la sesión o deshaz el cambio en Mi plan.` : '';
+  if (aviso || volumen || avisos.length || conSemana) avisar([aviso, conSemana, ...avisos, volumen && `Agregado. Aviso de volumen: ${volumen}`].filter(Boolean).join(' '));
   alCambiar?.(agregados);
   return agregados;
 }

@@ -190,7 +190,7 @@ export function vistaEntrenar(ir) {
       ${hayCambiosPlan() ? `<button type="button" class="enlace deshacer-plan" id="deshacer-plan">${icono('cambiar', 'icono icono-chico')} Deshacer un cambio del plan</button>` : ''}
     </section>
     ${misRutinasHtml()}</div>
-    ${D().mensaje_alerta ? `<div class="aviso ojo">${esc(D().mensaje_alerta)}</div>` : ''}
+    ${D().mensaje_alerta ? `<div class="aviso ${D().alerta === 'bloqueo' ? 'alerta' : 'ojo'}">${esc(D().mensaje_alerta)}</div>` : ''}
     ${avisoCheckin()}
     ${avisoDescargaCorto()}
     ${mesHtml(s.f)}

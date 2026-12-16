@@ -57,6 +57,12 @@ export function consejoSerie(e, s, incremento = null, o = {}) {
   if (c && correccion > 0 && c.tipo === 'subir' && consejoConContexto(e, s, incremento, o)?.tipo !== 'subir') {
     c = { ...c, texto: `Según tu serie de comprobación, te quedan unas ${correccion} más de las que anotas. ${c.texto}` };
   }
+  // En descarga, lo anotado se compara con la descarga (Francisco, 15 de diciembre de 2026, opción A de "agregar respeta
+  // la semana"): más cerca del fallo que lo pedido es "esta serie no sigue la descarga"; sobrar no sube el peso esta semana.
+  if (c && o.fase === 'descarga') {
+    if (c.tipo === 'bajar') c = { ...c, descarga: true, texto: `Esta serie no sigue la descarga. ${c.texto}` };
+    else if (c.tipo === 'subir') c = { tipo: 'mantener', descarga: true, texto: 'Te sobró, y está bien: es semana de descarga. Sigue con el mismo peso; la próxima semana vuelve a subir.' };
+  }
   if (!c || !tecnica || c.tipo !== 'subir' || quedan == null) return c;
   return quedan === 0
     ? { tipo: 'mantener', texto: `Listo con este ejercicio. Te sobró: si ${tecnica === 'rango' ? 'el rango salió completo' : 'salió limpia'}, márcalo en la tarjeta y la próxima vez sube.` }

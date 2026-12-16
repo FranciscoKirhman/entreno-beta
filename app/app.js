@@ -177,6 +177,8 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
       : p.sig ? `Bloque ${p.sig.n} ${p.camino === 'elegir' ? 'rehecho' : 'armado'}: ${p.sig.nombre.toLowerCase()}. Parte el ${fechaCorta(p.plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`
         : `Plan rehecho: parte el ${fechaCorta(p.plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`;
     if (p.camino !== 'mitad') mostrarSemana(1);
+    // Si hoy ya anotaste series, tu sesión de hoy se junta con la nueva y no se esconde nada (como al sincronizar).
+    p.plan = planAlSincronizar(p.plan, E).plan;
     const aviso = await cambiarPlan(p.plan, `${mensaje ? `${mensaje} ` : ''}${texto}`, nube);
     if (aviso) avisarAhora(aviso);
     if (p.camino !== 'mitad' && E === estado && E.plan === p.plan) bloqueElegido();
@@ -192,7 +194,10 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
       if (E !== estado || nube.usuarioId() !== usuario) return;
       const plan = await nube.cargarPlan();
       if (E !== estado || nube.usuarioId() !== usuario) return;
-      E.plan = plan;
+      // Como al sincronizar: si hoy ya anotaste series, tu sesión de hoy se junta con la del plan nuevo y no se esconde
+      // nada (nucleo/plan-al-sincronizar.js; antes el plan de la cuenta entraba tal cual, auditoría 14 de diciembre de 2026).
+      const junto = plan ? planAlSincronizar(conPropios(plan, E.plan), E) : null;
+      if (junto) { E.plan = junto.plan; E.retirados = junto.retirados; E.planBase = plan.id; } else E.plan = plan;
       E.mensaje = [mensaje, ...(res.notas || [])].filter(Boolean).join(' ') || null;
       guardar();
       return ir('plan', { nuevo: true });
@@ -207,7 +212,11 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
   // días que casi nunca puede aunque la persona los entrenara (regla 11).
   const derivados = derivar(r, C, hoy());
   const nuevo = generarPlan({ derivados, respuestas: r, indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente(), previo: anterior });
-  E.plan = nuevo.bloqueado ? nuevo : conDiasQueQuedan(E.plan, nuevo, hoy(), { respuestas: r, derivados, indice, ...(noPuedoAntes ? { noPuedoAntes } : {}) });
+  if (nuevo.bloqueado) E.plan = nuevo;
+  else {
+    const junto = planAlSincronizar(conDiasQueQuedan(E.plan, nuevo, hoy(), { respuestas: r, derivados, indice, ...(noPuedoAntes ? { noPuedoAntes } : {}) }), E);
+    E.plan = junto.plan; E.retirados = junto.retirados;
+  }
   guardar();
   ir(E.plan.bloqueado ? 'hoy' : 'plan', { nuevo: true });
 }

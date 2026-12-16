@@ -808,6 +808,17 @@ span.ej-semana{cursor:default}
 .fila-ciclo input[type="date"]{min-height:40px}
 /* Series por tiempo: botón de cronómetro en cada fila (como Hevy). */
 .tabla-series.seg .cab-series,.serie.seg{grid-template-columns:30px minmax(0,1fr) 72px 40px 36px}
+/* Por tiempo con disco (la plancha con peso): también la columna de kilos. Y "Sobra", los segundos de más. */
+.tabla-series.seg.con-kg .cab-series,.serie.seg.con-kg{grid-template-columns:30px minmax(0,1fr) 52px 60px 44px 36px}
+.sobra-serie{min-height:36px;width:100%;padding:0 2px;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:inherit;font-size:15px;text-align:center}
+/* Subir al siguiente nivel (nucleo/siguiente-nivel.js): el aviso entre series y la serie que sigue en verde. */
+.aviso-nivel{margin:8px 0 4px;padding:10px 12px;border-radius:12px;background:var(--good-soft);color:var(--good)}
+.aviso-nivel p{margin:0 0 8px;font-size:15px;line-height:1.35}
+.aviso-semana{margin:8px 16px;padding:8px 12px;border-radius:12px;background:var(--surface-2);line-height:1.35}
+.se-repite-item{padding:8px 0;border-bottom:1px solid var(--line)}.se-repite-item:last-of-type{border-bottom:0}.se-repite-item p{margin:0}.se-repite-item .fila-botones{margin-top:8px}
+.aviso-nivel-botones{display:flex;flex-wrap:wrap;gap:8px}
+.serie.mejorable{background:var(--good-soft);border-radius:10px}
+.serie.mejorable input::placeholder{color:var(--good);opacity:1}
 .crono-serie{min-height:36px;border:0;border-radius:8px;background:var(--fill);color:var(--accent);display:grid;place-items:center;cursor:pointer}
 .crono-serie .icono{width:20px;height:20px}
 /* Calculadora de discos: un lado de la barra, con los discos del más pesado (adentro) al más liviano. */
@@ -1265,3 +1276,4 @@ button.ej-semana{min-height:44px}
 #control-repeticion button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 #control-repeticion input{width:100%;margin:0;height:40px;accent-color:var(--accent);padding:0}
 .claves-tecnica{margin:0 auto 14px;max-width:420px}
+.propuesta-chat li.no-cabe{list-style:none;margin:6px 0 0 -18px;padding:6px 10px;border-radius:10px;background:var(--warning-soft);color:var(--warning)}

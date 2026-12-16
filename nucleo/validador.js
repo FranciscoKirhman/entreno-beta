@@ -19,7 +19,9 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
   const err = (codigo, mensaje, extra = {}) => errores.push({ codigo, mensaje, ...extra });
   const adv = (codigo, mensaje, extra = {}) => advertencias.push({ codigo, mensaje, ...extra });
 
-  if (d.alerta === 'bloqueo') err('alerta_medica', 'Hay una alerta médica sin autorización: no se puede guardar un plan.');
+  // La app nunca bloquea lo que la persona quiere hacer (regla 12 de AGENTS.md, 15 de diciembre de 2026): la alerta médica
+  // sin autorización es un aviso fuerte, no un veto. El plan ya parte conservador (más reserva, semanas suaves).
+  if (d.alerta === 'bloqueo') adv('alerta_medica', 'Hay una alerta médica sin autorización: te pedimos que un médico te autorice a entrenar.', { fuerte: true });
   if (!Array.isArray(plan.dias) || !plan.dias.length) {
     err('sin_dias', 'El plan no tiene días.');
     return { ok: false, errores, advertencias };
@@ -37,7 +39,10 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
 
   for (const dia of plan.dias) {
     const donde = { fecha: dia.fecha };
-    if (dia.fecha < desde || dia.fecha >= fin) err('fecha_fuera', `${dia.fecha} está muy fuera del plan (${plan.inicio} a ${fin}).`, donde);
+    // Entrenar después de que el plan terminó es decisión de la persona (regla 12): en su edición, una fecha posterior es
+    // un aviso para armar el bloque siguiente. Antes del inicio sigue siendo un error de datos.
+    if (dia.fecha < desde) err('fecha_fuera', `${dia.fecha} está muy fuera del plan (${plan.inicio} a ${fin}).`, donde);
+    else if (dia.fecha >= fin) (edicionPersona ? adv : err)('fecha_fuera', `${dia.fecha} está muy fuera del plan (${plan.inicio} a ${fin}).`, donde);
     if (noPuedo.has(new Date(dia.fecha + 'T12:00:00Z').getUTCDay())) adv('dia_no_disponible', `${dia.fecha} cae en un día que marcaste que no puedes.`, donde);
     const lugar = lugarDe(dia.lugar);
     const bloqueadas = articulacionesBloqueadas(r.lesiones || [], dia.fecha);
@@ -48,15 +53,21 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
       if (e.indicacion) continue;
       const ej = indice.porId.get(e.ejercicio_id);
       if (!ej) { err('ejercicio_desconocido', `"${e.ejercicio_id}" no está en el catálogo.`, en); continue; }
-      if (vistos.has(ej.id)) err('repetido', `${ej.nombre} aparece dos veces el mismo día.`, en);
+      // Lo que la persona edita se avisa, no se rechaza (regla 12): el equipo, el nivel, una zona con lesión o un
+      // ejercicio repetido. Un plan que arma la app o la IA sigue con todas sus reglas.
+      const regla = edicionPersona ? adv : err;
+      if (vistos.has(ej.id)) regla('repetido', `${ej.nombre} aparece dos veces el mismo día.`, en);
       vistos.add(ej.id);
-      if (!tieneEquipo(ej, lugar.equipamiento || [])) err('sin_equipo', `${ej.nombre} necesita ${ej.equipamiento.join(', ')} y ${lugar.nombre || 'ese lugar'} no lo tiene.`, en);
-      if (cargaZonaBloqueada(ej, bloqueadas)) err('zona_lesionada', `${ej.nombre} carga ${ej.carga_articular.filter(a => bloqueadas.has(a)).join(', ')}, que está lesionado.`, en);
-      if (!nivelAlcanza(d.nivel, ej.nivel_minimo)) err('nivel', `${ej.nombre} es para nivel ${ej.nivel_minimo}.`, en);
-      if (!Number.isInteger(e.series) || e.series < 1 || e.series > 10) err('series', `${ej.nombre}: ${e.series} series no es válido (1 a 10).`, en);
+      if (!tieneEquipo(ej, lugar.equipamiento || [])) regla('sin_equipo', `${ej.nombre} necesita ${ej.equipamiento.join(', ')} y ${lugar.nombre || 'ese lugar'} no lo tiene.`, en);
+      if (cargaZonaBloqueada(ej, bloqueadas)) regla('zona_lesionada', `${ej.nombre} carga ${ej.carga_articular.filter(a => bloqueadas.has(a)).join(', ')}, que está lesionado.`, { ...en, fuerte: true });
+      if (!nivelAlcanza(d.nivel, ej.nivel_minimo)) regla('nivel', `${ej.nombre} es para nivel ${ej.nivel_minimo}.`, en);
+      // 0 series o un número que no es entero rompe los datos; más de 10 es raro pero posible si la persona lo elige.
+      if (!Number.isInteger(e.series) || e.series < 1) err('series', `${ej.nombre}: ${e.series} series no es válido (1 a 10).`, en);
+      else if (e.series > 10) regla('series', `${ej.nombre}: ${e.series} series no es válido (1 a 10).`, en);
       const tope = e.unidad === 'seg' ? 180 : e.unidad === 'm' ? 400 : 30;
       if (!(e.reps_min >= 1 && e.reps_max >= e.reps_min && e.reps_max <= tope)) err('repeticiones', `${ej.nombre}: rango ${e.reps_min} a ${e.reps_max} no es válido.`, en);
-      if (!(e.rir >= rirMinimo && e.rir <= 5)) err('reserva', `${ej.nombre}: ${e.rir} repeticiones de reserva; el mínimo para ti es ${rirMinimo}.`, en);
+      if (!(Number.isFinite(e.rir) && e.rir >= 0)) err('reserva', `${ej.nombre}: ${e.rir} repeticiones de reserva no es válido.`, en);
+      else if (!(e.rir >= rirMinimo && e.rir <= 5)) regla('reserva', `${ej.nombre}: ${e.rir} repeticiones de reserva; el mínimo para ti es ${rirMinimo}.`, en);
       else if (esLumbarAislado(ej) && e.rir < 2) adv('reserva_lumbar', `${ej.nombre}: deja 2 repeticiones de reserva. La espalda baja no va al fallo.`, en);
       if (e.carga_kg != null) {
         const inc = incrementoPara(ej, lugar);
@@ -74,7 +85,7 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
         if (kgNota.length === 1 && kgNota[0] > 0 && Math.max(kgNota[0], e.carga_kg) / Math.min(kgNota[0], e.carga_kg) > 1.5) {
           (edicionPersona ? adv : err)('nota_carga', `${ej.nombre}: la nota dice ${String(kgNota[0]).replace('.', ',')} kg y la carga es ${String(e.carga_kg).replace('.', ',')} kg. Deja las dos iguales.`, en);
         }
-        if (ej.equipamiento.includes('mancuernas') && max && e.carga_kg > max) err('mancuerna_max', `${ej.nombre}: ${e.carga_kg} kg y ${par ? `el par más pesado suma ${max} kg` : `la mancuerna más pesada es de ${max} kg`}.`, en);
+        if (ej.equipamiento.includes('mancuernas') && max && e.carga_kg > max) regla('mancuerna_max', `${ej.nombre}: ${e.carga_kg} kg y ${par ? `el par más pesado suma ${max} kg` : `la mancuerna más pesada es de ${max} kg`}.`, en);
       }
     }
     // Superseries: una letra de la A a la H; si quedó suelta o separada, no se aplica (se avisa).

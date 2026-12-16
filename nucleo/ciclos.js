@@ -3,15 +3,9 @@
 // a 3 o alargarlo a 5. El motor de planes arma cada bloque con los ajustes de su fase.
 import { tendencia } from './bienestar.js';
 import { TEXTO_DESCARGA, descargaDia, duracionSesion } from './motor-plan.js';
-import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
+import { FASES, conFase } from './semana-del-plan.js';
 
-const FASES = {
-  base: { nombre: 'Base', enfoque: 'Aprender y asentar los movimientos con volumen moderado.', series: 0.9, reps: 0, rir: 1 },
-  acumulacion: { nombre: 'Acumulación', enfoque: 'Más volumen para ganar músculo, en rangos de repeticiones medios.', series: 1.0, reps: 0, rir: 0 },
-  acumulacion_alta: { nombre: 'Acumulación alta', enfoque: 'El bloque con más series: empujar el crecimiento muscular.', series: 1.15, reps: 0, rir: 0 },
-  intensificacion: { nombre: 'Intensificación', enfoque: 'Menos series y más carga: convertir el músculo ganado en fuerza.', series: 0.85, reps: -2, rir: 0 },
-  mantencion: { nombre: 'Mantención', enfoque: 'Volumen mínimo para mantener lo ganado mientras se baja grasa o en épocas con poco tiempo.', series: 0.8, reps: 0, rir: 0 },
-};
+// Las fases están en nucleo/semana-del-plan.js: agregar un ejercicio a mano usa la misma (conFase).
 
 const SECUENCIAS = {
   ganar_musculo: ['acumulacion', 'acumulacion_alta', 'intensificacion'],
@@ -148,16 +142,9 @@ export function aplicarFase(plan, bloque, { minutos = null, ritmo = null } = {})
   if (plan.justificacion) nuevo.justificacion = `Bloque ${bloque.n}, ${bloque.nombre.toLowerCase()}: ${bloque.enfoque} ${plan.justificacion}`;
   for (const d of nuevo.dias) {
     if (d.semana === nuevo.semana_descarga) continue;
-    const antes = new Map(d.ejercicios.map(e => [e, e.series]));
-    for (const e of d.ejercicios) {
-      if (e.unidad === 'seg' || e.unidad === 'm') continue;
-      e.series = Math.max(1, Math.min(6, Math.round(e.series * bloque.series)));
-      if (bloque.reps && e.prioridad === 1) {
-        e.reps_min = Math.max(3, e.reps_min + bloque.reps);
-        e.reps_max = Math.max(e.reps_min + 1, e.reps_max + bloque.reps);
-      }
-      e.rir = Math.min(RIR_MAXIMO_ESCALA, e.rir + bloque.rir);
-    }
+    const base = d.ejercicios.map(e => e.series);
+    d.ejercicios = d.ejercicios.map(e => conFase(e, bloque.fase));
+    const antes = new Map(d.ejercicios.map((e, i) => [e, base[i]]));
     while (minutos && duracionSesion(d, ritmo) > minutos) {
       const e = d.ejercicios.filter(x => x.series > antes.get(x)).sort((a, b) => b.prioridad - a.prioridad || b.orden - a.orden)[0];
       if (!e) break;

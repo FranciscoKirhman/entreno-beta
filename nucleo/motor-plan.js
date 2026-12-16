@@ -12,6 +12,7 @@ import { esLumbarAislado, reservaMinima } from './reserva-minima.js';
 import { grupos, soltar, vueltas } from './superseries.js';
 import { nivelAlcanza, tieneEquipo, articulacionesBloqueadas, cargaZonaBloqueada, esAsistido } from './catalogo.js';
 import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
+import { seriesDescarga, comoDescarga, reglasDeSemana, rirDeSemana } from './semana-del-plan.js';
 import { mismoMovimiento } from './movimientos.js';
 import { destinoReemplazo } from './reemplazos-fijos.js';
 
@@ -39,11 +40,18 @@ export const PLANTILLAS = {
   // siempre que el lugar y los cuidados lo permitan, y los recortes no lo sacan.
   pierna_posterior: { foco: 'Pierna: glúteo y femoral', huecos: [['extension_cadera', 1, 'hip_thrust'], ['bisagra', 1, 'peso_muerto'], ['extension_cadera', 2, 'patada'], ['abduccion', 2, 'abductores'], ['flexion_rodilla', 3], ['core_estabilidad', 3]] },
   pierna_anterior: { foco: 'Pierna: cuádriceps y glúteo', huecos: [['sentadilla', 1, 'sentadilla_libre'], ['sentadilla', 1, 'prensa'], ['unilateral_pierna', 2, 'bulgara'], ['aduccion', 2, 'aductores'], ['extension_rodilla', 3], ['core_antirotacion', 3], ['pantorrilla', 4]] },
+  // Dos días de tren superior con foco (nucleo/division.js, DIAS_TORSO, 15 de diciembre de 2026): cada uno trabaja grupos
+  // distintos y toca una vez el otro lado, para que pecho y espalda sigan dos veces por semana con ejercicios distintos.
+  torso_empuje: { foco: 'Tren superior: pecho, hombro y tríceps', huecos: [['empuje_horizontal', 1], ['empuje_vertical', 1], ['tiron_horizontal', 2], ['pecho_aislado', 2], ['triceps', 2], ['hombro_aislado', 3], ['triceps', 3], ['core_flexion', 3]] },
+  torso_tiron: { foco: 'Tren superior: espalda y bíceps', huecos: [['tiron_vertical', 1], ['tiron_horizontal', 1], ['empuje_horizontal', 2], ['hombro_posterior', 2], ['biceps', 2], ['biceps', 3], ['core_estabilidad', 3], ['extension_lumbar', 4]] },
   empuje_a: { foco: 'Empuje A', huecos: [['empuje_horizontal', 1], ['empuje_vertical', 1], ['pecho_aislado', 2], ['hombro_aislado', 2], ['triceps', 3], ['core_flexion', 3]] },
   empuje_b: { foco: 'Empuje B', huecos: [['empuje_vertical', 1], ['empuje_horizontal', 1], ['hombro_aislado', 2], ['pecho_aislado', 2], ['triceps', 3], ['core_estabilidad', 3]] },
   tiron_a: { foco: 'Tirón A', huecos: [['tiron_vertical', 1], ['tiron_horizontal', 1], ['hombro_posterior', 2], ['biceps', 2], ['core_antirotacion', 3], ['extension_lumbar', 4]] },
   tiron_b: { foco: 'Tirón B', huecos: [['tiron_horizontal', 1], ['tiron_vertical', 1], ['biceps', 2], ['hombro_posterior', 2], ['core_flexion', 3]] },
 };
+
+// Los músculos que un día con foco no lleva como principales: ahí no entra un favorito que los trabaja.
+export const NO_VAN = { pierna_posterior: ['cuadriceps'], torso_empuje: ['biceps'], torso_tiron: ['triceps'] };
 
 // Qué ejercicios cuentan como cada movimiento fijo. Si ninguno se puede hacer, va otro del mismo patrón.
 export const FIJOS = {
@@ -56,6 +64,13 @@ export const FIJOS = {
   bulgara: ['bulgara_mancuernas', 'bulgara', 'bulgara_smith'],
   aductores: ['aductora'],
 };
+
+// Con días de pierna con foco no se suma un aislado de glúteo ni de femoral: cada día ya trae los suyos, y el femoral
+// extra era un segundo curl en la semana, en el día pedido para cuádriceps y glúteo (16 de diciembre de 2026).
+const SIN_EXTRA_CON_FOCO = new Set(['gluteo', 'femoral']);
+
+// Los principales de glúteo: el tope semanal de glúteo los recorta al último y les deja al menos 3 series.
+const PRINCIPALES_GLUTEO = new Set(['hip_thrust', 'peso_muerto', 'patada', 'sentadilla_libre', 'prensa', 'bulgara'].flatMap(f => FIJOS[f]));
 
 // Los músculos grandes, con los movimientos que los cubren. Lo usa "Esta semana tengo tiempo" (nucleo/semana-con-tiempo.js).
 export const CUBRE_FIRME = {
@@ -302,7 +317,9 @@ export function prescripcion(ej, prioridad, d) {
   const compuesto = ej.tipo === 'compuesto';
   let series = 3, reps = [8, 12];
   const porTiempo = ISOMETRICOS.has(ej.id) || ej.medida === 'seg'; // ej.medida: la de un ejercicio propio
-  if (ej.tipo === 'core') reps = porTiempo ? [30, 45] : [10, 15];
+  // Por tiempo, de 20 a 45 segundos: con eso limpio de forma constante se pasa al siguiente nivel en vez de alargarla
+  // (nucleo/siguiente-nivel.js; Francisco, 15 de diciembre de 2026).
+  if (ej.tipo === 'core') reps = porTiempo ? [20, 45] : [10, 15];
   else if (fuerza && compuesto && prioridad === 1) { series = d.nivel === 'principiante' ? 3 : 4; reps = d.nivel === 'principiante' ? [5, 8] : [3, 6]; }
   else if (compuesto && prioridad === 1) reps = suave ? [8, 12] : [6, 10];
   else if (!compuesto) reps = [10, 15];
@@ -388,7 +405,8 @@ const CALENTAMIENTO_ZONA = {
 export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historial = /** @type {Array<Record<string, any>>} */ ([]), anteriores = null, ritmo = null, previo = /** @type {any} */ (null), semanaTipo = /** @type {string[] | null} */ (null) }) {
   const estimar = (e, cal = 8) => ritmo ? cal + pesasReales(e, ritmo) : duracionEstimada(e, cal);
   const minutosDia = dia => duracionSesion(dia, ritmo);
-  if (d.alerta === 'bloqueo') return { bloqueado: true, mensaje: d.mensaje_alerta };
+  // La alerta médica sin autorización ya no impide armar el plan: es un aviso fuerte (Francisco, 15 de diciembre de
+  // 2026, regla 12 de AGENTS.md). El plan sale conservador: derivar deja la reserva en 3 o más las primeras semanas.
   if (d.errores?.length) return { bloqueado: true, mensaje: d.errores.join(' ') };
 
   const lugares = r.lugares?.length ? lugaresDe(r) : [{ nombre: 'Casa', tipo: 'casa', equipamiento: [] }];
@@ -436,11 +454,8 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   for (const [i, m] of d.musculos_prioridad.entries()) {
     const patron = EXTRA_POR_MUSCULO[m];
     if (!patron) continue;
-    // Con foco, los días de pierna ya traen lo suyo: solo el femoral suma una segunda vez en el día de cuádriceps.
-    if (conFoco && esDePierna(m)) {
-      if (m === 'femoral') extras.set('pierna_anterior', [...(extras.get('pierna_anterior') || []), [patron, 3]]);
-      continue;
-    }
+    // Con foco, los días de pierna ya traen lo suyo, también el femoral (su curl va en el día de glúteo y femoral).
+    if (conFoco && esDePierna(m)) continue;
     // En la semana repartida lo extra va en el otro día que puede recibirlo, no dos veces el mismo movimiento en uno: así
     // cada prioridad se trabaja dos veces por semana. Las tres primeras entran antes que las demás.
     if (repartida) {
@@ -466,6 +481,15 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   const pideLastre = id => new Set(trabajo.filter(x => x.ejercicio_id === id && x.fecha >= sumarDias(hoy, -42) && !(Number(x.carga_kg) > 0) && x.reps >= 12).map(x => x.fecha)).size >= 2;
 
   const usadosSemana = new Map();
+  // Con foco en los días de pierna o de tren superior, ningún ejercicio (ni otro de su mismo movimiento) se repite en la
+  // semana (pedido de una persona de la beta, 15 de diciembre de 2026: "no me tires los mismos ejercicios 2 veces a la
+  // semana"). Mientras se arma la semana mira lo elegido; después, lo que quedó en cada día. Si no hay otro, el hueco
+  // principal o fijo usa el que haya, y los demás quedan vacíos. Con 6 días no cuenta: empuje, tirón y pierna van dos
+  // veces por diseño, y sin repetir el segundo día de cada uno se queda sin con qué.
+  const sinRepetir = plantillas.length <= 5 && plantillas.some(t => ['pierna_posterior', 'pierna_anterior', 'torso_empuje', 'torso_tiron'].includes(t));
+  let semanaArmada = /** @type {any[] | null} */ (null);
+  const enLaSemana = () => (semanaArmada ? semanaArmada.flatMap(x => x.ejercicios.map(e => e.ejercicio_id)) : [...usadosSemana.keys()]);
+  const repiteSemana = e => { const ids = enLaSemana(); return ids.some(id => id === e.id || mismoMovimiento(id, e.id)); };
   const tecnica = r.tecnica || {};
   const elegir = (patron, usadosDia, prioridad = 3, fijo = null) => {
     const tecnicaFloja = ['no', 'mas_o_menos'].includes(tecnica[TECNICA_DE[patron]]);
@@ -474,8 +498,10 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       && !cargaZonaBloqueada(e, bloqueadas) && !usadosDia.has(e.id)
       // Nunca dos del mismo movimiento el mismo día (nucleo/movimientos.js): lateral en polea a uno y a dos brazos es repetir.
       && ![...usadosDia].some(id => mismoMovimiento(id, e.id)));
-    const exactos = fijo ? posibles.filter(e => FIJOS[fijo].includes(e.id)) : [];
-    const cand = exactos.length ? exactos : posibles;
+    const nuevos = sinRepetir ? posibles.filter(e => !repiteSemana(e)) : posibles;
+    const exactosDe = l => (fijo ? l.filter(e => FIJOS[fijo].includes(e.id)) : []);
+    const exactos = exactosDe(nuevos).length ? exactosDe(nuevos) : exactosDe(posibles);
+    const cand = exactos.length ? exactos : nuevos.length || !(fijo || prioridad === 1) ? nuevos : posibles;
     if (!cand.length) return null;
     const puntaje = e => {
       let p = e.preferencia * 10;
@@ -504,7 +530,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     for (const e of cand.sort((a, b) => puntaje(a) - puntaje(b) || a.id.localeCompare(b.id))) {
       const fijo = fijoDe(e.id);
       if (!fijo) return e;
-      if (!usadosDia.has(fijo.id) && ![...usadosDia].some(id => mismoMovimiento(id, fijo.id))) return fijo;
+      if (!usadosDia.has(fijo.id) && ![...usadosDia].some(id => mismoMovimiento(id, fijo.id)) && !(sinRepetir && fijo.id !== e.id && repiteSemana(fijo))) return fijo;
     }
     return null;
   };
@@ -576,6 +602,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   });
 
   for (const id of fijos) favoritos.add(id);
+  semanaArmada = plantillaDias;
 
   // Favoritos: si se pueden hacer y no quedaron en la semana (dos favoritos del mismo movimiento, o un movimiento
   // que la semana no tiene), entran en lugar de un ejercicio parecido o se suman al día que más los necesita.
@@ -584,15 +611,23 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   for (const id of favoritos) {
     const ej = indice.porId.get(id);
     if (!sePuede(ej) || plantillaDias.some(x => x.ejercicios.some(e => e.ejercicio_id === id))) continue;
+    // En los días con foco, un favorito no entra al día que no trabaja su músculo (un step up, que es de cuádriceps, no va
+    // al día de solo glúteo y femoral), y si el movimiento fijo de la semana ya ocupa su hueco, el fijo lo reemplaza: con
+    // los días de pierna con foco, las búlgaras van en lugar del step up (decisión del 15 de diciembre de 2026, el pedido
+    // más nuevo de la segunda persona de la beta fija las búlgaras y deja el primer día de pierna sin cuádriceps).
+    const permitidos = plantillaDias.filter(x => !(NO_VAN[x.plantilla] || []).some(m => ej.musculos_primarios.includes(m)));
+    const conFoco = plantillaDias.some(x => NO_VAN[x.plantilla]);
+    if (conFoco && plantillaDias.some(x => x.ejercicios.some(e => fijos.has(e.ejercicio_id) && indice.porId.get(e.ejercicio_id)?.patron === ej.patron))) continue;
+    if (!permitidos.length) continue;
     const parecido = (e, criterio) => !favoritos.has(e.ejercicio_id) && criterio(indice.porId.get(e.ejercicio_id));
     const reemplazo = [e2 => e2.patron === ej.patron, e2 => e2.musculos_primarios.some(m => ej.musculos_primarios.includes(m)) && e2.tipo === ej.tipo]
-      .map(c => plantillaDias.flatMap(x => x.ejercicios.filter(e => parecido(e, c) && !x.ejercicios.some(y => y.ejercicio_id === id)).map(e => ({ x, e }))))
+      .map(c => permitidos.flatMap(x => x.ejercicios.filter(e => parecido(e, c) && !x.ejercicios.some(y => y.ejercicio_id === id)).map(e => ({ x, e }))))
       .find(l => l.length);
     if (reemplazo) {
       const { x, e } = reemplazo.sort((a, b) => b.e.prioridad - a.e.prioridad)[0];
       x.ejercicios[x.ejercicios.indexOf(e)] = armar(ej, e.prioridad, e.orden);
     } else {
-      const x = [...plantillaDias].sort((a, b) => a.ejercicios.length - b.ejercicios.length)[0];
+      const x = [...permitidos].sort((a, b) => a.ejercicios.length - b.ejercicios.length)[0];
       x.ejercicios.push(armar(ej, 2, x.ejercicios.length));
       x.ejercicios.sort((a, b) => a.prioridad - b.prioridad || TIPO_ORDEN[indice.porId.get(a.ejercicio_id).tipo] - TIPO_ORDEN[indice.porId.get(b.ejercicio_id).tipo]);
     }
@@ -629,6 +664,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   const principalDe = new Map(plantillaDias.map(x => { const e = x.ejercicios[0]; return [x.plantilla, e && e.prioridad === 1 && indice.porId.get(e.ejercicio_id)?.tipo === 'compuesto' ? e.ejercicio_id : null]; }));
   const esPrincipal = (x, e) => principalDe.get(x.plantilla) === e.ejercicio_id;
   const esBasico = e => e.prioridad === 1 && indice.porId.get(e.ejercicio_id)?.tipo === 'compuesto';
+  const esPrincipalGluteo = e => (PRINCIPALES_GLUTEO.has(e.ejercicio_id) ? 1 : 0);
 
   // Core: uno por sesión, en todas (dos si el core es prioritario, o un favorito). Antes eran 4 a la semana y los días
   // con más ejercicios se quedaban sin core. Con 5 o más días va en 2 series, para que no sume más que la espalda.
@@ -646,8 +682,14 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   const porId = indice.porId;
   const [lo, hi] = d.series_rango;
   const conSemana = plantillaDias.map(x => ({ ...x, semana: 1 }));
+  semanaArmada = conSemana; // desde aquí los cambios van en esta copia
   const CONTADOS = ['femoral', 'gluteo', 'cuadriceps', 'aductor_abductor', 'espalda', 'pecho', 'hombro', 'biceps', 'triceps'];
   const tope = hi + 2, duro = hi + 4; // sobre `duro` el validador rechaza el plan
+  // Con los días de pierna con foco, el glúteo llega hasta el límite duro (20 series con el rango de 10 a 16; 17 con el
+  // ajuste por mal sueño): así el día de glúteo y femoral lleva el hip thrust en 4 series y la semana unas 20 de glúteo,
+  // como propuso la revisión del 16 de diciembre de 2026 y aceptó la segunda cuenta (12 a 20 series por semana tienen
+  // respaldo en los estudios). Los demás músculos, el tope de siempre.
+  const topeDe = m => (m === 'gluteo' && conFoco ? duro : tope);
   const prioritario = m => d.musculos_prioridad.includes(m);
   const aporta = (e, m) => { const ej = porId.get(e.ejercicio_id); return ej.musculos_primarios.includes(m) ? 1 : ej.musculos_secundarios.includes(m) ? 0.5 : 0; };
   const tocan = m => conSemana.flatMap(x => x.ejercicios.map(e => ({ x, e }))).filter(({ e }) => aporta(e, m) > 0);
@@ -662,15 +704,25 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   const atascados = new Set(); // lo que no se puede recortar más (todo es favorito): se sigue con los demás músculos
   for (let vuelta = 0; vuelta < 400; vuelta++) {
     const v = volumenTope();
-    const m = CONTADOS.find(k => (v[k] || 0) > tope && !atascados.has(k));
+    const m = CONTADOS.find(k => (v[k] || 0) > topeDe(k) && !atascados.has(k));
     if (!m) break;
-    const orden = (a, b) => aporta(b.e, m) - aporta(a.e, m) || b.e.prioridad - a.e.prioridad;
+    // Con los días de pierna con foco, el glúteo se recorta al revés (16 de diciembre de 2026): primero lo que lo trabaja
+    // como secundario (abductora, extensión lumbar) y los accesorios, y al último los principales (hip thrust, peso
+    // muerto, patada, sentadilla, prensa, búlgaras), que quedan con al menos 3 series mientras el glúteo no pase el límite
+    // duro, y no se sacan. Antes bajaba primero lo que más aporta, y el día de glúteo quedaba con hip thrust, rumano y
+    // patada en 2 series y la abductora en 4. Sin foco, el orden de siempre.
+    const gluteo = m === 'gluteo' && conFoco, protegido = e => gluteo && esPrincipalGluteo(e);
+    const orden = gluteo
+      ? (a, b) => aporta(a.e, m) - aporta(b.e, m) || esPrincipalGluteo(a.e) - esPrincipalGluteo(b.e) || b.e.prioridad - a.e.prioridad
+      : (a, b) => aporta(b.e, m) - aporta(a.e, m) || b.e.prioridad - a.e.prioridad;
+    const piso = x => (protegido(x.e) && (v[m] || 0) <= duro ? 3 : 2);
     const t = m === 'hombro' ? tocan(m).filter(({ e }) => aporta(e, m) === 1) : tocan(m);
     // Un básico de prioridad 1 no baja de 3 series por aquí (ni el primero del día de las suyas): antes se sacaba un
     // accesorio que también cuenta para el músculo.
-    const serieNoFav = t.filter(x => !fav(x) && x.e.series > 2 && !esPrincipal(x.x, x.e) && !(esBasico(x.e) && x.e.series <= 3)).sort(orden)[0];
-    const sobra = t.filter(x => !fav(x) && x.e.prioridad >= 2 && x.x.ejercicios.length > 2).sort((a, b) => b.e.prioridad - a.e.prioridad || aporta(b.e, m) - aporta(a.e, m))[0];
-    const serieFav = t.filter(x => fav(x) && x.e.series > 2).sort(orden)[0];
+    const serieNoFav = t.filter(x => !fav(x) && x.e.series > piso(x) && !esPrincipal(x.x, x.e) && !(esBasico(x.e) && x.e.series <= 3)).sort(orden)[0];
+    const sobra = t.filter(x => !fav(x) && x.e.prioridad >= 2 && x.x.ejercicios.length > 2 && !protegido(x.e))
+      .sort((a, b) => b.e.prioridad - a.e.prioridad || (gluteo ? aporta(a.e, m) - aporta(b.e, m) : aporta(b.e, m) - aporta(a.e, m)))[0];
+    const serieFav = t.filter(x => fav(x) && x.e.series > piso(x)).sort(orden)[0];
     // Nunca a 1 serie: casi no aporta. En la beta de pruebas, una prensa de principiante quedaba en 1 serie con la
     // extensión de cuádriceps en 4. Si con 2 series sigue sobre el límite, se saca un ejercicio (duro2).
     const duro1 = (v[m] || 0) > duro && t.filter(x => !fav(x) && x.e.series > 2).sort(orden)[0];
@@ -686,6 +738,25 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     else if (deMas) { deMas.x.ejercicios = deMas.x.ejercicios.filter(e => e !== deMas.e); favoritos.delete(deMas.e.ejercicio_id); }
     else atascados.add(m);
   }
+  // Con foco, el principal del día de glúteo y femoral (el hip thrust) va con 4 series mientras ningún músculo que trabaja
+  // pase su tope: es el ejercicio que más glúteo carga, y la propuesta aceptada el 16 de diciembre de 2026 lo pone en 4.
+  if (conFoco) {
+    for (const x of conSemana.filter(y => y.plantilla === 'pierna_posterior')) {
+      const e = x.ejercicios.find(y => esPrincipal(x, y));
+      if (!e || !esPrincipalGluteo(e)) continue;
+      // Si no cabe, se hace lugar con lo que trabaja el glúteo sin ser principal (la abductora, de 3 a 2 series).
+      const ej = porId.get(e.ejercicio_id), pasa = () => ej.musculos_primarios.filter(k => CONTADOS.includes(k)).some(k => (volumenTope()[k] || 0) + 1 > topeDe(k));
+      const lugar = () => tocan('gluteo').filter(y => !esPrincipalGluteo(y.e) && y.e.series > 2 && !esPrincipal(y.x, y.e))
+        .sort((a, b) => aporta(a.e, 'gluteo') - aporta(b.e, 'gluteo') || b.e.prioridad - a.e.prioridad)[0];
+      // De a una serie, hasta 4: quien empieza parte con 2 y no salta a 4 de una vez si el glúteo no da para tanto.
+      while (e.series < 4) {
+        const bajados = [];
+        for (let y = pasa() && lugar(); y; y = pasa() && lugar()) { y.e.series--; bajados.push(y.e); }
+        if (pasa()) { bajados.forEach(y => y.series++); break; } // no alcanzó: queda como estaba
+        e.series++;
+      }
+    }
+  }
   const agregadas = new Map(); // ejercicios sumados por zona prioritaria: primero uno a cada una, después un segundo
   let limiteExtra = 1;
   // 2. Subir lo que falta: hasta el piso, o hasta el tope del rango si es prioritario. Una zona prioritaria puede
@@ -699,13 +770,13 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       const cabe = ({ e }) => {
         const ej = porId.get(e.ejercicio_id);
         return e.series < 4 && [...ej.musculos_primarios, ...ej.musculos_secundarios]
-          .every(k => !CONTADOS.includes(k) || (v[k] || 0) + (ej.musculos_primarios.includes(k) ? 1 : 0.5) <= (prioritario(k) ? tope : hi));
+          .every(k => !CONTADOS.includes(k) || (v[k] || 0) + (ej.musculos_primarios.includes(k) ? 1 : 0.5) <= (prioritario(k) ? topeDe(k) : hi));
       };
       const c = trabajan(m).filter(cabe).sort((a, b) => a.e.prioridad - b.e.prioridad)[0];
       if (c) { c.e.series++; cambio = true; break; }
       // Una zona prioritaria sin ejercicio que pueda crecer: se suma uno para ella en el día con más tiempo libre.
       // Si no hay tiempo en ningún día, ocupa el lugar de un accesorio que no es favorito ni trabaja otra prioridad.
-      if (prioritario(m) && EXTRA_POR_MUSCULO[m] && !(conFoco && m === 'gluteo') && (agregadas.get(m) || 0) < limiteExtra) {
+      if (prioritario(m) && EXTRA_POR_MUSCULO[m] && !(conFoco && SIN_EXTRA_CON_FOCO.has(m)) && (agregadas.get(m) || 0) < limiteExtra) {
         agregadas.set(m, (agregadas.get(m) || 0) + 1);
         // Primero los días que ya trabajan esa zona (la extensión de rodilla va en un día de pierna).
         // Y no dos del mismo movimiento el mismo día.
@@ -776,7 +847,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     if (crece) { crece.e.series++; continue; }
     let puesto = false;
     for (const x of conSemana.filter(y => puede(m, y.plantilla))) {
-      const ej = EXTRA_POR_MUSCULO[m] && !(conFoco && m === 'gluteo') && elegir(EXTRA_POR_MUSCULO[m], new Set(x.ejercicios.map(e => e.ejercicio_id)));
+      const ej = EXTRA_POR_MUSCULO[m] && !(conFoco && SIN_EXTRA_CON_FOCO.has(m)) && elegir(EXTRA_POR_MUSCULO[m], new Set(x.ejercicios.map(e => e.ejercicio_id)));
       if (!ej || !ej.musculos_primarios.includes(m) || enTope(ej.id)) continue;
       const nuevo = { ...armar(ej, 2, x.ejercicios.length), series: 2 };
       if (!cabeTiempo(x, [nuevo])) continue;
@@ -881,14 +952,12 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   for (let semana = 1; semana <= 4; semana++) {
     for (const [i, x] of conSemana.entries()) {
       const offset = (x.dia_semana === 0 ? 7 : x.dia_semana) - 1;
-      const descarga = semana === 4;
-      const conservadora = semana <= d.semanas_conservadoras;
-      // Semana 3, la última antes de la descarga: con experiencia, una repetición menos de reserva (sin bajar de 1 en
-      // los compuestos, de 2 en la espalda baja ni de 0 en los otros aislados, ni del mínimo del perfil). La exigencia sube dentro del bloque.
-      const intensificar = semana === 3 && !conservadora && !d.conservador && d.nivel !== 'principiante';
-      // El core y lo que se mide en segundos no cambian: una plancha "a 0 de reserva" no tiene sentido.
-      const rirSemana = e => (intensificar && e.unidad === 'reps' && porId.get(e.ejercicio_id)?.tipo !== 'core'
-        ? Math.max(e.rir - 1, d.rir_minimo, reservaMinima(porId.get(e.ejercicio_id))) : e.rir);
+      // Las reglas de cada semana están en nucleo/semana-del-plan.js (reglasDeSemana y rirDeSemana): semanas de partida
+      // con 3 o más de reserva; la semana 3, con experiencia, una menos (sin bajar de 1 en los compuestos, de 2 en la
+      // espalda baja ni de 0 en los otros aislados, ni del mínimo del perfil); el core y lo que va en segundos no bajan.
+      // Agregar un ejercicio a mano usa las mismas, así nunca se separan.
+      const reglas = reglasDeSemana(semana, { semanaDescarga: 4, derivados: d });
+      const descarga = reglas.descarga;
       diasPlan.push({
         fecha: sumarDias(lunes, (semana - 1) * 7 + offset), semana, plantilla: x.plantilla, foco: x.foco,
         tipo: 'entrenamiento', firme: x.firme, lugar: lugar.nombre || null,
@@ -900,7 +969,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
         ],
         cardio: cardio(x, i),
         ejercicios: descarga ? descargaDia(x.ejercicios, e => indice.porId.get(e.ejercicio_id)?.tipo === 'core', e => favoritos.has(e.ejercicio_id))
-          : x.ejercicios.map(e => ({ ...e, rir: Math.min(RIR_MAXIMO_ESCALA, conservadora ? Math.max(e.rir, 3) : rirSemana(e)) })),
+          : x.ejercicios.map(e => ({ ...e, rir: rirDeSemana(e, porId.get(e.ejercicio_id), reglas, d) })),
       });
     }
   }
@@ -1025,9 +1094,8 @@ export const TEXTO_DESCARGA = 'Semana de descarga: la mitad de las series en los
  * ejercicios de 1 serie (Francisco: "es raro poner 1 sola serie"). La descarga baja igual: los básicos a la mitad y
  * todo con 2 repeticiones más de reserva.
  */
-export const seriesDescarga = n => (n <= 1 ? n : Math.max(2, Math.ceil(n / 2)));
-/** Una semana normal pasada a descarga: la mitad de las series (mínimo 2) y 2 repeticiones más de reserva. */
-export const comoDescarga = e => ({ ...e, series: seriesDescarga(e.series), rir: Math.min(RIR_MAXIMO_ESCALA, e.rir + 2) });
+// La descarga vive en nucleo/semana-del-plan.js, con las otras reglas de la semana: agregar a mano usa las mismas.
+export { seriesDescarga, comoDescarga };
 
 /**
  * Un día pasado a descarga. Cada ejercicio como comoDescarga; si con el mínimo de 2 series el día no baja a cerca del

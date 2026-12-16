@@ -22,7 +22,7 @@ import { cargaSugerida, registrosParaCarga, TEXTO_DESCARGA, lugaresDe } from './
 import { caparCargas, textoCargasAjustadas } from './red-peso.js';
 import { lugarDeSesion } from './lugar-sesion.js';
 import { instruccionesParaIA } from './panel-entrenador.js';
-import { REPARTOS, DIAS_PIERNA } from './division.js';
+import { REPARTOS, DIAS_PIERNA, DIAS_TORSO } from './division.js';
 
 export const VERSIONES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVIDOR = { name: 'entreno', title: 'Entreno', version: '0.2.0' };
@@ -164,6 +164,7 @@ export const HERRAMIENTAS = [
         objetivo: d.objetivo, nivel: d.nivel, dias_por_semana: d.dias_meta, dias_firmes: d.dias_firmes, minutos_por_sesion: d.duracion_min,
         reparto_tres_dias: d.reparto ? REPARTOS[d.reparto] : null,
         dias_pierna: d.dias_pierna ? DIAS_PIERNA[d.dias_pierna] : null,
+        dias_torso: d.dias_torso ? DIAS_TORSO[d.dias_torso] : null,
         series_por_musculo_semana: d.series_rango, repeticiones_de_reserva_minimas: d.rir_minimo,
         lesiones_activas: (r.lesiones || []).filter(l => l.activa !== false).map(l => ({ zona: l.region, tipo: l.tipo, intensidad: l.intensidad, alta: l.alta || null })),
         // El tipo de lugar y no su nombre: la IA no lo necesita y el nombre puede identificar una sucursal.

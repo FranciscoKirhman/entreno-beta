@@ -80,16 +80,20 @@ export function efectoSeguimiento(p, o, ctx) {
   if (o.efecto === 'sumar_volumen') {
     const d = plan.dias.find(d => d.fecha === o.fecha && libre(d));
     if (!d) return { error: 'Ese día ya no está disponible. Revisa otra fecha.' };
-    const e = d.ejercicios.find(e => e.series <= 4 && ctx.indice.porId.get(e.ejercicio_id)?.musculos_primarios?.includes(p.musculo));
-    if (!e) return { error: 'No puedo sumar dos series a ese día sin pasar el límite del ejercicio.' };
+    // Primero el que tiene espacio; si ninguno, el de menos series del músculo, hasta 10 (regla 12 de AGENTS.md: se
+    // suma igual, con aviso del volumen).
+    const delMusculo = d.ejercicios.filter(e => e.series < 10 && ctx.indice.porId.get(e.ejercicio_id)?.musculos_primarios?.includes(p.musculo));
+    const e = delMusculo.find(e => e.series <= 4) || [...delMusculo].sort((a, b) => a.series - b.series)[0];
+    if (!e) return { error: 'Ese día no tiene un ejercicio de ese músculo para sumarle series. Elige otro día.' };
     const total = d.ejercicios.reduce((n, e) => n + e.series, 0);
     const primarios = ctx.indice.porId.get(e.ejercicio_id).musculos_primarios;
     const pasaMusculo = primarios.some(m => d.ejercicios.reduce((n, e) => n + (ctx.indice.porId.get(e.ejercicio_id)?.musculos_primarios?.includes(m) ? e.series : 0), 0) + 2 > 12);
-    if (pasaMusculo || total + 2 > (TOPE_SERIES_SESION[ctx.derivados?.nivel] || 26)) return { error: 'Ese día ya tiene suficiente volumen. Elige otro o priorízalo en el próximo bloque.' };
-    const antes = describir(e); e.series += 2;
+    const mucho = pasaMusculo || total + 2 > (TOPE_SERIES_SESION[ctx.derivados?.nivel] || 26);
+    const antes = describir(e); e.series = Math.min(10, e.series + 2);
     d.ejercicios = deshacer(d.ejercicios, new Set([e.ejercicio_id]));
     cambios.push({ fecha: d.fecha, antes, despues: describir(e) });
-    return { plan, cambios, detalle: `Sumaría 2 series de ${nombre(ctx.indice, e.ejercicio_id)} solo el ${d.fecha.split('-').reverse().join('/')}. Las demás fechas siguen igual.` };
+    return { plan, cambios, ...(mucho ? { aviso: 'Ese día ya tiene bastante volumen: si lo sumas, cuida la técnica en las últimas series.' } : {}),
+      detalle: `Sumaría 2 series de ${nombre(ctx.indice, e.ejercicio_id)} solo el ${d.fecha.split('-').reverse().join('/')}.${mucho ? ' Ese día ya tiene bastante volumen, así que cuida la técnica en las últimas series.' : ''} Las demás fechas siguen igual.` };
   }
   const d = plan.dias.filter(libre).sort((a, b) => a.fecha.localeCompare(b.fecha)).find(d => d.ejercicios.some(e => ctx.indice.porId.get(e.ejercicio_id)?.carga_articular?.includes(p.zona)));
   if (!d) return { detalle: 'No hay ejercicios pendientes que carguen esa zona. Si la molestia es fuerte o persiste, consulta a un profesional antes de retomarlos.' };

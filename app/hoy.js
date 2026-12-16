@@ -9,6 +9,7 @@ import { estadoDelPlan } from '../nucleo/registrado.js';
 import { sesionesPorRevisar } from '../nucleo/sin-registro.js';
 import { recordsDeSerie, recordAlAlcance, textoRecordAlAlcance } from '../nucleo/records.js';
 import { esAsistido, conLastre, sinCargaExterna, tieneEquipo, comoLastre, PASO_LASTRE } from '../nucleo/catalogo.js';
+import { propuestaNivel, subirNivel, OPCIONES_NIVEL } from '../nucleo/siguiente-nivel.js';
 import { sufijo, porReps, camposGuardados, modoCardio, relojTexto, leerReloj } from '../nucleo/unidades.js';
 import { evaluarDia, ajustarSesion, TEXTO_RECOMENDACION } from '../nucleo/bienestar.js';
 import { cicloActivo, estadoCiclo, registrarInicio, NOMBRE_FASE, SINTOMAS } from '../nucleo/ciclo-menstrual.js';
@@ -74,7 +75,8 @@ import * as nube from './nube.js';
 import { descansoHtml, sesionCompletaHtml } from './estados-visuales.js';
 import { repintarConservando, celebrar, sinMovimiento, entrarPaso, selectorDe, destacar, entrarFila, girarNumero, chispas } from './movimiento.js';
 import { activarTecladoSeries } from './teclado-series.js';
-import { mandarAlCoach, respuestaCoachHtml, elegirOpcionNota } from './coach-ui.js';
+import { mandarAlCoach } from './coach-ui.js';
+import { abrirChatEjercicio, resumenHiloHtml } from './chat-ejercicio.js';
 import { mensajeNotaEjercicio, respuestaDeNota, idsConNota, pesoParaTabla } from '../nucleo/nota-al-coach.js';
 import { mensajeSesionCoach } from './resumen.js';
 import { notasDeSesionTexto, huellaNotas } from '../nucleo/revision-semanal.js';
@@ -96,6 +98,7 @@ import { serieCompleta } from '../nucleo/serie-completa.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { ilustracionesCalentamiento } from '../nucleo/imagenes-calentamiento.js';
 import { IMAGENES, TECNICA } from './comun.js';
+import { faltaEnLaSemana } from '../nucleo/sesion-a-medias.js';
 import { elegirCardio } from './cardio-ui.js';
 import { abrirMetaCardio, proximaMeta } from './meta-cardio.js';
 import { CARDIOS, registroCardio, esEscalera, cardioDeTexto, cardioDelDia, sinRitmo } from '../nucleo/cardio.js';
@@ -106,6 +109,12 @@ import { cuerpoHtml, intensidades } from './cuerpo.js';
 
 
 const app = () => $('app');
+/** Lo que quedó sin hacer en la semana (una sesión hecha en parte), en una línea al abrir la sesión que tiene espacio. No cambia nada. */
+function faltaSemanaHtml(plan, f) {
+  if (enCurso(f)) return '';
+  const r = faltaEnLaSemana(plan, E.sesiones, f, { hoy: f, marcas: E.marcasPlan || {}, indice });
+  return r ? `<p class="aviso-semana pequeno" role="note">${esc(r.texto)}</p>` : '';
+}
 
 export function vistaHoy(ir, extra) {
   liberarDialogo?.(); liberarDialogo = null;
@@ -127,6 +136,7 @@ export function vistaHoy(ir, extra) {
     ${pasosAbierta?.fecha === f ? pantallaPasosHtml(dia, f) : ''}
     ${hechaEnHevy ? registradoHoyHtml(reg, dia, f, proxima) : ''}
     ${bienestarHtml(f, b, dia)}
+    ${faltaSemanaHtml(plan, f)}
     ${sesionHoy(dia)}
   </div>`;
   aplicarTamanoTexto();
@@ -357,29 +367,16 @@ function elegirLugarDeHoy(dia, volver, alCambiar) {
     },
   });
 }
-/** La nota enviada que se muestra bajo un ejercicio: la suya o la del que reemplazó un ajuste en vivo. */
-const idNotaDe = (f, id) => idsConNota(id, E.vivaHecho?.[f]).find(x => respuestaDeNota(E.chat || [], { fecha: f, id: x }).estado !== 'sin') ?? id;
-/** Bajo la nota de un ejercicio, lo que pasó con la que se envió al coach: en cola, pensando o su respuesta. */
+/** Bajo el ejercicio, una línea con lo último que habló con el coach sobre él; tocarla abre la hoja (app/chat-ejercicio.js). */
 function respuestaNotaHtml(f, idEj) {
-  const id = idNotaDe(f, idEj), r = respuestaDeNota(E.chat || [], { fecha: f, id }), quien = esc(nombreAsistente());
-  if (r.estado === 'sin') return '';
-  // Como una conversación: lo enviado a la derecha y la respuesta con la cara del coach, igual que en el chat.
-  const cara = pose => `<span class="coach-avatar" aria-hidden="true">${imagenAsistente(pose, 'asistente-mini')}</span>`;
-  const enviada = `<p class="nota-enviada"><span class="sr-only">Enviaste: </span>${esc(r.nota || '')}</p>`;
-  if (r.estado === 'cola') return `${enviada}<p class="nota-estado">${!nube.usuarioId() ? `En cola: ${quien} responde cuando entres a tu cuenta.` : `En cola: sale sola cuando haya señal y ${quien} responde aquí.`}</p>`;
-  // Mientras espera: los puntos del chat y que se puede seguir entrenando (la respuesta tarda unos segundos).
-  if (r.estado === 'pensando') return `${enviada}<div class="nota-coach esperando" role="status">${cara('pensando')}<div class="nota-globo"><span class="escribiendo" aria-hidden="true"><i></i><i></i><i></i></span><p class="nota-estado">${quien} está respondiendo. Sigue con tu serie: la respuesta queda aquí.</p></div></div>`;
-  // La respuesta con el formato del chat y sus mismos botones (app/coach-ui.js). Un botón tocado aquí deja su vista
-  // previa o su resultado debajo, con los botones que siguen, sin ir al Coach.
-  const s = r.seguimiento, eleccion = s != null && E.chat[s - 1]?.deNota ? E.chat[s - 1].texto : '';
-  return `${enviada}<div class="nota-coach">${cara('explica')}<div class="nota-globo"><p class="nota-quien">${quien}</p>${respuestaCoachHtml(r.indice, { sugerencias: s == null })}${s != null ? `<div class="nota-seguimiento">${eleccion ? `<p class="nota-enviada"><span class="sr-only">Elegiste: </span>${esc(eleccion)}</p>` : ''}${respuestaCoachHtml(s)}</div>` : ''}</div></div>`;
+  return resumenHiloHtml(f, idsConNota(idEj, E.vivaHecho?.[f]), idEj);
 }
 // Mientras alguna nota espera respuesta, se mira el chat y se actualiza solo ese recuadro (sin repintar la sesión,
 // para no cortar lo que se está escribiendo).
 let vigiaNotas = null;
 function vigilarNotas(f, repintar = null) {
   clearInterval(vigiaNotas);
-  const esperando = () => (E.chat || []).some(m => m.rol === 'persona' && m.notaEj?.fecha === f && ['cola', 'pensando'].includes(respuestaDeNota(E.chat, m.notaEj).estado));
+  const esperando = () => (E.chat || []).some((m, k) => m.rol === 'persona' && (m.notaEj?.fecha === f || m.desdeEj?.fecha === f) && (m.porEnviar || E.chat[k + 1]?.rol !== 'coach' || E.chat[k + 1]?.pendiente));
   if (!esperando()) return;
   const conPeso = () => JSON.stringify(Object.keys(pesosDeNotas(f)));
   const antes = conPeso();
@@ -471,9 +468,29 @@ function cargaPlanDe(e, dia, f) {
     registros: registrosParaCarga(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f) }) ?? partidaDe(e, dia, f)?.kg ?? null;
 }
 /** Los dos lados de cada serie de trabajo de un ejercicio en una sesión guardada (nota del ejercicio), o null. */
-function ladosDeSesion(ejercicioId, fecha) {
+function respuestasDeSesion(ejercicioId, fecha) {
   const s = E.sesiones.find(x => x.fecha === fecha && (x.series || []).some(y => y.ejercicio_id === ejercicioId));
-  return s?.notas?.find(n => n.ejercicio_id === ejercicioId)?.respuestas?.lados || null;
+  return s?.notas?.find(n => n.ejercicio_id === ejercicioId)?.respuestas || null;
+}
+function ladosDeSesion(ejercicioId, fecha) {
+  return respuestasDeSesion(ejercicioId, fecha)?.lados || null;
+}
+/** Los segundos que sobraban en cada serie por tiempo de una sesión anterior (van en su nota). */
+const sobraDeSesion = (ejercicioId, fecha) => respuestasDeSesion(ejercicioId, fecha)?.sobra || null;
+/** Lo que se puede anotar en "Sobra": segundos que se aguantaban de más con buena técnica (el RIR de los isométricos). */
+const SOBRAS = [['', '·'], ['0', '0'], ['5', '5'], ['10', '10'], ['20', '20+']];
+/**
+ * El siguiente nivel de un ejercicio, si toca proponerlo entre series (nucleo/siguiente-nivel.js): la vez anterior y
+ * lo hecho hoy, al tope y sobrando. null si ya se eligió algo hoy o no toca.
+ */
+function nivelHoy(e, filas, previas, dia, nota) {
+  if (!e.ejercicio_id || nota?.nivel || !previas?.series?.length) return null;
+  const sobraPrev = e.unidad === 'seg' ? sobraDeSesion(e.ejercicio_id, previas.fecha) : null;
+  const anterior = previas.series.map((s, i) => ({ ...s, sobra: sobraPrev?.[i] ?? null }));
+  const hechas = filas.filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(x => ({ carga_kg: x.kg ?? null, reps: comoUnaSerie(x).reps ?? null,
+    rir: x.rpe != null ? 10 - x.rpe : x.rir ?? null, sobra: x.sobra ?? null }));
+  return propuestaNivel({ e, ej: indice.porId.get(e.ejercicio_id), indice, anterior, hoy: hechas,
+    descarga: dia?.semana != null && dia.semana === E.plan?.semana_descarga });
 }
 /** "El lado 2 salió 2 menos": qué hacer con eso. */
 const textoLadoDebil = (d, seg) => `El lado ${d.lado} ${seg ? 'aguantó' : 'salió'} ${d.diferencia}${seg ? ' s' : ''} menos. ${seg ? `En la siguiente, parte por el lado ${d.lado}.` : `Parte por el lado ${d.lado}; para la próxima, ese lado marca el peso.`}`;
@@ -1364,6 +1381,12 @@ function comprobacionHtml(e, id, nota, filas) {
     </div>`;
 }
 
+/** El aviso entre series para subir al siguiente nivel, con sus tres salidas (o dos, si ya no quedan series hoy). */
+function nivelHtml(id, p) {
+  const opciones = OPCIONES_NIVEL.filter(o => o.alcance !== 'serie' || p.quedan > 0);
+  return `<div class="aviso-nivel" role="note"><p>${esc(p.texto)}</p><div class="aviso-nivel-botones">${opciones.map((o, j) =>
+    `<button type="button" class="boton chico${j === 0 ? ' primario' : ''}" data-nivel="${id}" data-alcance="${o.alcance}">${esc(o.texto)}</button>`).join('')}</div></div>`;
+}
 function ejercicioHoy(e, k, f, previas, nota, dia) {
   const id = idDe(e, k);
   const aprox = filasDe(f, e, k).some(x => x?.aprox != null) ? aproximacionesHoy(dia, e, E.registro[f]?.[id], f) : [];
@@ -1371,6 +1394,10 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   const ej = indice.porId.get(e.ejercicio_id);
   const filas = filasDe(f, e, k);
   const etiq = etiquetas(filas);
+  // Por tiempo con disco (la plancha con peso, nucleo/siguiente-nivel.js): aparece la columna de kilos.
+  const segKg = e.unidad === 'seg' && (Number(e.carga_kg) > 0 || filas.some(x => Number(x?.kg) > 0));
+  // Subir al siguiente nivel: el aviso va entre series y la serie que sigue se marca en verde.
+  const nivel = nivelHoy(e, filas, previas, dia, nota);
   const u = unidadPeso();
   const seg = e.unidad === 'seg';
   const dist = e.unidad === 'm'; // peso y distancia, como la caminata del granjero
@@ -1442,6 +1469,8 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     // guardando el número calculado (repsGris), que queda a la vista en el campo.
     const conRango = trabajo && !seg && !dist && Boolean(rangoAconsejado || (repsAconsejadas == null && e.reps_min != null && e.reps_max != null && Number(e.reps_max) > Number(e.reps_min)));
     const repsVista = conRango ? rangoAconsejado || `${e.reps_min} a ${e.reps_max}` : seg ? relojTexto(repsGris) : repsGris ?? '';
+    // La serie que sigue, en verde, cuando se puede mejorar: el aviso de subir de nivel o el último consejo fue subir.
+    const mejorable = trabajo && !r.hecho && !siguiente && (nivel || filas[ultimaHecha]?.consejo?.tipo === 'subir');
     if (trabajo && !r.hecho && !siguiente) siguiente = { etiqueta: etiq[i], reps: repsGris };
     if (trabajo && r.hecho) { repsHoy = repsTrasSerie(r); repsAconsejadas = r.consejo?.reps ?? null; rangoAconsejado = r.consejo?.verRango && r.consejo.rango[1] > r.consejo.rango[0] ? r.consejo.rango.join(' a ') : null; }
     const parPrev = prev && prevLados ? prevLados[iTrabajo - 1] : null;
@@ -1458,13 +1487,13 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     const antesHtml = `${esc(antes)}${esfPrev ? `<small class="antes-esf">${esc(esfPrev)}</small>` : ''}${cuando ? `<small class="antes-esf">${esc(cuando)}</small>` : ''}`;
     // Como en Hevy, tocar lo de la vez anterior lo copia a la fila (sin marcarla).
     const copiar = prev && !r.hecho && antes ? ` data-copiar="${id}" data-i="${i}" data-kg="${prev.carga_kg ?? ''}" data-reps="${seg ? prev.duracion_seg ?? prev.reps ?? '' : dist ? prev.distancia_m ?? '' : prev.reps ?? ''}"` : '';
-    return `<div class="serie-contenedor"><button type="button" class="quitar-serie" data-quitar-serie="${id}" data-i="${i}" aria-label="Quitar la serie ${etiq[i]} de ${esc(e.nombre || ej?.nombre || id)}" tabindex="-1" hidden>Quitar</button><div class="serie tipo-${t}${r.hecho ? ' hecha' : ''}${seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${lados ? ' lados' : ''}${r.record?.length && r.hecho ? ' con-record' : ''}">
+    return `<div class="serie-contenedor"><button type="button" class="quitar-serie" data-quitar-serie="${id}" data-i="${i}" aria-label="Quitar la serie ${etiq[i]} de ${esc(e.nombre || ej?.nombre || id)}" tabindex="-1" hidden>Quitar</button><div class="serie tipo-${t}${r.hecho ? ' hecha' : ''}${seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${lados ? ' lados' : ''}${r.record?.length && r.hecho ? ' con-record' : ''}${segKg ? ' con-kg' : ''}${mejorable ? ' mejorable' : ''}">
       <button type="button" class="tipo-serie" data-tipo-serie="${id}" data-i="${i}" aria-label="Serie ${etiq[i]}, ${TIPOS_SERIE[t].nombre.toLowerCase()}${r.record?.length && r.hecho ? ', récord' : ''}. Cambiar el tipo">${etiq[i]}${r.record?.length && r.hecho ? icono('trofeo', 'icono trofeo-serie') : ''}</button>
       ${copiar ? `<button type="button" class="antes num"${copiar} aria-label="${esc(`La vez anterior: ${antes} ${esfPrev}. Copiar a la serie ${etiq[i]}`)}">${antesHtml}</button>` : `<span class="antes num">${antesHtml}</span>`}
-      ${seg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="kg" value="${esc(coma(enUnidad(visto(r.kg))))}" placeholder="${esc(coma(enUnidad(visto(kgGris))))}" aria-label="${nombreKg}, serie ${etiq[i]}">`}
+      ${seg && !segKg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="kg" value="${esc(coma(enUnidad(visto(r.kg))))}" placeholder="${esc(coma(enUnidad(visto(kgGris))))}" aria-label="${nombreKg}, serie ${etiq[i]}">`}
       ${enCeldaRango(lados && conRango, `<input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps"${seg ? ' data-tiempo' : ''}${conRango ? ` class="con-rango${lados ? ' rango-doble' : ''}"` : ''} value="${esc(seg ? relojTexto(r.reps) : r.reps ?? '')}" placeholder="${esc(repsVista)}" aria-label="${seg ? 'Tiempo, en minutos y segundos' : dist ? 'Metros' : 'Repeticiones'}${lados ? ', lado 1' : ''}, serie ${etiq[i]}">`, e)}
       ${lados ? enCeldaRango(conRango, `<input type="text" inputmode="numeric" autocomplete="off" data-ej="${id}" data-i="${i}" data-c="reps2"${seg ? ' data-tiempo' : ''}${conRango && r.reps == null ? ' class="con-rango rango-doble"' : ''} value="${esc(seg ? relojTexto(r.reps2) : r.reps2 ?? '')}" placeholder="${esc(r.reps != null ? (seg ? relojTexto(r.reps) : r.reps) : repsVista)}" aria-label="${seg ? 'Tiempo' : 'Repeticiones'}, lado 2, serie ${etiq[i]}. Si lo dejas vacío, es igual al lado 1">`, e) : ''}
-      ${seg ? (r.hecho || !ajuste('cronoFila') ? '<span aria-hidden="true"></span>' : `<button type="button" class="crono-serie" data-crono="${id}" data-i="${i}" aria-label="Contar los segundos de la serie ${etiq[i]}">${icono('reloj', 'icono')}</button>`) : dist || !conEsfuerzo ? '' : trabajo || sug?.prueba ? cajaEsfuerzo(id, i, r, e, etiq[i]) : '<span aria-hidden="true"></span>'}
+      ${seg ? (r.hecho ? (trabajo && conEsfuerzo ? `<select class="sobra-serie" data-ej="${id}" data-i="${i}" data-c="sobra" aria-label="${esc(`Segundos que te sobraban con buena técnica, serie ${etiq[i]}`)}">${SOBRAS.map(([v, t]) => `<option value="${v}"${String(r.sobra ?? '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select>` : '<span aria-hidden="true"></span>') : !ajuste('cronoFila') ? '<span aria-hidden="true"></span>' : `<button type="button" class="crono-serie" data-crono="${id}" data-i="${i}" aria-label="Contar los segundos de la serie ${etiq[i]}">${icono('reloj', 'icono')}</button>`) : dist || !conEsfuerzo ? '' : trabajo || sug?.prueba ? cajaEsfuerzo(id, i, r, e, etiq[i]) : '<span aria-hidden="true"></span>'}
       <button type="button" class="check" data-hecho="${id}" data-i="${i}" aria-pressed="${Boolean(r.hecho)}" aria-label="Serie ${etiq[i]} hecha">${r.hecho ? icono('visto', 'visto-serie') : ''}</button>
       ${sug?.prueba && !r.hecho ? '<p class="consejo prueba-aviso">Serie de prueba: tu peso de trabajo por 2. Anota cómo se sintió y ajusto el peso de hoy.</p>' : ''}
       ${sug?.prueba && r.hecho && r.consejo?.texto ? `<p class="consejo ${r.consejo.tipo || 'bien'}">${esc(r.consejo.texto)}</p>` : ''}
@@ -1490,7 +1519,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
       <button type="button" class="boton-icono menu-ej" data-mas="${id}" aria-label="Más opciones de ${esc(nombre)}">${icono('puntos')}</button>
     </div>
     <textarea class="nota-ej" rows="1" data-nota="${id}" data-p="nota" data-visible placeholder="Nota para tu entrenador" aria-label="Nota para tu entrenador sobre ${esc(nombre)}">${esc(nota.nota || '')}</textarea>
-    <div class="nota-acciones"><button type="button" class="nota-accion" data-nota-enviar="${id}" aria-label="${esc(`Enviar la nota de ${nombre} a ${nombreAsistente()} y recibir su respuesta ahora`)}">${icono('enviar')}<span>Enviar a ${esc(nombreAsistente())}</span></button>${ej ? `<button type="button" class="nota-accion" data-nota-para-mi="${id}" aria-label="${esc(`Guardar como nota para mí: aparece cada vez que haga ${nombre}`)}">${icono('lapiz')}<span>Guardar para mí</span></button>` : ''}</div>
+    <div class="nota-acciones"><button type="button" class="nota-accion" data-hablar="${id}" aria-label="${esc(`Hablar con ${nombreAsistente()} sobre ${nombre}`)}">${icono('chat')}<span>Hablar con ${esc(nombreAsistente())}</span></button>${ej ? `<button type="button" class="nota-accion" data-nota-para-mi="${id}" aria-label="${esc(`Guardar como nota para mí: aparece cada vez que haga ${nombre}`)}">${icono('lapiz')}<span>Guardar para mí</span></button>` : ''}</div>
     <div class="nota-respuesta" data-respuesta-nota="${id}" aria-live="polite">${respuestaNotaHtml(f, id)}</div>
     ${brazos === 'uno' ? diciendoTotal(vivaHtml(vivaActual, e.ejercicio_id)) : vivaHtml(vivaActual, e.ejercicio_id)}
     ${cargaHoy.red && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo bajar" data-red-peso>${esc(textoRed(cargaHoy.red, brazos))}</p>` : ''}
@@ -1503,10 +1532,11 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     ${g && g.pos < g.total ? `<div class="linea-descanso sin-toque linea-ss">${icono('reloj')} <span>${esc(descTexto)}</span><button type="button" class="separar-ss" data-separar-ss="${id}" aria-label="Separar la superserie ${g.letra}">Separar</button></div>` : `<button type="button" class="linea-descanso" data-descanso-ej="${id}">${icono('reloj')} ${esc(descTexto)}</button>`}
     ${maquina ? `<div class="maquina-fila"><button type="button" class="maquina-ej" data-maquina="${id}">${icono('pesa', 'icono icono-chico')}<span>${esc(nombreMaquina(maquina, nombresMaquinas(e.ejercicio_id)))}</span>${icono('flecha', 'icono icono-chico')}</button>${nombreIngles(ejCat) ? `<span class="maquina-ingles" lang="en">${esc(nombreIngles(ejCat))}</span>` : ''}</div>${maquina > 1 && cargaPlan == null && !previas ? '<p class="consejo">Primera vez en esta máquina: parte liviano.</p>' : ''}` : ''}
     ${brazos ? `<div class="brazos-ej"><div class="segmentos" role="group" aria-label="${esc(`Uno o dos brazos en ${e.nombre || ej?.nombre || ''}`)}">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos="${id}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>${cargaPlan ? `<span class="pequeno suave">${brazos === 'dos' ? `Anota el total: ${coma(enUnidad(cargaPlan))} ${u} son ${coma(enUnidad(cargaPlan / 2))} por brazo` : 'Anota lo de cada brazo. Un lado y después el otro, sin descanso'}</span>` : ''}</div>` : ''}
-    <div class="tabla-series${cardio ? ' cardio' : seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${lados ? ' lados' : ''}">
-      ${cardio ? `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span><span aria-hidden="true">${cardio === 'pisos' ? 'Pisos' : 'Km'}</span><span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>` : `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span>${seg ? '' : `<span aria-hidden="true">${cabKg}</span>`}${lados ? '<span aria-hidden="true">Lado 1</span><span aria-hidden="true">Lado 2</span>' : `<span aria-hidden="true">${seg ? 'Seg' : dist ? 'Metros' : brazos === 'uno' ? 'Reps c/u' : 'Reps'}</span>`}${seg ? '<span aria-hidden="true"></span>' : dist || !conEsfuerzo ? '' : `<button type="button" class="cab-rir" data-ayuda-rir aria-label="Qué es el ${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}">${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}</button>`}<span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>`}
+    <div class="tabla-series${cardio ? ' cardio' : seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${lados ? ' lados' : ''}${segKg ? ' con-kg' : ''}">
+      ${cardio ? `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span><span aria-hidden="true">${cardio === 'pisos' ? 'Pisos' : 'Km'}</span><span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>` : `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span>${seg && !segKg ? '' : `<span aria-hidden="true">${cabKg}</span>`}${lados ? '<span aria-hidden="true">Lado 1</span><span aria-hidden="true">Lado 2</span>' : `<span aria-hidden="true">${seg ? 'Seg' : dist ? 'Metros' : brazos === 'uno' ? 'Reps c/u' : 'Reps'}</span>`}${seg ? `<span aria-hidden="true">${conEsfuerzo ? 'Sobra' : ''}</span>` : dist || !conEsfuerzo ? '' : `<button type="button" class="cab-rir" data-ayuda-rir aria-label="Qué es el ${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}">${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}</button>`}<span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>`}
       ${calHtml}${filasHtml}
     </div>
+    ${nivel ? nivelHtml(id, nivel) : ''}
     ${conCierre ? cierreEjercicioHtml({ nombre: e.nombre || ej?.nombre || id, series: filas.filter(x => x.hecho && deTrabajo(tipoDe(x))).map(x => ({ ...comoUnaSerie(x), kg: visto(x.kg) })), porBrazo: brazos === 'uno', consejo: filas[ultimaHecha].consejo, estilo: ajuste('estiloCierre'), peso: !seg && !queEs, id }) : ''}
     <div class="fila-agregar"><button type="button" class="boton agregar-serie" data-agregar="${id}">+ Agregar serie</button><button type="button" class="boton" data-agregar-despues="${e.ejercicio_id}">+ Agregar ejercicio aquí</button></div>
 
@@ -1813,6 +1843,16 @@ function enlazar(ir, dia) {
     }
     else if (t.dataset.c === 'rir') repintar();
   };
+  // "Sobra" en una serie por tiempo: los segundos que se aguantaban de más. Con eso se decide el siguiente nivel.
+  raiz.addEventListener('change', ev => {
+    const t = ev.target;
+    if (t.dataset.c !== 'sobra' || !t.dataset.ej) return;
+    const { e, k } = ejercicioDe(t.dataset.ej), { lista } = materializar(f, e, k);
+    const i = Number(t.dataset.i);
+    lista[i] = { ...lista[i], sobra: t.value === '' ? null : Number(t.value) };
+    guardar();
+    repintar();
+  });
   raiz.addEventListener('change', completarAlSalir);
   raiz.addEventListener('focusout', completarAlSalir);
   activarTecladoSeries(raiz);
@@ -2435,25 +2475,28 @@ function enlazar(ir, dia) {
   // salir del campo repinta la sesión y el toque se perdería.
   raiz.querySelectorAll('.nota-accion').forEach(b => { for (const tipo of ['pointerdown', 'mousedown']) b.addEventListener(tipo, ev => ev.preventDefault()); });
   const campoNota = id => raiz.querySelector(`textarea.nota-ej[data-nota="${CSS.escape(id)}"]`);
-  // Enviar: la nota sale por la cola del chat (sin señal o sin cuenta queda por enviar) y la respuesta llega aquí mismo.
-  raiz.querySelectorAll('[data-nota-enviar]').forEach(b => b.onclick = () => {
-    const id = b.dataset.notaEnviar, { e, k } = ejercicioDe(id), campo = campoNota(id);
-    // Lo que la tabla muestra en gris para la próxima serie: con una ya hecha, el peso que dejó su consejo.
-    const cargaTabla = e ? cargaHoyDe(e, dia, f) : null, filasTabla = e ? filasDe(f, e, k) : [];
-    const proxima = filasTabla.findIndex(x => !x.hecho && deTrabajo(tipoDe(x)));
-    const empezado = filasTabla.some(x => x.hecho && deTrabajo(tipoDe(x)));
-    const kgTabla = proxima >= 0 ? sugerencia(e, filasTabla, proxima).kg : cargaTabla?.kg;
-    const tabla = kgTabla > 0 ? { kg: kgTabla, origen: empezado ? 'lo que dejó el consejo de mi serie anterior' : origenCarga(e, cargaTabla) } : null;
-    const m = e && mensajeNotaEjercicio({ nombre: nombreDe(e), foco: dia.foco, nota: campo?.value, e, tabla, brazos: brazosHoy(f, e, k), hechas: filasDe(f, e, k).filter(x => x.hecho).map(x => ({ kg: x.kg ?? null, reps: x.reps ?? null, rir: x.rir ?? (x.rpe != null ? 10 - x.rpe : null), tipo: tipoDe(x) })) });
-    if (!m) return;
-    if (respuestaDeNota(E.chat || [], { fecha: f, id }).nota === campo.value.trim() && respuestaDeNota(E.chat, { fecha: f, id }).estado !== 'respondida') return avisar('Esa nota ya está enviada.', 'neutro');
-    guardarNota(id, 'nota', campo.value);
-    // En modo chat, no en modo nota: ese es para la sesión ya guardada (habla de "acabas de guardar" y propone desde
-    // mañana, con más vueltas y más lento). Aquí la persona sigue entrenando y necesita la respuesta en segundos.
-    mandarAlCoach({ texto: m.texto, paraIA: m.paraIA, modo: 'chat', tipo: 'nota_ejercicio', notaEj: { fecha: f, id, nota: campo.value.trim() } });
-    campo.blur();
-    repintar();
-  });
+  // Hablar con Cami: una hoja con la conversación de hoy sobre ese ejercicio (app/chat-ejercicio.js). Lo que se escribe
+  // ahí no es la nota para el entrenador: esa queda en su caja, bajo el ejercicio.
+  const hablar = (id, volver) => {
+    const { e, k } = ejercicioDe(id);
+    if (!e) return;
+    const filasTabla = filasDe(f, e, k), hechas = filasTabla.filter(x => x.hecho);
+    const pide = `${e.series} × ${e.reps_min}${e.reps_max !== e.reps_min ? ` a ${e.reps_max}` : ''}${sufijo(e)}${e.rir != null && e.unidad !== 'min' ? `, ${coma(e.rir)} en reserva` : ''}`;
+    const semana = dia.semana ? `Semana ${dia.semana}${E.plan?.semana_descarga === dia.semana ? ', descarga' : ''}` : '';
+    const contexto = [semana, `Hoy: ${pide}`, hechas.length ? `${hechas.length} ${hechas.length === 1 ? 'serie hecha' : 'series hechas'}` : 'Sin series todavía'].filter(Boolean).join(' · ');
+    // Lo que va a la IA: lo pedido, lo hecho y lo que la tabla muestra en gris para la próxima serie (nucleo/nota-al-coach.js).
+    const armarMensaje = texto => {
+      const ahoraFilas = filasDe(f, e, k), cargaTabla = cargaHoyDe(e, dia, f);
+      const proxima = ahoraFilas.findIndex(x => !x.hecho && deTrabajo(tipoDe(x)));
+      const empezado = ahoraFilas.some(x => x.hecho && deTrabajo(tipoDe(x)));
+      const kgTabla = proxima >= 0 ? sugerencia(e, ahoraFilas, proxima).kg : cargaTabla?.kg;
+      const tabla = kgTabla > 0 ? { kg: kgTabla, origen: empezado ? 'lo que dejó el consejo de mi serie anterior' : origenCarga(e, cargaTabla) } : null;
+      return mensajeNotaEjercicio({ nombre: nombreDe(e), foco: dia.foco, nota: texto, e, tabla, brazos: brazosHoy(f, e, k), hechas: ahoraFilas.filter(x => x.hecho).map(x => ({ kg: x.kg ?? null, reps: x.reps ?? null, rir: x.rir ?? (x.rpe != null ? 10 - x.rpe : null), tipo: tipoDe(x) })) });
+    };
+    abrirChatEjercicio({ f, id, ids: idsConNota(id, E.vivaHecho?.[f]), ejercicioId: e.ejercicio_id || null, nombre: nombreDe(e), contexto, armarMensaje, ir, volver,
+      alCambiar: () => repintar(), alMandar: () => vigilarNotas(f, repintar) });
+  };
+  raiz.querySelectorAll('.nota-acciones [data-hablar]').forEach(b => b.onclick = () => hablar(b.dataset.hablar, b));
   // Guardar para mí: pasa a ser la nota que aparece cada vez que sale este ejercicio, y no va al entrenador.
   raiz.querySelectorAll('[data-nota-para-mi]').forEach(b => b.onclick = () => {
     const id = b.dataset.notaParaMi, { e } = ejercicioDe(id), campo = campoNota(id), texto = campo?.value.trim().slice(0, 200);
@@ -2466,22 +2509,9 @@ function enlazar(ir, dia) {
     guardar(); campo.blur(); repintar();
     avisar(`Guardada para ti: aparece cada vez que hagas ${nombreDe(e)}.${antes && antes !== texto ? ' Reemplazó la que tenías.' : ''}`, 'bien');
   });
-  // Bajo la nota: los botones de la respuesta del coach, los mismos del chat (app/coach-ui.js: elegirOpcionNota), y sus
-  // respuestas rápidas, que siguen la conversación ahí mismo.
+  // La línea bajo el ejercicio se pinta sola mientras espera respuesta (vigilarNotas): su botón se enlaza aquí.
   raiz.querySelectorAll('[data-respuesta-nota]').forEach(caja => {
-    caja.onpointerdown = caja.onmousedown = ev => { if (ev.target.closest('button')) ev.preventDefault(); };
-    caja.onclick = async ev => {
-      const id = idNotaDe(f, caja.dataset.respuestaNota), b = ev.target.closest('button');
-      if (!b || b.disabled) return;
-      if (b.dataset.verEjercicio) return ir('ejercicio', { id: b.dataset.verEjercicio, desde: 'hoy' });
-      if (b.dataset.notaSugerencia) {
-        mandarAlCoach({ texto: b.dataset.notaSugerencia, modo: 'chat', tipo: 'nota_ejercicio', notaEj: { fecha: f, id, nota: b.dataset.notaSugerencia } });
-        return repintar();
-      }
-      if (b.dataset.opcion == null) return;
-      caja.querySelectorAll('.opciones-chat button').forEach(x => { x.disabled = true; });
-      if (await elegirOpcionNota(Number(b.dataset.msg), Number(b.dataset.opcion), ir, { fecha: f, id })) repintar();
-    };
+    caja.onclick = ev => { const b = ev.target.closest('[data-hablar]'); if (b) hablar(b.dataset.hablar, b); };
   });
   vigilarNotas(f, repintar);
 
@@ -2651,6 +2681,31 @@ function enlazar(ir, dia) {
     avisar(aviso || r.texto);
     repintar();
   }));
+  // Subir al siguiente nivel: tocar una opción es la confirmación (regla 10). "Seguir igual" no lo vuelve a ofrecer hoy.
+  raiz.querySelectorAll('[data-nivel]').forEach(b => b.addEventListener('click', async () => {
+    const id = b.dataset.nivel, alcance = b.dataset.alcance;
+    const { e, k } = ejercicioDe(id);
+    const n = (E.notas[f] ||= {})[id] ||= {};
+    if (alcance === 'seguir') { n.nivel = 'seguir'; guardar(); repintar(); return; }
+    const filas = filasDe(f, e, k);
+    const p = nivelHoy(e, filas, anteriorEj(e.ejercicio_id, f, dia.foco, dia), dia, null);
+    if (!p) { repintar(); return; }
+    b.disabled = true;
+    const hechas = filas.filter(x => x?.hecho && deTrabajo(tipoDe(x))).length;
+    const r = subirNivel(E.plan, { fecha: f, de: e.ejercicio_id, nivel: p, alcance, hechas });
+    if (r.error) { avisar(r.error); b.disabled = false; return; }
+    const aviso = await cambiarPlan(r.plan, r.texto, nube);
+    if (E.plan === r.plan) {
+      n.nivel = alcance;
+      // Desde esta serie con otra variante: las series por hacer de este ejercicio pasan a la variante.
+      const lista = E.registro[f]?.[id];
+      if (alcance === 'serie' && p.tipo === 'variante' && Array.isArray(lista)) E.registro[f][id] = lista.filter(x => x?.hecho || !deTrabajo(tipoDe(x)));
+      if (r.reemplazoFijo) recordarReemplazo(r.reemplazoFijo, nube);
+      guardar();
+    }
+    avisar(aviso || r.texto);
+    repintar();
+  }));
   // La nota del recorte: deshacerlo con un toque, sin pasar por la rueda.
   raiz.querySelector('[data-tiempo-plan]')?.addEventListener('click', () => volverAlPlan({ f, alCambiar: repintar }));
   // Al terminar de escribir una nota de ejercicio, se lee: "pesado", "fácil", "me duele", "ocupada" cambian lo que queda.
@@ -2683,6 +2738,11 @@ function enlazar(ir, dia) {
       if (porLados(indice.porId.get(e.ejercicio_id), { brazos: brazosHoy(f, e, k) })) {
         const pares = filasDe(f, e, k).filter(x => x.hecho && deTrabajo(tipoDe(x))).map(x => [x.reps ?? null, x.reps2 ?? x.reps ?? null]);
         if (pares.length) n.lados = pares;
+      }
+      // Por tiempo: lo que sobraba en cada serie de trabajo (nucleo/siguiente-nivel.js lo usa para subir de nivel).
+      if (e.unidad === 'seg') {
+        const sobra = filasDe(f, e, k).filter(x => x.hecho && deTrabajo(tipoDe(x))).map(x => x.sobra ?? null);
+        if (sobra.some(x => x != null)) n.sobra = sobra;
       }
       if (Object.keys(n).length) {
         const { nota, para_entrenador, ...respuestas } = n;

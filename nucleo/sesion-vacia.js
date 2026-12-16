@@ -6,18 +6,21 @@ import { registroCardio, cardioDelDia } from './cardio.js';
 export function prepararSesionVacia(ctx) {
   const { plan, hoy, respuestas, registro = {}, sesiones = [] } = ctx;
   if (!plan?.dias?.length || plan.bloqueado) return { error: 'Primero completa tu perfil y arma tu plan.' };
-  if (ctx.derivados.alerta === 'bloqueo') return { error: 'Hay una alerta pendiente de autorización. Completa esa revisión antes de empezar una sesión.' };
+  // La alerta médica sin autorización y un plan terminado hace más de una semana avisan, no frenan (regla 12 de AGENTS.md).
   const anterior = plan.dias.find(d => d.fecha === hoy);
   if (anterior?.ejercicios.some(e => e.indicacion)) return { error: 'Hay ejercicios indicados por un profesional. Conserva esa sesión y agrega ejercicios desde el banco.' };
   const nuevo = structuredClone(plan);
   const semanaReal = Math.max(0, Math.floor((Date.parse(hoy) - Date.parse(plan.inicio)) / 604800000) + 1);
-  if (!anterior && semanaReal > plan.semanas + 1) return { error: 'Tu plan terminó hace más de una semana. Arma uno nuevo para empezar una sesión vacía.' };
   const lugar = anterior?.lugar || respuestas.lugares?.find(l => l.principal)?.nombre || respuestas.lugares?.[0]?.nombre || 'Casa';
   const dia = { fecha: hoy, semana: hoy < plan.inicio ? 0 : (anterior?.semana ?? Math.min(plan.semanas, semanaReal)),
     foco: 'Sesión libre', lugar, libre: true, ejercicios: [], calentamiento: [], estiramiento: [], cardio: null, racional: 'Sesión armada por ti desde cero.' };
   nuevo.dias = nuevo.dias.filter(d => d.fecha !== hoy).concat(dia).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const v = validarCambio(plan, nuevo, ctx);
   if (!v.ok) return { error: v.errores.map(e => e.mensaje).join(' ') };
+  const avisos = [
+    ...(ctx.derivados?.alerta === 'bloqueo' ? [{ tipo: 'alerta_medica', fuerte: true, texto: ctx.derivados.mensaje_alerta || 'Hay una alerta médica sin autorización: te pedimos que un médico te autorice a entrenar.' }] : []),
+    ...(!anterior && semanaReal > plan.semanas + 1 ? [{ tipo: 'plan_terminado', texto: 'Tu plan ya terminó. Entrena igual; cuando puedas, arma el bloque siguiente en Mi plan.' }] : []),
+  ];
   const conservar = {};
   for (const e of anterior?.ejercicios || []) {
     const series = seriesRetiradas(e, { hoy, registro, sesiones });
@@ -38,5 +41,5 @@ export function prepararSesionVacia(ctx) {
       if (!entrada.series.length) delete conservar[id];
     }
   }
-  return { plan: nuevo, conservar, cantidad: 0, minutos: 0 };
+  return { plan: nuevo, conservar, cantidad: 0, minutos: 0, avisos };
 }

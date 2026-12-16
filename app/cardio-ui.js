@@ -1,7 +1,7 @@
 import { E, $, R, ctxNucleo, cambiarPlan, avisar, recordarCardioFijo, hoy, guardar } from './comun.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { minutosDe } from './ritmo.js';
-import { CARDIOS, CARDIO_MAX_MINUTOS, motivoNoCardio, editarCardio, cardioHabitual, marcaAlCambiar } from '../nucleo/cardio.js';
+import { CARDIOS, CARDIO_MAX_MINUTOS, motivoNoCardio, avisoCardio, editarCardio, cardioHabitual, marcaAlCambiar } from '../nucleo/cardio.js';
 import { abrirHoja } from './hoja.js';
 import { hayImagen } from './imagenes.js';
 import { icono } from './iconos.js';
@@ -12,9 +12,9 @@ export function elegirCardio({ volver, alCambiar }) {
   // Primero los que la persona más hace (caminata inclinada, caminata y escaladora, en el caso de Francisco y de otra persona de la beta).
   const veces = id => (E.sesiones || []).reduce((a, s) => a + (s.series || []).some(x => x.ejercicio_id === id), 0);
   const opciones = [...CARDIOS].map((c, i) => ({ c, i, n: veces(c.id) })).sort((a, b) => b.n - a.n || a.i - b.i).map(({ c }) => c).map(c => {
-    const motivo = motivoNoCardio(c, ctxNucleo());
+    const motivo = motivoNoCardio(c, ctxNucleo()), aviso = avisoCardio(c, ctxNucleo());
     return { valor: c.id, imagen: hayImagen(c.imagen) ? c.imagen : null, nombre: `${c.nombre}${motivo ? ' · No disponible' : ''}`,
-      ayuda: motivo || 'Elige los minutos y revisa antes de guardar.' };
+      ayuda: motivo || aviso?.texto || 'Elige los minutos y revisa antes de guardar.' };
   });
   const dia = E.plan?.dias.find(d => d.fecha === ctxNucleo().hoy);
   abrirHoja({ titulo: 'Banco de cardio', nota: '9 opciones con imágenes. Al confirmar eliges si es solo hoy o desde hoy, siempre.', volver,
@@ -47,7 +47,7 @@ function confirmar(accion, alCambiar) {
   const minutos = minutosDe(sesionDe(r.plan, hoy())) ?? r.minutosSesion;
   const largo = minutos ? ` La sesión de hoy queda en unos ${minutos} minutos.` : '';
   const nota = quitarFijo ? `Se quitaría el cardio de hoy y de ${r.dias} días que vienen, y tus planes nuevos lo pondrán solo si te sirve para tu objetivo.`
-    : `${r.texto || 'Se quitaría el cardio de hoy.'}${largo}`;
+    : `${r.texto || 'Se quitaría el cardio de hoy.'}${largo}${r.aviso ? ` Ojo: ${r.aviso.texto}` : ''}`;
   const opciones = siempre && !siempre.error
     ? [{ valor: 'siempre', nombre: 'Desde hoy, siempre', detalle: `Hoy, los ${siempre.dias} días que vienen y tus planes nuevos`, icono: icono('visto') },
       { valor: 'si', nombre: 'Solo hoy', icono: icono('visto') }, { valor: 'no', nombre: 'Dejar como está', icono: icono('flecha') }]

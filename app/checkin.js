@@ -10,7 +10,8 @@ import { criteriosAlargar, alargarBloque } from '../nucleo/alargar-bloque.js';
 import { nuevaMedida, agregarMedida } from '../nucleo/medidas.js';
 import { datoCambiado } from './datos-nube.js';
 import { abrirHoja } from './hoja.js';
-import { revisarSemanaSiToca } from './coach-ui.js';
+import { revisarSemanaSiToca, mandarAlCoach } from './coach-ui.js';
+import { loQueSeRepite } from '../nucleo/sesion-a-medias.js';
 
 const kg = peso;
 const claveDe = semana => `${E.plan.inicio}|${semana}`;
@@ -128,6 +129,8 @@ export function vistaCheckin(ir, semanaPedida) {
   const sesionesHechas = p.dias.filter(d => d.series).length, firmes = p.dias.filter(d => d.firme);
   const fechas = E.plan.dias.filter(d => d.semana === semana).map(d => d.fecha).sort();
   const respuestas = borradores[semana] || hecho?.respuestas || {};
+  // Lo que se repite en las sesiones (un ejercicio cambiado por otro, uno agregado): se sugiere, nunca se cambia solo.
+  const repite = loQueSeRepite(E.plan, E.sesiones, { hoy: hoy(), marcas: E.marcasPlan || {}, indice, descartadas: E.sugerenciasDescartadas || {} });
 
   $('app').innerHTML = `<div id="vista-checkin">
     <h1>Check-in semanal</h1>
@@ -140,6 +143,7 @@ export function vistaCheckin(ir, semanaPedida) {
     </section>
     ${p.descarga ? `<div class="aviso ojo">La semana ${p.siguiente} es de descarga: mismos ejercicios, la mitad de las series y más reserva. Las cargas no se cambian; lo de esta semana queda guardado para el próximo bloque.</div>` : ''}
     ${!p.series ? '<div class="aviso ojo">No anotaste series esta semana, así que las cargas se mantienen. Marca cada serie con ✓ en Entrenar para que la app pueda ajustarlas.</div>' : ''}
+    ${repite.length ? `<section class="tarjeta se-repite"><h3>Lo que se repite</h3>${repite.map(x => `<div class="se-repite-item"><p>${esc(x.texto)}</p><div class="fila-botones"><button type="button" class="boton" data-repite-no="${esc(x.clave)}">No, gracias</button><button type="button" class="boton primario" data-repite-si="${esc(x.clave)}">Sí, déjalo</button></div></div>`).join('')}<p class="pequeno suave">Si dices que sí, el coach te muestra cómo quedaría el plan y nada cambia hasta que lo aceptes.</p></section>` : ''}
     <form id="form-checkin">
       ${preguntasHtml(respuestas, { faltas: sesionesHechas < p.dias.length })}
       <div id="oferta-alargar">${alargarHtml(criteriosAlargar(E.plan, p, respuestas), borradores[semana]?.alargar)}</div>
@@ -175,6 +179,16 @@ export function vistaCheckin(ir, semanaPedida) {
     $('oferta-alargar').innerHTML = alargarHtml(criteriosAlargar(E.plan, p, leerRespuestas($('form-checkin'))), marcado);
   });
   $('ahora-no').onclick = () => ir('semana');
+  document.querySelectorAll('[data-repite-si], [data-repite-no]').forEach(b => b.addEventListener('click', () => {
+    const clave = b.dataset.repiteSi || b.dataset.repiteNo, x = repite.find(r => r.clave === clave);
+    if (!x) return;
+    (E.sugerenciasDescartadas ||= {})[clave] = hoy();
+    guardar();
+    if (b.dataset.repiteSi) {
+      mandarAlCoach({ texto: x.mensaje, modo: 'chat', tipo: 'chat', ejercicioIds: [x.id, x.por].filter(Boolean) });
+      ir('coach');
+    } else vistaCheckin(ir, semana);
+  }));
   $('form-checkin').onsubmit = async ev => {
     ev.preventDefault();
     const respuestasForm = leerRespuestas(ev.target);

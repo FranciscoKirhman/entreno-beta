@@ -133,10 +133,15 @@ export function elegirSesionDeMiSemana({ volver = null, alCambiar } = {}) {
     alElegir: async v => {
       const d = opciones[Number(v)];
       const plan = hoyConSesion(E.plan, f, d, E, indice.porId);
+      // cambiarPlan no guarda copia de un plan libre: sin la suya, Deshacer apuntaba a una copia más vieja y devolvía
+      // otro plan (auditoría, 14 de diciembre de 2026). La copia se guarda aquí, y Deshacer solo aparece con copia nueva.
+      if (E.plan?.libre) E.cambiosPlan = [{ cuando: new Date().toISOString(), mensaje: 'Antes de elegir la sesión de hoy', plan: structuredClone(E.plan) }, ...(E.cambiosPlan || [])].slice(0, 3);
+      const copiaAntes = E.plan?.libre ? null : E.cambiosPlan?.[0];
       const guardado = cambiarPlan(plan, `Hoy: ${d.foco}, con lo que ya anotaste.`, nube);
       if (E.plan === plan) {
         E.mensaje = null;
-        cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto: `Hoy es ${d.foco}.` };
+        const copia = E.cambiosPlan?.[0];
+        cambioDeHoy = copia && copia !== copiaAntes ? { cuando: copia.cuando, fecha: f, texto: `Hoy es ${d.foco}.` } : null;
         alCambiar?.();
       }
       const aviso = await guardado;

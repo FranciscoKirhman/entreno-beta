@@ -52,7 +52,8 @@ export function cambiarFirmeza(plan, fecha, { opcional = true, todas = false, ho
 // ejercicios no cambian. Del 13 al 14 de diciembre el motor armaba cuerpo completo en los firmes y accesorios en el resto.
 const ZONAS = { pierna: ['gluteo', 'femoral', 'cuadriceps', 'aductor_abductor', 'pantorrilla'], torso: ['pecho', 'espalda', 'hombro', 'biceps', 'triceps'],
   empuje: ['pecho', 'hombro', 'triceps'], tiron: ['espalda', 'biceps'] };
-const ZONAS_SESION = { pierna_gluteo: ['gluteo', 'femoral'], pierna_cuadriceps: ['cuadriceps'], pierna_posterior: ['gluteo', 'femoral'], pierna_anterior: ['cuadriceps'] };
+const ZONAS_SESION = { pierna_gluteo: ['gluteo', 'femoral'], pierna_cuadriceps: ['cuadriceps'], pierna_posterior: ['gluteo', 'femoral'], pierna_anterior: ['cuadriceps'],
+  torso_empuje: ['pecho', 'hombro', 'triceps'], torso_tiron: ['espalda', 'biceps'] };
 
 /**
  * Qué sesiones de la semana quedan opcionales, `n` de ellas. En orden:

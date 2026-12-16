@@ -85,6 +85,7 @@ body:has(.barra #modo:not([hidden],.meso)) .cab-sesion{top:var(--barra-alto,calc
 #vista-hoy .cab-series,#vista-hoy .serie{grid-template-columns:44px minmax(0,1fr) 64px 56px 44px 44px;gap:6px}
 #vista-hoy .tabla-series.sin-esfuerzo .cab-series,#vista-hoy .serie.sin-esfuerzo{grid-template-columns:44px minmax(0,1fr) 72px 64px 44px}
 #vista-hoy .tabla-series.seg .cab-series,#vista-hoy .serie.seg{grid-template-columns:44px minmax(0,1fr) 76px 44px 44px}
+#vista-hoy .tabla-series.seg.con-kg .cab-series,#vista-hoy .serie.seg.con-kg{grid-template-columns:44px minmax(0,1fr) 52px 64px 44px 44px}
 #vista-hoy .tabla-series.dist .cab-series,#vista-hoy .serie.dist{grid-template-columns:44px minmax(0,1fr) 64px 64px 44px}
 #vista-hoy .cab-series{min-height:32px;font-size:12px;font-weight:500;letter-spacing:.02em;text-transform:uppercase;color:var(--ink-muted)}
 #vista-hoy .cab-series span,#vista-hoy .cab-rir{overflow:visible;text-overflow:clip;white-space:nowrap}
@@ -779,36 +780,55 @@ body.escribiendo-coach #nav{display:none!important}
 #descanso.extra.pasado{background:color-mix(in srgb,var(--surface) 92%,transparent);color:var(--ink)}
 #descanso.extra.pasado .tiempo{color:var(--warning)}
 #descanso.extra.pasado [data-listo]{background:var(--fill);color:var(--ink)}
-/* Bajo la nota de un ejercicio: enviarla al coach ahora o guardarla para mí. Solo con algo escrito. */
+/* Bajo la nota de un ejercicio: hablar con el coach (siempre) o guardarla para mí (solo con algo escrito). */
 #vista-hoy .nota-acciones{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 6px}
-#vista-hoy textarea.nota-ej:placeholder-shown+.nota-acciones{display:none}
+#vista-hoy textarea.nota-ej:placeholder-shown+.nota-acciones [data-nota-para-mi]{display:none}
 #vista-hoy .nota-accion{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--accent-soft);color:var(--accent);font:600 14px/1.2 var(--f-texto);cursor:pointer}
 #vista-hoy .nota-accion .icono{flex:0 0 16px;width:16px;height:16px}
 #vista-hoy .nota-respuesta{margin:0 0 6px;font-size:var(--hoy15,15px);line-height:1.4}
 #vista-hoy .nota-respuesta:empty{display:none}
 #vista-hoy .nota-respuesta p{margin:0 0 4px}
-#vista-hoy .nota-estado{color:var(--ink-muted);font-size:13px}
+:is(#vista-hoy,.chat-ej) .nota-estado{color:var(--ink-muted);font-size:13px}
 /* La nota enviada y la respuesta del coach, como una conversación: lo tuyo a la derecha, la respuesta con su cara,
    el formato y los botones del chat. */
-#vista-hoy .nota-enviada{width:fit-content;max-width:86%;margin:0 0 8px auto;padding:8px 12px;border-radius:18px 18px 4px 18px;background:var(--accent);color:var(--accent-ink);font-size:14px;line-height:1.35;overflow-wrap:anywhere}
-#vista-hoy .nota-coach{display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;align-items:start;color:var(--ink)}
-#vista-hoy .nota-coach .coach-avatar{width:32px;height:32px}
-#vista-hoy .nota-globo{min-width:0;padding:10px 12px;border-radius:4px 18px 18px 18px;background:var(--fill)}
-#vista-hoy .nota-coach.esperando .nota-globo{display:flex;flex-direction:column;gap:4px}
-#vista-hoy .nota-coach.esperando .nota-estado{margin:0}
-#vista-hoy .nota-coach .nota-quien{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-muted)}
-#vista-hoy .nota-coach .texto-chat p{margin:0 0 6px}
-#vista-hoy .nota-coach .texto-chat p:last-child{margin-bottom:0}
-#vista-hoy .nota-coach .texto-chat ul{margin:4px 0 6px;padding-left:18px}
-#vista-hoy .nota-coach .texto-chat li{margin:2px 0}
-#vista-hoy .nota-coach .propuesta-chat{margin-top:10px;padding:8px 10px;border-radius:12px;background:var(--surface);border-left:3px solid var(--accent)}
-#vista-hoy .nota-coach .propuesta-chat p{margin:0 0 2px;font-size:13px;color:var(--accent)}
-#vista-hoy .nota-coach .propuesta-chat ul{margin:0;padding-left:18px;font-size:14px}
-#vista-hoy .nota-coach .opciones-chat{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:10px}
-#vista-hoy .nota-coach .opciones-chat .boton{min-height:44px;white-space:normal}
-#vista-hoy .nota-coach .respuestas-rapidas{margin-top:8px}
-#vista-hoy .nota-seguimiento{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-#vista-hoy .nota-seguimiento .nota-enviada{font-size:13px}
+:is(#vista-hoy,.chat-ej) .nota-enviada{width:fit-content;max-width:86%;margin:0 0 8px auto;padding:8px 12px;border-radius:18px 18px 4px 18px;background:var(--accent);color:var(--accent-ink);font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+:is(#vista-hoy,.chat-ej) .nota-coach{display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;align-items:start;color:var(--ink)}
+:is(#vista-hoy,.chat-ej) .nota-coach .coach-avatar{width:32px;height:32px}
+:is(#vista-hoy,.chat-ej) .nota-globo{min-width:0;padding:10px 12px;border-radius:4px 18px 18px 18px;background:var(--fill)}
+:is(#vista-hoy,.chat-ej) .nota-coach.esperando .nota-globo{display:flex;flex-direction:column;gap:4px}
+:is(#vista-hoy,.chat-ej) .nota-coach.esperando .nota-estado{margin:0}
+:is(#vista-hoy,.chat-ej) .nota-coach .nota-quien{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-muted)}
+:is(#vista-hoy,.chat-ej) .nota-coach .texto-chat p{margin:0 0 6px}
+:is(#vista-hoy,.chat-ej) .nota-coach .texto-chat p:last-child{margin-bottom:0}
+:is(#vista-hoy,.chat-ej) .nota-coach .texto-chat ul{margin:4px 0 6px;padding-left:18px}
+:is(#vista-hoy,.chat-ej) .nota-coach .texto-chat li{margin:2px 0}
+:is(#vista-hoy,.chat-ej) .nota-coach .propuesta-chat{margin-top:10px;padding:8px 10px;border-radius:12px;background:var(--surface);border-left:3px solid var(--accent)}
+:is(#vista-hoy,.chat-ej) .nota-coach .propuesta-chat p{margin:0 0 2px;font-size:13px;color:var(--accent)}
+:is(#vista-hoy,.chat-ej) .nota-coach .propuesta-chat ul{margin:0;padding-left:18px;font-size:14px}
+:is(#vista-hoy,.chat-ej) .nota-coach .opciones-chat{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:10px}
+:is(#vista-hoy,.chat-ej) .nota-coach .opciones-chat .boton{min-height:44px;white-space:normal}
+:is(#vista-hoy,.chat-ej) .nota-coach .respuestas-rapidas{margin-top:8px}
+:is(#vista-hoy,.chat-ej) .nota-seguimiento{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+:is(#vista-hoy,.chat-ej) .nota-seguimiento .nota-enviada{font-size:13px}
+/* "Hablar con Cami" (app/chat-ejercicio.js): bajo el ejercicio una sola línea con lo último; la conversación, en una hoja. */
+#vista-hoy .chat-ej-resumen{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:14px;background:var(--fill);color:var(--ink);font:inherit;font-size:14px;line-height:1.3;text-align:left;cursor:pointer}
+#vista-hoy .chat-ej-resumen .coach-avatar{width:28px;height:28px}
+#vista-hoy .chat-ej-resumen-texto{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vista-hoy .chat-ej-ver{color:var(--accent);font-size:13px;font-weight:600}
+#vista-hoy .chat-ej-resumen.esperando .chat-ej-resumen-texto{color:var(--ink-muted)}
+.chat-ej{display:flex;flex-direction:column;gap:10px}
+.chat-ej-contexto{margin:0;color:var(--ink-muted)}
+.chat-ej-hilo{max-height:min(46vh,420px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px;padding:2px 0}
+.chat-ej-vacio{margin:4px 0}
+.chat-ej .nota-estado{color:var(--ink-muted);font-size:13px;margin:0 0 6px}
+.chat-ej-caja textarea{flex:1;min-width:0;border:0;background:transparent;padding:7px 0;min-height:36px;max-height:140px;line-height:1.35;border-radius:0;box-shadow:none;resize:none;scrollbar-width:none;font:inherit}
+.chat-ej-caja textarea:focus{outline:none;box-shadow:none}
+.chat-ej-caja .coach-enviar{min-height:32px;min-width:32px}
+.chat-ej-caja .adjunto-pildora button{min-height:28px;min-width:28px}
+.chat-ej-poner{align-self:flex-start;min-height:32px;font-size:13px}
+/* En el chat del Coach: el ejercicio que va con el mensaje y, arriba de cada mensaje con tema, de qué ejercicio era. */
+.tema-pildora{margin:0 0 2px}
+.tema-mensaje{display:block;margin:0 0 4px;font-size:12px;color:var(--ink-muted)}
 @media (prefers-reduced-motion:no-preference){
   /* Solo cuando llega la respuesta (app/hoy.js: vigilarNotas), no en cada repintado de la sesión. */
   #vista-hoy .nota-respuesta.recien .nota-coach{animation:entrar-nota .32s cubic-bezier(.2,.7,.3,1) both}

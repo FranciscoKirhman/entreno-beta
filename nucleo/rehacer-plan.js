@@ -6,7 +6,7 @@
 import { generarPlan } from './motor-plan.js';
 import { aplicarFase, semanaDe, macroDelPlan } from './ciclos.js';
 import { validarPlan } from './validador.js';
-import { rehacerDesde, repartirDesde, cambianLosDias } from './ciclo-siguiente.js';
+import { rehacerDesde, repartirDesde, cambianLosDias, cambianLosDiasDeLaSemana, revisarHastaElLunes } from './ciclo-siguiente.js';
 import { pausaDe, planTrasPausa, cargasTrasPausa } from './pausas.js';
 import { bloquePorEmpezar, bloqueSiguienteDisponible, conDiasQueQuedan, lunesDesde } from './bloque-siguiente.js';
 import { sumarDias } from './agenda.js';
@@ -105,7 +105,10 @@ export function rehacerPlan({ anterior, macro, respuestas, derivados, indice, ho
   const base = generarPlan({ derivados, respuestas, indice, hoy: lunes, ritmo, historial, previo: anterior });
   if (base.bloqueado) return nuevo();
   const conFase = aplicarFase(base, bloque, { minutos: derivados.duracion_min, ritmo });
-  const reparte = cambianLosDias(anterior, conFase), rehecho = reparte ? repartirDesde(anterior, conFase, lunes) : rehacerDesde(anterior, conFase, lunes);
+  // Otros días de la semana con la misma cantidad también se reparten de nuevo: antes quedaban las fechas de antes.
+  const reparte = cambianLosDias(anterior, conFase) || cambianLosDiasDeLaSemana(anterior, conFase), rehecho = reparte ? repartirDesde(anterior, conFase, lunes) : rehacerDesde(anterior, conFase, lunes);
+  // Lo que queda de esta semana también se revisa contra lo nuevo (una lesión, un ejercicio que evitas, el equipo).
+  if (rehecho?.cambiados) rehecho.plan = revisarHastaElLunes(rehecho.plan, hoy, lunes, { respuestas, derivados, indice, noPuedoAntes: comun.noPuedoAntes }).plan;
   if (rehecho?.cambiados) {
     if (cambiaObjetivo) Object.assign(rehecho.plan, { objetivo: derivados.objetivo, bloque: bloque.n, fase: rehecho.plan.fase || bloque.fase });
     return { camino: 'mitad', plan: rehecho.plan, bloque, lunes, ...(reparte ? { reparte } : {}), cambio: base.cambio_reparto || null };

@@ -149,7 +149,10 @@ export function rescatarSeriesFuera(estado, fecha, porId) {
       ejercicios.push(deCopia ? structuredClone(deCopia) : desdeLoAnotado(id, estado.registro[fecha][id], porId?.get(id), ejercicios.length));
     }
   }
-  ejercicios.forEach((e, i) => { e.orden = i; });
+  // Un ejercicio de superserie que vuelve sin su pareja se hace como series normales, con el descanso de su vuelta (el
+  // mismo error del descanso en 0 del PR 83, por este camino; auditoría, 14 de diciembre de 2026).
+  const v = vueltas([...copias.flatMap(d => d.ejercicios || []), ...dia.ejercicios]), g = grupos(ejercicios);
+  ejercicios.forEach((e, i) => { e.orden = i; if (e.superserie && !g[i]) soltar(e, v.get(e.superserie)); });
   // Con la copia vuelve también el nombre y lo demás de ese día (era la sesión que se estaba haciendo).
   return { plan: conDia(estado.plan, { ...structuredClone(completa || dia), ejercicios }), ids, desdeCopia: Boolean(completa) };
 }

@@ -2,8 +2,9 @@
 // El borrador vive en las respuestas (respuestas.ciclo_siguiente), así viaja con la cuenta y el respaldo como el resto
 // del perfil. Se aplica recién al armar el bloque siguiente, que la persona confirma con un botón (AGENTS.md, regla 10).
 
-import { esDiaExtra } from './agenda.js';
+import { esDiaExtra, diaSemana } from './agenda.js';
 import { fraseFirmes, conFraseFirmes } from './sesion-opcional.js';
+import { diasQueQuedan } from './bloque-siguiente.js';
 
 /** Lo que el borrador puede cambiar del perfil. */
 export const CAMPOS_CICLO = ['musculos_prioridad', 'dias_meta', 'duracion_min', 'rotacion', 'cambios_ejercicios'];
@@ -163,7 +164,9 @@ export function rehacerDesde(actual, nuevo, desde) {
     for (const d of dias) {
       const par = pareja.get(d);
       if (!par) continue;
-      for (const k of ['plantilla', 'foco', 'racional', 'calentamiento', 'estiramiento', 'cardio']) if (par[k] !== undefined) d[k] = structuredClone(par[k]);
+      // El lugar y lo demás del día van con sus ejercicios: con otro lugar, los ejercicios nuevos son de ese lugar
+      // (auditoría, 14 de diciembre de 2026; antes el día seguía diciendo el lugar de antes).
+      for (const k of ['plantilla', 'foco', 'racional', 'calentamiento', 'estiramiento', 'cardio', 'lugar', 'tipo', 'nota_cardio']) if (par[k] !== undefined) d[k] = structuredClone(par[k]);
       if (mandaPerfil && par.firme !== undefined) d.firme = par.firme;
       d.ejercicios = structuredClone(par.ejercicios);
       cambiados++;
@@ -207,6 +210,43 @@ export function repartirDesde(actual, nuevo, desde) {
   if (nuevo.justificacion) plan.justificacion = nuevo.justificacion.replace(/Plan de \d+ semanas/, `Plan de ${actual.semanas} semanas`)
     .replace(/La semana \d+ es de descarga/, `La semana ${actual.semana_descarga} es de descarga`);
   return cambiados ? { plan, cambiados } : null;
+}
+
+/** Los días de la semana de una semana típica del plan (la combinación que más se repite), como texto: '1,3,5'. */
+function diasTipicos(plan) {
+  const porSemana = new Map();
+  for (const d of plan?.dias || []) if (d.semana && d.semana !== plan.semana_descarga && d.ejercicios?.length && !esDiaExtra(d)) porSemana.set(d.semana, [...(porSemana.get(d.semana) || []), diaSemana(d.fecha)]);
+  const veces = new Map();
+  for (const xs of porSemana.values()) { const k = [...new Set(xs)].sort().join(); veces.set(k, (veces.get(k) || 0) + 1); }
+  return [...veces].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+
+/**
+ * Si el plan nuevo entrena otros días de la semana con la misma cantidad (lunes, miércoles y viernes pasan a martes,
+ * jueves y sábado). rehacerDesde empareja sesión con sesión y deja las fechas de antes: con otros días, corresponde
+ * repartir de nuevo (repartirDesde), como cuando cambia la cantidad (auditoría, 14 de diciembre de 2026).
+ */
+export const cambianLosDiasDeLaSemana = (actual, nuevo) => {
+  const a = diasTipicos(actual), b = diasTipicos(nuevo);
+  return Boolean(a && b && a !== b);
+};
+
+/**
+ * Lo que queda de esta semana (de hoy al día antes de `desde`) revisado contra las respuestas nuevas, como al armar un
+ * plan nuevo (nucleo/bloque-siguiente.js, diasQueQuedan): sale lo que carga una zona recién lesionada, lo que la persona
+ * evita y lo que no tiene equipo. Rehacer a mitad de bloque solo cambia desde el lunes, y sin esto el press del viernes
+ * seguía con el hombro recién lesionado (auditoría, 14 de diciembre de 2026). Un día que casi nunca puede solo saca una
+ * sesión si se marcó recién (noPuedoAntes, regla 11). No cambia lo que recibe.
+ * @returns {{plan, descartados: any[], quitados: any[]}}
+ */
+export function revisarHastaElLunes(plan, hoy, desde, ctx) {
+  const r = diasQueQuedan(plan, { inicio: desde }, hoy, { ...ctx, noPuedoAntes: ctx?.noPuedoAntes ?? ctx?.respuestas?.dias_no_puedo ?? [] });
+  // Solo cambian los días a los que se les quitó algo: los demás quedan tal cual (sin renumerar ni tocar la reserva).
+  const tocados = new Set(r.quitados.map(x => x.fecha));
+  const revisados = new Map(r.dias.filter(d => tocados.has(d.fecha)).map(d => [d.fecha, d]));
+  const fuera = new Set(r.descartados.map(x => x.fecha));
+  const dias = plan.dias.filter(d => !fuera.has(d.fecha)).map(d => (revisados.has(d.fecha) ? { ...revisados.get(d.fecha), semana: d.semana } : structuredClone(d)));
+  return { plan: { ...structuredClone(plan), dias }, descartados: r.descartados, quitados: r.quitados };
 }
 
 /** Sesiones de una semana típica del plan: la cantidad que más se repite entre las semanas que no son de descarga. */

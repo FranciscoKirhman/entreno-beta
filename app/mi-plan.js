@@ -19,7 +19,7 @@ import { macroActual, planBloqueSiguiente, resumenCambiosCicloHtml, lunesDesde, 
 import { abrirArmarBloque } from './armar-bloque.js';
 import { semanaDe, aplicarFase } from '../nucleo/ciclos.js';
 import { bloqueSiguienteDisponible, bloquePorEmpezar } from '../nucleo/bloque-siguiente.js';
-import { estadoDelPlan } from '../nucleo/registrado.js';
+import { estadoDelPlan, enParte } from '../nucleo/registrado.js';
 import { generarPlan, volumenSemanal, NOMBRE_ZONA } from '../nucleo/motor-plan.js';
 import { minutosDe } from './ritmo.js';
 import { cardioGuardado } from '../nucleo/cardio.js';
@@ -268,7 +268,7 @@ function sesionHtml(d, estado, pasada, quietas = null) {
   // con "Cambiar de día", que muestra los días y pide el sí (app/cambios-ui.js).
   const ordenable = !pasada && quietas && d.fecha >= hoy() && !quietas.has(d.fecha);
   const hecha = HECHA.includes(estado?.t);
-  const chip = pasada ? ESTADO_PASADA[estado?.t] || 'No se hizo' : esHoy ? 'Hoy' : d.firme === false ? 'Opcional' : '';
+  const chip = pasada ? (enParte(estado?.parte) ? `Hecha en parte, ${Math.round(estado.parte * 100)}%` : ESTADO_PASADA[estado?.t] || 'No se hizo') : esHoy ? 'Hoy' : d.firme === false ? 'Opcional' : '';
   const clase = pasada ? (hecha ? 'hecha' : 'falta') : esHoy ? 'hoy' : '';
   const accion = pasada ? (estado?.sesion?.id ? `<button type="button" class="enlace" data-mp-resumen="${esc(estado.sesion.id)}">Ver lo que hiciste</button>` : '')
     : ordenable || esHoy ? `<span class="mp-acciones">${ordenable ? `<button type="button" class="enlace" data-mp-mover="${esc(d.fecha)}">Cambiar de día</button>` : ''}${esHoy ? '<button type="button" class="enlace" data-mp-hoy>Ir a la sesión</button>' : ''}</span>` : '';

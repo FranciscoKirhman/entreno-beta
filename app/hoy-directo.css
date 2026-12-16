@@ -133,6 +133,7 @@ body:has(#pantalla-pasos) .acciones-sesion{visibility:hidden}
 /* La tabla conserva seis columnas y todos sus controles tienen al menos 44 px. */
 #vista-hoy .cab-series,#vista-hoy .serie{grid-template-columns:44px minmax(0,1fr) 56px 46px 44px 44px;gap:5px}
 #vista-hoy .tabla-series.seg .cab-series,#vista-hoy .serie.seg{grid-template-columns:44px minmax(0,1fr) 72px 44px 44px}
+#vista-hoy .tabla-series.seg.con-kg .cab-series,#vista-hoy .serie.seg.con-kg{grid-template-columns:44px minmax(0,1fr) 52px 60px 44px 44px}
 #vista-hoy .tabla-series.dist .cab-series,#vista-hoy .serie.dist{grid-template-columns:44px minmax(0,1fr) 56px 56px 44px}
 #vista-hoy .cab-series{font-size:12px;letter-spacing:0;min-height:44px}
 #vista-hoy .cab-rir{width:44px;min-height:44px}

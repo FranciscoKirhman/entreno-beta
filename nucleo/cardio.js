@@ -1,4 +1,4 @@
-import { articulacionesBloqueadas, cargaZonaBloqueada, tieneEquipo } from './catalogo.js';
+import { articulacionesBloqueadas, cargaZonaBloqueada } from './catalogo.js';
 import { duracionSesion } from './motor-plan.js';
 import { validarPlan } from './validador.js';
 import { tramosDeCardio } from './calentamiento.js';
@@ -60,17 +60,20 @@ export function cardioGuardado(sesion) {
   }).join(' · ');
 }
 
+/** Solo frena lo que rompe datos (regla 12 de AGENTS.md): el equipo, una zona con lesión o lo excluido van como aviso. */
 export function motivoNoCardio(cardio, ctx) {
   if (!ctx.plan?.dias?.length || ctx.plan.bloqueado) return 'Primero arma tu plan.';
   if (!cardio) return 'Esa opción no está en el banco.';
-  const dia = ctx.plan.dias.find(d => d.fecha === ctx.hoy);
-  const lugar = ctx.respuestas.lugares?.find(l => l.nombre === dia?.lugar) || ctx.respuestas.lugares?.find(l => l.principal) || ctx.respuestas.lugares?.[0];
-  if (!tieneEquipo(cardio, lugar?.equipamiento || [])) return 'No tienes este equipo en el lugar de hoy.';
-  const zonas = articulacionesBloqueadas(ctx.respuestas.lesiones || [], ctx.hoy);
-  for (const i of ctx.indicaciones || []) if (!i.hasta || i.hasta >= ctx.hoy) for (const z of i.restricciones?.zonas || []) zonas.add(z);
-  if (cargaZonaBloqueada(cardio, zonas)) return 'Carga una zona que tienes restringida.';
-  if (ctx.respuestas.prohibidos?.includes(cardio.id)) return 'Lo excluiste en tu perfil.';
   return null;
+}
+
+/** El aviso de un cardio que carga una zona con lesión o indicación vigente (fuerte), o null. */
+export function avisoCardio(cardio, ctx) {
+  if (!cardio) return null;
+  const zonas = articulacionesBloqueadas(ctx.respuestas?.lesiones || [], ctx.hoy);
+  for (const i of ctx.indicaciones || []) if (!i.hasta || i.hasta >= ctx.hoy) for (const z of i.restricciones?.zonas || []) zonas.add(z);
+  if (!cargaZonaBloqueada(cardio, zonas)) return null;
+  return { tipo: 'zona', fuerte: true, texto: `${cardio.nombre} carga ${(cardio.carga_articular || []).filter(a => zonas.has(a)).join(', ')}, que tienes con lesión o indicación. Si lo haces, parte suave y para si duele.` };
 }
 
 // El ritmo (suave o moderado) no cambiaba nada en el plan y era un paso más antes de hacer cardio (Francisco, 4 de
@@ -113,7 +116,7 @@ export function editarCardio({ id, minutos, alcance = 'hoy' }, ctx) {
   const yaEstaban = new Set(validarPlan(ctx.plan, { ...ctx, edicionPersona: true }).errores.map(clave));
   const nuevos = validarPlan(plan, { ...ctx, edicionPersona: true }).errores.filter(e => !yaEstaban.has(clave(e)));
   if (nuevos.length) return { error: nuevos.map(e => e.mensaje).join(' ') };
-  return { plan, texto: dia?.cardio ?? null, minutosSesion: dia ? duracionSesion(dia) : null, tiempo: ctx.derivados?.duracion_min ?? null, dias: proximos.length,
+  return { plan, texto: dia?.cardio ?? null, aviso: id === null ? null : avisoCardio(cardio, ctx), minutosSesion: dia ? duracionSesion(dia) : null, tiempo: ctx.derivados?.duracion_min ?? null, dias: proximos.length,
     ...(adelante ? { cardioFijo: id === null ? null : { id, nombre: cardio.nombre, minutos } } : {}) };
 }
 
@@ -128,7 +131,7 @@ export function cardioEnFechas({ id, minutos, fechas }, ctx) {
   const texto = id === null ? null : textoCardio(cardio, Math.min(CARDIO_MAX_MINUTOS, minutos));
   const plan = structuredClone(ctx.plan), dias = plan.dias.filter(d => fechas.includes(d.fecha) && (d.cardio || null) !== texto);
   for (const d of dias) d.cardio = texto;
-  return { plan, cambio: dias.length > 0 };
+  return { plan, cambio: dias.length > 0, aviso: id === null ? null : avisoCardio(cardio, ctx) };
 }
 
 /** El texto del cardio sin el ritmo que traían los planes viejos ("a ritmo suave"): el ritmo no se pide (Francisco, 4 de diciembre de 2026). */

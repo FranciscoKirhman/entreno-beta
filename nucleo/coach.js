@@ -14,7 +14,7 @@ import { contextoDolor } from './dolor.js';
 import { planDeCuidado } from './cuidado.js';
 import { reconocer } from './importar-plan.js';
 import { articulacionesBloqueadas, esAsistido } from './catalogo.js';
-import { duracionEstimada, cargaSugerida, registrosParaCarga, lugaresDe, incrementoPara } from './motor-plan.js';
+import { duracionEstimada, cargaSugerida, registrosParaCarga, lugaresDe, incrementoPara, medidaDe, prescripcion } from './motor-plan.js';
 import { conFatigaDe } from './fatiga-sesion.js';
 import { reservaAlCambiar } from './reserva-minima.js';
 import { alternativasNoHecha, alternativaEnFecha, fechasLibres, fechaEscrita, semanaDe, firma, diaCorto, calendarioNoHecha } from './sin-registro.js';
@@ -346,7 +346,10 @@ export function calcularCambio(accion, ctx) {
       // La reserva es la del ejercicio nuevo: no hereda un "al fallo" que no le sirve (nucleo/reserva-minima.js).
       for (const x of dias) x.ejercicios = conFatigaDe(x.ejercicios.map(e => {
         if (e.ejercicio_id !== accion.de) return e;
-        const nuevoE = { ...e, ejercicio_id: ej.id, nombre: ej.nombre, carga_kg: null, rir: reservaAlCambiar(e.rir, ej) };
+        // Si se mide distinto (repeticiones por segundos), toma el rango y la unidad del nuevo y conserva las series.
+        const otraMedida = medidaDe(indice.porId.get(accion.de) || ej) !== medidaDe(ej);
+        const medida = otraMedida ? (({ reps_min, reps_max, unidad }) => ({ reps_min, reps_max, unidad }))(prescripcion(ej, e.prioridad || 3, { rir_objetivo: { compuestos: 2, aislamiento: 2 }, rir_minimo: 0, ...(ctx.derivados || {}) })) : {};
+        const nuevoE = { ...e, ...medida, ejercicio_id: ej.id, nombre: ej.nombre, carga_kg: null, rir: reservaAlCambiar(e.rir, ej) };
         nuevoE.carga_kg = cargaSugerida({ e: nuevoE, ej, registros: registrosParaCarga(ctx.historial || [], ej.id, x.fecha), lugar: lugarDe(x) });
         nuevoE.nota = nuevoE.carga_kg != null ? `Cambiado: el peso sale de tu historial con ${ej.nombre}, para estas repeticiones y esta reserva.` : 'Cambiado. Elige un peso con la misma reserva.';
         return nuevoE;
@@ -354,7 +357,7 @@ export function calcularCambio(accion, ctx) {
       const carga = dias[0]?.ejercicios.find(e => e.ejercicio_id === ej.id)?.carga_kg;
       // "Desde hoy en adelante" también vale para los planes nuevos: la app lo anota en las respuestas
       // (nucleo/reemplazos-fijos.js), así el bloque siguiente no devuelve el ejercicio que se sacó.
-      return { plan: nuevo, ir: 'hoy', ...(adelante ? { reemplazoFijo: { de: accion.de, a: ej.id } } : {}), propone: `Cambiaría ${de} por ${ej.nombre}, con las mismas series y repeticiones${carga != null ? ` y ${String(carga).replace('.', ',')} kg según tu historial` : ''}.`, hecho: adelante ? `Listo: ${ej.nombre} en vez de ${de} desde hoy (${dias.length} ${dias.length === 1 ? 'sesión' : 'sesiones'}).` : `Listo: hoy ${ej.nombre} en vez de ${de}.` };
+      return { plan: nuevo, ir: 'hoy', ...(adelante ? { reemplazoFijo: { de: accion.de, a: ej.id } } : {}), propone: `Cambiaría ${de} por ${ej.nombre}, con las mismas series${medidaDe(indice.porId.get(accion.de) || ej) !== medidaDe(ej) ? `, ajustadas a ${({ seg: 'segundos', reps: 'repeticiones', m: 'metros' })[medidaDe(ej)] || 'su medida'}` : ' y repeticiones'}${carga != null ? ` y ${String(carga).replace('.', ',')} kg según tu historial` : ''}.`, hecho: adelante ? `Listo: ${ej.nombre} en vez de ${de} desde hoy (${dias.length} ${dias.length === 1 ? 'sesión' : 'sesiones'}).` : `Listo: hoy ${ej.nombre} en vez de ${de}.` };
     }
     case 'quitar_zona_hoy': {
       const toda = accion.alcance === 'semana';
