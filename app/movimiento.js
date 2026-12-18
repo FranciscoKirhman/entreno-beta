@@ -210,3 +210,37 @@ export function dibujarGraficos(raiz) {
     observador.observe(g);
   }
 }
+
+/**
+ * La marca de lo elegido (la píldora de la semana, el anillo del día) se desliza desde donde estaba hasta el botón
+ * nuevo y se pasa apenas antes de quedar. Las pantallas se vuelven a dibujar enteras, así que se recuerda dónde quedó
+ * cada marca (por `clave`) y se anima desde ahí si el cambio es reciente. Con movimiento reducido no hay marca: queda el
+ * estilo de siempre del botón elegido. El contenedor tiene que estar posicionado (position:relative).
+ * @param contenedor  la fila o la grilla
+ * @param elegido     el botón elegido (o null)
+ * @param clave       qué marca es, para recordar dónde quedó
+ * @param clase       clase de la marca (su estilo va en el CSS de cada pantalla)
+ * @param margen      cuánto sobresale la marca del botón, por lado (el anillo del día)
+ * @param color       la marca toma el color del texto del botón elegido
+ */
+const marcas = new Map();
+export function deslizarMarca(contenedor, elegido, { clave, clase = 'pildora', margen = 0, color = false } = {}) {
+  if (!contenedor) return;
+  contenedor.querySelector(`:scope > .${clase}`)?.remove();
+  if (!elegido || sinMovimiento()) { marcas.delete(clave); contenedor.classList.remove('con-pildora'); return; }
+  const r = { x: elegido.offsetLeft - margen, y: elegido.offsetTop - margen, w: elegido.offsetWidth + 2 * margen, h: elegido.offsetHeight + 2 * margen };
+  const caja = c => ({ transform: `translate(${c.x}px, ${c.y}px)`, width: `${c.w}px`, height: `${c.h}px` });
+  const marca = document.createElement('i');
+  marca.className = clase;
+  marca.setAttribute('aria-hidden', 'true');
+  Object.assign(marca.style, caja(r));
+  if (color) marca.style.color = getComputedStyle(elegido).color;
+  // Al final: con el mismo z-index, se pinta sobre el fondo de los demás botones y bajo su texto.
+  contenedor.append(marca);
+  contenedor.classList.add('con-pildora');
+  const antes = marcas.get(clave), ahora = performance.now();
+  marcas.set(clave, { ...r, t: ahora });
+  if (antes && ahora - antes.t < 5000 && (antes.x !== r.x || antes.y !== r.y || antes.w !== r.w)) {
+    marca.animate([caja(antes), caja(r)], { duration: 380, easing: 'cubic-bezier(.3,1.35,.5,1)' });
+  }
+}

@@ -58,7 +58,7 @@ import { tecnicaDe } from '../nucleo/ficha.js';
 import { sumarDias } from '../nucleo/agenda.js';
 import { senalesSobrecarga } from '../nucleo/sobrecarga.js';
 import { actualizarPantalla } from './pantalla.js';
-import { abrirHoja } from './hoja.js';
+import { abrirHoja, abrirMenu } from './hoja.js';
 import { grupos, unir, separar, deshacer, copiarSuperseries, despuesDeSerie, etiquetaSuperserie } from '../nucleo/superseries.js';
 import { icono } from './iconos.js';
 import { miniatura } from './imagenes.js';
@@ -2377,9 +2377,10 @@ function enlazar(ir, dia) {
     const g = grupos(dia.ejercicios)[k];
     const desc = g ? descansoVuelta(dia.ejercicios, g, dia) : descansoDe(e, k, dia);
     // Trece opciones juntas no se leen (informe del usuario nuevo, 6 dic 2026): tres grupos cortos. Las notas y lo que
-    // quita el ejercicio van en una opción cada uno; los videos están en Cómo se hace.
-    abrirHoja({
-      titulo: nombreDe(e), volver: b,
+    // quita el ejercicio van en una opción cada uno; los videos están en Cómo se hace. El menú nace del ⋯ que se tocó
+    // (app/hoja.js, abrirMenu), y también sus submenús; solo la explicación larga sigue en una hoja.
+    abrirMenu({
+      titulo: nombreDe(e), desde: b,
       opciones: [
         ...(ej ? [{ grupo: 1, valor: 'historial', icono: icono('grafico'), nombre: 'Ver historial' }] : []),
         ...(ej ? [{ grupo: 1, valor: 'cambiar', icono: icono('cambiar'), nombre: 'Reemplazar ejercicio' }] : []),
@@ -2391,7 +2392,7 @@ function enlazar(ir, dia) {
         { grupo: 3, valor: 'quitar', icono: icono('basurero'), nombre: 'Quitar ejercicio', peligro: true },
       ],
       alElegir: function elegir(v) {
-        if (v === 'mas') abrirHoja({ titulo: nombreDe(e), volver: b, opciones: [
+        if (v === 'mas') abrirMenu({ titulo: nombreDe(e), desde: b, opciones: [
           { valor: 'calentar', icono: icono('fuego'), clase: 'tipo-calentamiento', nombre: 'Agregar series de calentamiento' },
           ...(ej ? [{ valor: 'superserie', icono: icono('cadena'), nombre: g ? `Superserie ${g.letra}: cambiar o sacar` : 'Agregar a superserie' }] : []),
           ...(ej && porReps(e) ? [{ valor: 'prioriza', icono: icono('objetivo'), nombre: 'Si no me salen las repeticiones' }] : []),
@@ -2404,7 +2405,7 @@ function enlazar(ir, dia) {
         else if (v === 'discos') calculadoraDiscos(e, k, b);
         else if (v === 'notas') {
           if (!ej) return abrirComoTeFue(e, id, b);
-          abrirHoja({ titulo: 'Notas', volver: b, opciones: [
+          abrirMenu({ titulo: 'Notas', desde: b, opciones: [
             { valor: 'como', icono: icono('lapiz'), nombre: 'Cómo te fue hoy', detalle: 'Queda en esta sesión' },
             { valor: 'fija', icono: icono('lapiz'), nombre: E.notasFijas?.[e.ejercicio_id] ? 'Editar mi nota fija' : 'Nota fija', detalle: 'Aparece siempre que hagas este ejercicio' },
           ], alElegir: x => (x === 'fija' ? editarNotaFija(e, b) : abrirComoTeFue(e, id, b)) });
@@ -2415,7 +2416,7 @@ function enlazar(ir, dia) {
         else if (v === 'quitar') {
           const soloHoy = () => proponerEdicion({ tipo: 'quitar', ejercicio: id }, { volver: b, alCambiar: repintar });
           if (!ej) return soloHoy();
-          abrirHoja({ titulo: `Quitar ${nombreDe(e)}`, volver: b, opciones: [
+          abrirMenu({ titulo: `Quitar ${nombreDe(e)}`, desde: b, opciones: [
             { valor: 'hoy', icono: icono('basurero'), nombre: 'Solo de esta sesión' },
             { valor: 'nunca', icono: icono('cerrar'), clase: 'quitar', nombre: 'No volver a hacerlo', detalle: 'Lo cambio por otro desde hoy', peligro: true },
           ], alElegir: x => (x === 'nunca' ? noVolver(e, b) : soloHoy()) });

@@ -40,6 +40,8 @@ import { prepararDictado, dictadoDisponible } from './dictado.js';
 import { paraIADictado } from '../nucleo/dictado.js';
 // Propuestas recién aceptadas: la próxima vez que se pintan, su visto se dibuja (una sola vez).
 const aplicadasRecien = new WeakSet();
+// La respuesta que acaba de llegar aparece subiendo un poco y aclarándose, una sola vez (coach.css, .llega).
+const llegadasRecien = new WeakSet();
 
 const borradores = new WeakMap(), decisiones = new WeakSet();
 let consultaActual = null, limpiarRedaccion = () => {}, irActual = null, estadoChatTexto = null, pidiendoIdeas = null;
@@ -98,6 +100,7 @@ function aplicarRespuesta(pendiente, ia) {
   const i = E.chat.indexOf(pendiente);
   const mensaje = { rol: 'coach', t: Date.now(), ...(persona?.ejercicio_ids ? { ejercicio_ids: persona.ejercicio_ids } : {}), texto: ia.texto || 'Listo.', propuesta: ia.propuesta || null, opciones: ia.propuesta ? confirmarIA(ia.propuesta.id) : ia.opciones || null, sugerencias: ia.sugerencias || null, enlace: ia.enlace || null, ...(persona?.sesionId ? { sesionId: persona.sesionId } : {}) };
   if (i >= 0) E.chat.splice(i, 1, mensaje); else E.chat.push(mensaje);
+  llegadasRecien.add(mensaje);
   if (!$('vista-coach')?.isConnected) { E.chatSinLeer = true; marcarNovedadCoach(); }
   guardar(); avisoChat(); pintarChat();
   procesarColaCoach();
@@ -1016,7 +1019,8 @@ function calendarioChatHtml(cal, i, activo) {
 function burbuja(m, i) {
   // Lo que pasó (un cambio con las herramientas, deshacerlo): una línea gris centrada, con Deshacer si vale.
   if (m.sistema) return `<p id="mensaje-chat-${i}" tabindex="-1" class="linea-sistema">${esc(m.texto)}${m.deshacer ? ' · <button type="button" data-deshacer>Deshacer</button>' : ''}</p>`;
-  if (m.pendiente) return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja coach"><span class="escribiendo" role="status" aria-label="${esc(nombreAsistente())} está escribiendo"><i></i><i></i><i></i></span></div>`;
+  // Mientras piensa: la forma de una respuesta, con líneas grises que brillan (no tres puntos), para que se note que viene texto.
+  if (m.pendiente) return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja coach esqueleto-coach"><span class="esqueleto" role="status" aria-label="${esc(nombreAsistente())} está escribiendo"><i></i><i></i><i></i></span></div>`;
   const opciones = opcionesMensaje(m), ocupada = decisiones.has(m);
   // semana: cómo quedaría (o quedó) la semana, día por día, con lo que cambia marcado.
   const calendario = m.calendario?.dias?.length ? calendarioChatHtml(m.calendario, i, Boolean(m.opciones?.length)) : '';
@@ -1030,7 +1034,7 @@ function burbuja(m, i) {
   const cabeza = sobre || etiqueta ? `${sobre}${etiqueta ? `<span class="tipo-mensaje">${icono(m.tipo === 'revision' || m.tipo === 'descarga' || m.tipo === 'semana_a_medias' || m.tipo === 'pausa' ? 'calendario' : m.tipo === 'sesion' ? 'pesa' : 'lapiz', 'icono icono-chico')} ${etiqueta}${m.porEnviar ? ` · ${esperaTexto()}` : ''}</span>` : ''}` : '';
   // Lo escrito sin señal: el mensaje queda a la vista, más tenue, con "En espera" debajo.
   const espera = m.porEnviar && !etiqueta ? `<span class="estado-envio">En espera · ${esperaTexto()}</span>` : '';
-  return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja ${m.rol}${etiqueta ? ' automatico' : ''}${espera ? ' en-espera' : ''}${m.propuesta ? ' con-propuesta' : ''}">${cabeza}<div class="texto-chat">${m.rol === 'coach' || etiqueta ? textoRico(m.texto, { conservarGuiones: m.rol !== 'coach' }) : esc(m.texto)}${m.enlace ? ` <a class="enlace" href="${esc(m.enlace)}" target="_blank" rel="noopener">Ver videos</a>` : ''}</div>${m.rol === 'coach' ? mencionadosHtml(m.texto) : ''}${calendario}${semana}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado, recien: aplicadasRecien.delete(m) }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${m.rol === 'coach' && i === E.chat.length - 1 && E.chat[i - 1]?.porVoz ? `<div class="voz-acciones" role="group" aria-label="Responder"><button type="button" class="boton secundario" data-voz-otro>${icono('microfono', 'icono icono-chico')} Otro audio</button><button type="button" class="boton secundario" data-voz-escribir>${icono('lapiz', 'icono icono-chico')} Escribir</button></div>` : ''}${m.deshacer ? '<button type="button" class="enlace deshacer-chat" data-deshacer>Deshacer</button>' : ''}${m.sugerencias?.length && i === E.chat.length - 1 ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia">${esc(x)}</button>`).join('')}</div>` : ''}</div>${espera}`;
+  return `<div id="mensaje-chat-${i}" tabindex="-1" class="burbuja ${m.rol}${llegadasRecien.delete(m) ? ' llega' : ''}${etiqueta ? ' automatico' : ''}${espera ? ' en-espera' : ''}${m.propuesta ? ' con-propuesta' : ''}">${cabeza}<div class="texto-chat">${m.rol === 'coach' || etiqueta ? textoRico(m.texto, { conservarGuiones: m.rol !== 'coach' }) : esc(m.texto)}${m.enlace ? ` <a class="enlace" href="${esc(m.enlace)}" target="_blank" rel="noopener">Ver videos</a>` : ''}</div>${m.rol === 'coach' ? mencionadosHtml(m.texto) : ''}${calendario}${semana}${m.propuesta ? propuestaChatHtml({ ...m.propuesta, estado: m.estadoPropuesta || m.propuesta.estado, recien: aplicadasRecien.delete(m) }) : ''}${opciones?.length ? opcionesHtml(opciones, i, ocupada) : ''}${m.rol === 'coach' && i === E.chat.length - 1 && E.chat[i - 1]?.porVoz ? `<div class="voz-acciones" role="group" aria-label="Responder"><button type="button" class="boton secundario" data-voz-otro>${icono('microfono', 'icono icono-chico')} Otro audio</button><button type="button" class="boton secundario" data-voz-escribir>${icono('lapiz', 'icono icono-chico')} Escribir</button></div>` : ''}${m.deshacer ? '<button type="button" class="enlace deshacer-chat" data-deshacer>Deshacer</button>' : ''}${m.sugerencias?.length && i === E.chat.length - 1 ? `<div class="chips respuestas-rapidas" role="group" aria-label="Respuestas rápidas">${m.sugerencias.map(x => `<button type="button" class="sugerencia">${esc(x)}</button>`).join('')}</div>` : ''}</div>${espera}`;
 }
 
 /**
@@ -1151,6 +1155,7 @@ async function enviar(texto, ir, archivo = null, { existente = null } = {}) {
       completada = !ia.requiere_ia && !ia.requiere_permiso && !ia.motivo;
       const pidePermiso = ia.requiere_permiso ? { app: true, opciones: [{ etiqueta: 'Activar el chat y enviar', accion: { tipo: 'activar_chat', consulta: persona.consulta } }] } : {};
       E.chat.splice(E.chat.indexOf(persona) + 1, 0, { rol: 'coach', t: Date.now(), ...(persona.ejercicio_ids ? { ejercicio_ids: persona.ejercicio_ids } : {}), texto: ia.texto || r.texto, propuesta: ia.propuesta || null, opciones: ia.propuesta ? confirmarIA(ia.propuesta.id) : ia.opciones || null, sugerencias: ia.sugerencias || null, enlace: ia.enlace || null, ...(persona.sesionId ? { sesionId: persona.sesionId } : {}), ...pidePermiso });
+      llegadasRecien.add(E.chat[E.chat.indexOf(persona) + 1]);
       if (!enVista()) { E.chatSinLeer = true; marcarNovedadCoach(); }
       else if (ia.requiere_permiso) revisarEstadoChat(ir);
     } catch (e) {

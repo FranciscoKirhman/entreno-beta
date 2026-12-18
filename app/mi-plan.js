@@ -42,6 +42,7 @@ import { aplicarOpcion } from '../nucleo/coach.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { sinMovimiento, destacar } from './movimiento.js';
+import { avanceEnBoton } from './boton-avance.js';
 import { entrenadorHtml, enlazarEntrenador } from './entrenador-alumno.js';
 
 const mayus = t => (t ? t[0].toUpperCase() + t.slice(1) : t);
@@ -118,7 +119,7 @@ export function vistaMiPlan(ir, extra = {}) {
   raiz.querySelector('[data-mp-pasadas]')?.addEventListener('click', () => { verPasadas = !verPasadas; repintar(); });
   raiz.querySelectorAll('[data-mp-resumen]').forEach(b => b.onclick = () => ir('resumen', { id: b.dataset.mpResumen, desde: 'miplan' }));
   raiz.querySelectorAll('[data-mp-hoy]').forEach(b => b.onclick = () => ir('hoy', { sesion: true }));
-  raiz.querySelectorAll('[data-mp-rehacer]').forEach(b => b.onclick = () => armarPlanFn?.());
+  raiz.querySelectorAll('[data-mp-rehacer]').forEach(b => b.onclick = () => armarPlanFn?.({ alAvanzar: avanceEnBoton(b) }));
   raiz.querySelectorAll('[data-mp-mover]').forEach(b => b.onclick = () => elegirDiaPara(b.dataset.mpMover, { volver: b, alCambiar: repintar }));
   raiz.querySelector('[data-mp-deshacer]')?.addEventListener('click', () => deshacerOrden(repintar));
   raiz.querySelectorAll('details.mp-sem .mp-sesiones').forEach(lista => enlazarOrdenSesiones(lista, { alCorrer: rotularLugares, alSoltar: orden => guardarOrden(lista, orden, repintar) }));
@@ -441,7 +442,7 @@ export function configurarMiPlan({ armarPlan }) { armarPlanFn = armarPlan; }
 
 function enlazarAjustes(ir, raiz) {
   const aSeccion = id => { E.seccionPerfil = id; E.seccionDesde = 'miplan'; guardar(); ir('seccion'); };
-  raiz.querySelectorAll('[data-mp-rehacer]').forEach(b => b.onclick = () => armarPlanFn?.());
+  raiz.querySelectorAll('[data-mp-rehacer]').forEach(b => b.onclick = () => armarPlanFn?.({ alAvanzar: avanceEnBoton(b) }));
   raiz.querySelectorAll('[data-mp-mover]').forEach(b => b.onclick = () => elegirDiaPara(b.dataset.mpMover, { volver: b, alCambiar: repintar }));
   raiz.querySelector('[data-mp-deshacer]')?.addEventListener('click', () => deshacerOrden(repintar));
   raiz.querySelectorAll('details.mp-sem .mp-sesiones').forEach(lista => enlazarOrdenSesiones(lista, { alCorrer: rotularLugares, alSoltar: orden => guardarOrden(lista, orden, repintar) }));

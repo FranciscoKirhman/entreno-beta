@@ -314,6 +314,29 @@ body.con-descanso main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 170
 .opcion-hoja .ayuda[aria-expanded="true"]{background:var(--accent-soft);color:var(--accent)}
 .explicacion{margin:0;padding:0 16px 14px 52px;color:var(--ink-muted)}
 @media (prefers-reduced-motion:reduce){.hoja,.hoja-fondo{transition:none}}
+/* Menú flotante (app/hoja.js, abrirMenu): nace del botón que se tocó. El velo es transparente y cierra al tocar afuera. */
+.menu-velo{position:fixed;inset:0;z-index:20}
+.menu-velo.cerrando{pointer-events:auto}
+.menu-flotante{position:fixed;width:230px;max-width:calc(100vw - 16px);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border-radius:14px;
+  box-shadow:0 10px 30px rgba(0,0,0,.25),0 0 0 .5px var(--border);transform:scale(.4);opacity:0;
+  transition:transform .32s cubic-bezier(.3,1.35,.5,1),opacity .18s ease-out}
+.menu-flotante:focus{outline:none}
+.menu-velo.abierto .menu-flotante{transform:none;opacity:1}
+.menu-velo.cerrando .menu-flotante{transform:scale(.92);opacity:0;transition:transform .14s ease-in,opacity .14s ease-in}
+.menu-opcion{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 14px;border:0;border-top:.5px solid var(--line);background:none;color:var(--ink);text-align:left;font-size:16px;cursor:pointer}
+.menu-opcion:first-child{border-top:0}
+.menu-opcion.grupo-nuevo{border-top:6px solid var(--fill)}
+.menu-opcion:active{background:var(--fill)}
+.menu-opcion:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.menu-opcion.peligro{color:var(--critical)}
+.menu-opcion .icono-menu{display:grid;place-items:center;width:22px;min-width:22px;color:var(--accent)}
+.menu-opcion.peligro .icono-menu{color:var(--critical)}
+.menu-opcion .icono-menu.tipo-calentamiento{color:var(--warning)}
+.menu-opcion .icono-menu.quitar{color:var(--critical)}
+.menu-opcion .icono-menu .icono{width:19px;height:19px;vertical-align:0}
+.menu-textos{display:flex;flex-direction:column;gap:1px;min-width:0}
+.menu-textos small{font-size:13px;color:var(--ink-muted);line-height:1.25}
+@media (prefers-reduced-motion:reduce){.menu-flotante,.menu-velo.cerrando .menu-flotante{transition:none}}
 
 /* Unidades: botones segmentados */
 .fila-unidad{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}

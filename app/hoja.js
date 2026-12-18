@@ -6,6 +6,7 @@ import { icono } from './iconos.js';
 const SELLO = icono('visto');
 import { sinMovimiento } from './movimiento.js';
 import { retirarFondo, vigilarFondo } from '../nucleo/retirar-fondo.js';
+import { lugarMenu } from '../nucleo/lugar-menu.js';
 
 let alCerrar = null;
 
@@ -84,7 +85,7 @@ function arrastrarParaCerrar(fondo) {
  * @param volver   foco a devolver al cerrar
  */
 export function abrirHoja({ titulo, nota = '', notaOculta = false, contenido = '', opciones, alElegir, volver = null }) {
-  cerrarHoja();
+  cerrarHoja(); cerrarMenu();
   const fondo = document.createElement('div');
   fondo.id = 'hoja';
   fondo.className = 'hoja-fondo';
@@ -136,4 +137,73 @@ export function abrirHoja({ titulo, nota = '', notaOculta = false, contenido = '
   const hoja = fondo.querySelector('.hoja');
   hoja.tabIndex = -1;
   requestAnimationFrame(() => { fondo.classList.add('abierta'); hoja.focus({ preventScroll: true }); });
+}
+
+// ── Menú flotante ──
+// El ⋯ de un ejercicio abre un menú que nace del botón tocado (crece desde ahí con un pequeño rebote), en vez de una hoja
+// que sube desde abajo: el dedo no tiene que viajar y se ve de dónde salió. Mismo formato de opciones que abrirHoja.
+// Se cierra tocando afuera, con Escape o al elegir; las flechas recorren las opciones.
+let menuAlCerrar = null;
+
+export function cerrarMenu() {
+  const velo = document.getElementById('menu-flotante');
+  document.removeEventListener('keydown', teclaMenu);
+  const f = menuAlCerrar; menuAlCerrar = null;
+  if (velo) {
+    velo.removeAttribute('id');
+    velo.querySelector('.menu-flotante').inert = true;
+    velo.classList.add('cerrando');
+    velo.classList.remove('abierto');
+    if (velo.retirar) velo.retirar(); else retirarFondo(velo);
+  }
+  f?.();
+}
+
+function teclaMenu(ev) {
+  const velo = document.getElementById('menu-flotante');
+  if (!velo) return;
+  if (ev.key === 'Escape') { ev.preventDefault(); return cerrarMenu(); }
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp' && ev.key !== 'Home' && ev.key !== 'End') return;
+  ev.preventDefault();
+  const items = [...velo.querySelectorAll('[role="menuitem"]')];
+  const i = items.indexOf(document.activeElement);
+  const n = ev.key === 'Home' ? 0 : ev.key === 'End' ? items.length - 1
+    : ev.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+  items[n]?.focus();
+}
+
+/**
+ * @param desde    el botón que abre el menú (también recibe el foco al cerrar sin elegir)
+ * @param titulo   nombre del menú para el lector de pantalla
+ * @param opciones [{ valor, icono (svg de iconos.js), clase, nombre, detalle?, grupo?, peligro? }]
+ * @param alElegir (valor) => void
+ */
+export function abrirMenu({ desde, titulo = '', opciones, alElegir }) {
+  cerrarHoja(); cerrarMenu();
+  const velo = document.createElement('div');
+  velo.id = 'menu-flotante';
+  velo.className = 'menu-velo';
+  velo.innerHTML = `<div class="menu-flotante" role="menu" aria-label="${esc(titulo)}">${opciones.map((o, i) => `<button type="button" role="menuitem" class="menu-opcion${o.peligro ? ' peligro' : ''}${i && o.grupo !== opciones[i - 1].grupo ? ' grupo-nuevo' : ''}" data-elegir="${esc(o.valor)}">${o.icono ? `<span class="icono-menu ${esc(o.clase || '')}">${o.icono}</span>` : ''}<span class="menu-textos"><span>${esc(o.nombre)}</span>${o.detalle ? `<small>${esc(o.detalle)}</small>` : ''}</span></button>`).join('')}</div>`;
+  document.body.append(velo);
+  velo.retirar = vigilarFondo(velo);
+  const menu = velo.querySelector('.menu-flotante');
+  const r = desde.getBoundingClientRect();
+  const vv = window.visualViewport;
+  const pantalla = { ancho: vv?.width || window.innerWidth, alto: vv?.height || window.innerHeight };
+  const ancho = Math.min(menu.offsetWidth, pantalla.ancho - 16);
+  menu.style.maxHeight = `${pantalla.alto - 16}px`;
+  const alto = Math.min(menu.offsetHeight, pantalla.alto - 16);
+  const l = lugarMenu(r, ancho, alto, pantalla);
+  Object.assign(menu.style, { left: `${l.left}px`, top: `${l.top}px`, transformOrigin: `${l.origenX}px ${l.origenY}px` });
+  menuAlCerrar = () => desde.focus?.({ preventScroll: true });
+  velo.addEventListener('click', ev => {
+    if (velo.classList.contains('cerrando')) return;
+    const elegir = ev.target.closest('[data-elegir]');
+    if (!elegir) return cerrarMenu();
+    const v = elegir.dataset.elegir;
+    menuAlCerrar = null; cerrarMenu(); alElegir(v);
+  });
+  document.addEventListener('keydown', teclaMenu);
+  menu.tabIndex = -1;
+  requestAnimationFrame(() => { velo.classList.add('abierto'); menu.focus({ preventScroll: true }); });
 }

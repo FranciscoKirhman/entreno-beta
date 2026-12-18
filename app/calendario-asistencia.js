@@ -2,6 +2,7 @@ import { datoCambiado } from './datos-nube.js';
 import { E, guardar, esc, hoy, avisar } from './comun.js';
 import { calendarioAsistencia, cambiarAsistencia } from '../nucleo/calendario-asistencia.js';
 import { sePuedeArrastrar } from '../nucleo/arrastre-semana.js';
+import { deslizarMarca } from './movimiento.js';
 let mes = null;
 let elegida = null;
 const fechaLarga = f => new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${f}T12:00:00Z`));
@@ -101,6 +102,9 @@ export function avisarQueNoVoy(fecha, repintar) {
 /** alTocar(fecha, celda): en Semana, tocar una sesión por hacer abre sus opciones en vez del detalle de asistencia. */
 export function enlazarCalendario(repintar, { alSoltar = null, alTocar = null } = {}) {
   if (alSoltar) enlazarArrastre(alSoltar);
+  // El anillo del día elegido se desliza desde el día anterior, con el color de ese día (app/movimiento.js).
+  const grid = document.querySelector('.cal-asistencia .cal-grid');
+  deslizarMarca(grid, grid?.querySelector('.cal-dia.seleccionada'), { clave: `cal-${mes}`, clase: 'cal-marca', margen: 3, color: true });
   document.querySelectorAll('[data-cal-mes]').forEach(b => b.onclick = () => { const f = new Date(`${mes}-01T12:00:00Z`); f.setUTCMonth(f.getUTCMonth() + Number(b.dataset.calMes)); mes = f.toISOString().slice(0, 7); elegida = null; repintar(); });
   document.querySelectorAll('[data-cal-fecha]').forEach(b => b.onclick = () => { if (alTocar && b.dataset.calArrastrable != null) return alTocar(b.dataset.calFecha, b); elegida = b.dataset.calFecha; repintar(); document.querySelector(`[data-cal-fecha="${elegida}"]`)?.focus(); });
   document.querySelectorAll('[data-cal-accion]').forEach(b => b.onclick = () => {

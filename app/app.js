@@ -108,10 +108,10 @@ function rehacerPropuesto(r = null, noPuedoAntes = noPuedoDelPlan(), seguirSeman
  * reparte de nuevo; si cambió el objetivo, es un bloque nuevo, con la opción de seguir la semana; al volver de una pausa,
  * primero se aplica su regla (nucleo/pausas.js). Si igual tiene que volver al bloque 1, lo dice antes y pide el sí.
  */
-async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto = false, objetivoVisto = false, pausaVista = false, seguirSemana = false } = {}) {
+async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto = false, objetivoVisto = false, pausaVista = false, seguirSemana = false, alAvanzar = async () => {} } = {}) {
   const noPuedoAntes = noPuedoDelPlan();
   if (!repartoVisto || !reinicioVisto || !objetivoVisto || !pausaVista) {
-    const visto = { mensaje, repartoVisto, reinicioVisto, objetivoVisto, pausaVista, seguirSemana };
+    const visto = { mensaje, repartoVisto, reinicioVisto, objetivoVisto, pausaVista, seguirSemana, alAvanzar };
     let previa = null;
     try { previa = rehacerPropuesto(null, noPuedoAntes, seguirSemana); } catch { previa = null; }
     // Otro objetivo: un bloque nuevo, o seguir la semana con las sesiones del objetivo nuevo.
@@ -147,6 +147,9 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
       alElegir: x => { if (x === 'si') armarPlan({ ...visto, repartoVisto: true, reinicioVisto: true }); },
     });
   }
+  // Desde aquí se arma de verdad: el botón que lo pidió se vuelve una barra con el paso en curso (app/boton-avance.js).
+  // Cada paso espera a que se pinte, antes del trabajo pesado que sigue.
+  await alAvanzar(1);
   const estado = E, usuario = nube.usuarioId();
   // El plan de antes queda en Cambios del plan: la hoja de Rehacer dice que se puede deshacer, y antes no se podía
   // (11 de diciembre de 2026). También es el plan anterior que el motor toma en cuenta para el reparto de la semana.
@@ -161,6 +164,7 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
   if (nv.sube) { r.nivel_ganado = nv.alcanzado; mensaje = `Subiste a nivel ${nv.alcanzado}. ${mensaje || ''}`.trim(); }
   // Con un plan vigente, Rehacer sigue en la temporada (nucleo/rehacer-plan.js): el mismo bloque si todavía no parte,
   // desde el lunes a mitad de bloque (quedan el bloque, su fase y sus fechas) o el bloque siguiente en la última semana.
+  await alAvanzar(2);
   const p = anterior ? rehacerPropuesto(r, noPuedoAntes, seguirSemana) : null;
   if (p && p.camino !== 'nuevo') {
     // cambiarPlan guarda su propia copia del plan de antes: no dos.
@@ -177,11 +181,14 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
       : p.sig ? `Bloque ${p.sig.n} ${p.camino === 'elegir' ? 'rehecho' : 'armado'}: ${p.sig.nombre.toLowerCase()}. Parte el ${fechaCorta(p.plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`
         : `Plan rehecho: parte el ${fechaCorta(p.plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`;
     if (p.camino !== 'mitad') mostrarSemana(1);
+    await alAvanzar(3);
     // Si hoy ya anotaste series, tu sesión de hoy se junta con la nueva y no se esconde nada (como al sincronizar).
     p.plan = planAlSincronizar(p.plan, E).plan;
+    await alAvanzar(4);
     const aviso = await cambiarPlan(p.plan, `${mensaje ? `${mensaje} ` : ''}${texto}`, nube);
     if (aviso) avisarAhora(aviso);
     if (p.camino !== 'mitad' && E === estado && E.plan === p.plan) bloqueElegido();
+    await alAvanzar('listo');
     return ir('plan', { nuevo: true });
   }
   E.semana = 1; E.mensaje = mensaje; E.paso = 0;
@@ -192,14 +199,17 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
       if (E !== estado || nube.usuarioId() !== usuario) return;
       const res = await nube.generarPlan();
       if (E !== estado || nube.usuarioId() !== usuario) return;
+      await alAvanzar(3);
       const plan = await nube.cargarPlan();
       if (E !== estado || nube.usuarioId() !== usuario) return;
+      await alAvanzar(4);
       // Como al sincronizar: si hoy ya anotaste series, tu sesión de hoy se junta con la del plan nuevo y no se esconde
       // nada (nucleo/plan-al-sincronizar.js; antes el plan de la cuenta entraba tal cual, auditoría 14 de diciembre de 2026).
       const junto = plan ? planAlSincronizar(conPropios(plan, E.plan), E) : null;
       if (junto) { E.plan = junto.plan; E.retirados = junto.retirados; E.planBase = plan.id; } else E.plan = plan;
       E.mensaje = [mensaje, ...(res.notas || [])].filter(Boolean).join(' ') || null;
       guardar();
+      await alAvanzar('listo');
       return ir('plan', { nuevo: true });
     } catch (e) {
       if (E !== estado || nube.usuarioId() !== usuario) return;
@@ -211,13 +221,17 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
   // cae en un día recién marcado (noPuedoAntes), como en el servidor: antes, sin señal, se quitaban las sesiones de los
   // días que casi nunca puede aunque la persona los entrenara (regla 11).
   const derivados = derivar(r, C, hoy());
+  await alAvanzar(2);
   const nuevo = generarPlan({ derivados, respuestas: r, indice, hoy: hoy(), ritmo: ritmoHoy(), historial: historialReciente(), previo: anterior });
   if (nuevo.bloqueado) E.plan = nuevo;
   else {
+    await alAvanzar(3);
     const junto = planAlSincronizar(conDiasQueQuedan(E.plan, nuevo, hoy(), { respuestas: r, derivados, indice, ...(noPuedoAntes ? { noPuedoAntes } : {}) }), E);
     E.plan = junto.plan; E.retirados = junto.retirados;
   }
   guardar();
+  await alAvanzar(4);
+  if (!E.plan.bloqueado) await alAvanzar('listo');
   ir(E.plan.bloqueado ? 'hoy' : 'plan', { nuevo: true });
 }
 

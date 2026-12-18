@@ -7,6 +7,8 @@ import { E, R, C, esc, hoy, indice, fechaCorta, avisar, peso } from './comun.js'
 import { abrirHistoria, cerrarHistoria } from './historias.js';
 import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
+import { deslizarMarca } from './movimiento.js';
+import { avanceEnBoton } from './boton-avance.js';
 import { minutosDe } from './ritmo.js';
 import { NOMBRE_MUSCULO } from './musculos.js';
 import { planBloqueSiguiente, armarBloqueSiguiente, firmaCiclo, macroActual } from './temporada.js';
@@ -153,14 +155,19 @@ export function abrirArmarBloque({ forzar = false, volver = null, alConfirmar = 
       + (listo ? '' : '%coach%') + pie(principal, p.id !== 'que-viene' && !e);
   };
 
-  async function confirmar() {
+  async function confirmar(boton) {
     if (enviado || r.bloqueado) return;
     if (E !== original) { cerrarHistoria(); avisar('Cambió la cuenta. Abre de nuevo tu próximo bloque.'); return; }
     if (r.firma !== firmaCiclo()) { cerrarHistoria(); avisar('Tus datos cambiaron. Abre de nuevo tu próximo bloque y revísalo.'); return; }
     enviado = true;
     const cambios = memoria.cambios;
+    // "Armar mi bloque" se vuelve una barra con el paso en curso; la historia se cierra cuando el bloque ya quedó guardado.
+    const avanzar = avanceEnBoton(boton, { pasos: ['Leyendo lo que elegiste', 'Repartiendo tus semanas', 'Guardando tu bloque'], listo: 'Bloque listo' });
+    await avanzar(1); await avanzar(2);
+    const listo = await armarBloqueSiguiente(r, cambios);
+    if (listo) { await avanzar(3); await avanzar('listo'); }
     cerrarHistoria();
-    if (await armarBloqueSiguiente(r, cambios)) { memoria = { de: null, clave: null, cambios: {} }; alConfirmar(); }
+    if (listo) { memoria = { de: null, clave: null, cambios: {} }; alConfirmar(); }
   }
 
   function enlazar(escena, { ir, i, redibujar }) {
@@ -173,7 +180,9 @@ export function abrirArmarBloque({ forzar = false, volver = null, alConfirmar = 
     al('[data-arm-detalle]', () => { vista.detalle = true; ir(i); });
     al('[data-arm-atras]', () => { if (vista.detalle) { vista.detalle = false; ir(i); } else ir(i - 1); });
     al('[data-arm-seguir]', () => ir(i + 1));
-    al('[data-arm-confirmar]', () => confirmar());
+    al('[data-arm-confirmar]', (d, b) => confirmar(b));
+    // La semana elegida: su marca se desliza desde la que estaba (app/movimiento.js).
+    deslizarMarca(escena.querySelector('.arm-semanas'), escena.querySelector('.arm-semana[aria-pressed="true"]'), { clave: 'arm-semana' });
   }
 
   // Al llegar al final, el plan se arma con lo elegido.

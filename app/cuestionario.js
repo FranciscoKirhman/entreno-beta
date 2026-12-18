@@ -15,6 +15,7 @@ import { imagenMusculo } from './musculos.js';
 import { imagenArticulacion, cuidarImagenesPerfil } from './articulaciones.js';
 import { elegirAvatares, avatarValido, restaurarSelectorAvatar } from './avatares.js';
 import { repintarConservando, entrarPaso, enfocarTitulo } from './movimiento.js';
+import { avanceEnBoton } from './boton-avance.js';
 
 const pregunta = id => C.secciones.flatMap(s => s.preguntas).find(p => p.id === id);
 const PRESETS = () => pregunta('lugares').presets;
@@ -287,14 +288,15 @@ function enlazarRapido(ir, armarPlan) {
     entrarPaso($('rapido'), direccion);
     if (conTeclado) enfocarTitulo($('rapido'));
   };
-  const avanzar = () => {
+  const avanzar = boton => {
     const id = PASOS[pasoActual()];
     if (LISTO[id] && !LISTO[id](R())) return;
     if (id === 'salud' && R().consentimiento_salud === true) {
       // Lo que no marcó del tamizaje es un "no".
       R().tamizaje = Object.fromEntries(pregunta('tamizaje').filas.map(([f]) => [f, R().tamizaje?.[f] === true]));
     }
-    if (pasoActual() === PASOS.length - 1) { R().respondido_el ||= hoy(); guardar(); return armarPlan(); }
+    // "Armar mi plan" se vuelve una barra con el paso en curso mientras se arma (app/boton-avance.js).
+    if (pasoActual() === PASOS.length - 1) { R().respondido_el ||= hoy(); guardar(); return armarPlan(boton?.dataset.siguiente !== undefined ? { alAvanzar: avanceEnBoton(boton) } : {}); }
     E.paso = pasoActual() + 1; guardar(); irAPaso(1);
   };
   raiz.addEventListener('click', ev => {
@@ -303,7 +305,7 @@ function enlazarRapido(ir, armarPlan) {
     tocado = b;
     const d = b.dataset;
     if (d.atras !== undefined) { E.paso = Math.max(0, pasoActual() - 1); guardar(); irAPaso(-1); return; }
-    if (d.saltar !== undefined || d.siguiente !== undefined) return avanzar();
+    if (d.saltar !== undefined || d.siguiente !== undefined) return avanzar(b);
     if (d.asistente) { E.asistente = d.asistente; guardar(); repintar(); setTimeout(avanzar, 260); return; }
     if (d.avatar !== undefined && avatarValido(d.avatar)) {
       E.avatar = d.avatar; guardar(); repintar();
@@ -420,7 +422,7 @@ export function vistaPerfil(ir, armarPlan) {
     E.asistente = b.dataset.asistente; E.mensaje = `Ahora te acompaña ${nombreAsistente()}.`;
     guardar(); vistaPerfil(ir, armarPlan); mostrarMensaje();
   });
-  $('aplicar')?.addEventListener('click', () => armarPlan());
+  $('aplicar')?.addEventListener('click', ev => armarPlan({ alAvanzar: avanceEnBoton(ev.currentTarget) }));
 }
 
 // ── Una sección del perfil, con todas sus preguntas ───────────────────────

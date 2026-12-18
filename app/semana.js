@@ -18,6 +18,7 @@ import { grupos, etiquetaSuperserie } from '../nucleo/superseries.js';
 import { miniatura } from './imagenes.js';
 import * as nube from './nube.js';
 import { icono } from './iconos.js';
+import { deslizarMarca } from './movimiento.js';
 import { nombreAsistente } from './cuestionario.js';
 
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -137,6 +138,8 @@ export function vistaSemana(ir) {
   raiz.querySelectorAll('[data-ir-checkin]').forEach(b => b.onclick = () => ir('checkin', b.dataset.irCheckin));
   raiz.querySelectorAll('[data-ficha]').forEach(b => b.onclick = () => ir('ejercicio', { id: b.dataset.ficha, desde: 'semana' }));
   raiz.querySelectorAll('[data-semana]').forEach(b => b.onclick = () => { mostrarSemana(Number(b.dataset.semana)); guardar(); vistaSemana(ir); });
+  // La píldora de la semana elegida se desliza desde la anterior (app/movimiento.js).
+  deslizarMarca(raiz.querySelector('.semanas'), raiz.querySelector('.semanas [aria-pressed="true"]'), { clave: 'semanas' });
   $('ics').onchange = async ev => {
     const archivo = ev.target.files[0];
     if (!archivo) return;

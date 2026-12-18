@@ -19,6 +19,20 @@
 .banco-buscador .banco-lupa{position:absolute;left:10px;width:18px;height:18px;color:var(--ink-muted);pointer-events:none}
 .banco-buscador input{width:100%;min-height:40px;margin:0;padding:8px 12px 8px 36px;border:0;border-radius:12px;background:var(--fill);color:var(--ink);font-size:17px}
 .banco-buscador input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* Agregar ejercicio: el buscador es una lupa a la derecha que, al tocarla, crece hacia la izquierda (app/banco.js). */
+.banco-buscador.plegable{display:block;height:40px}
+.banco-buscar-titulo{position:absolute;left:0;top:0;bottom:0;right:52px;display:flex;align-items:center;font-weight:600;font-size:17px;color:var(--ink);
+  transition:opacity .2s,transform .4s cubic-bezier(.2,.8,.2,1);cursor:text}
+.banco-buscador.plegable .banco-campo{position:absolute;top:0;right:0;width:40px;height:40px;transition:width .4s cubic-bezier(.2,.8,.2,1),right .4s cubic-bezier(.2,.8,.2,1)}
+.banco-buscador.plegable .banco-lupa{left:11px;top:11px}
+.banco-buscador.plegable input{height:40px;padding-right:8px;padding-left:36px;cursor:pointer}
+.banco-buscador.plegable:not(.abierto) input::placeholder{color:transparent}
+.banco-buscar-cancelar{position:absolute;top:0;right:0;width:80px;height:40px;padding:0 0 0 12px;text-align:right;opacity:0;pointer-events:none;transition:opacity .2s}
+.banco-buscador.plegable.abierto .banco-campo{width:calc(100% - 80px);right:80px}
+.banco-buscador.plegable.abierto .banco-buscar-titulo{opacity:0;transform:translateX(-12px);pointer-events:none}
+.banco-buscador.plegable.abierto .banco-buscar-cancelar{opacity:1;pointer-events:auto;transition-delay:.15s}
+.banco-buscador.plegable.abierto input{cursor:text}
+@media (prefers-reduced-motion:reduce){.banco-buscar-titulo,.banco-buscador.plegable .banco-campo,.banco-buscar-cancelar{transition:none}}
 /* Con qué se hace: polea, mancuernas, con ayuda, con lastre… Los siete en dos filas; tocar de nuevo lo quita. */
 .banco-tipos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .banco-tipos:empty{display:none}

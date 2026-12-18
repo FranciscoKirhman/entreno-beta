@@ -67,11 +67,19 @@ export function vistaBanco(ir, entrada = {}) {
       : `<button type="button" class="volver" id="banco-volver" data-vuelve-a="${esc(desde)}">${icono('flecha', 'icono flecha-atras')} ${desde === 'miplan' ? 'Mi plan' : 'Perfil'}</button>
     <h1>Banco de ejercicios</h1>
     <p class="banco-resumen suave">${conTecnica} con técnica${propios ? ` y ${propios} ${propios === 1 ? 'creado' : 'creados'} por ti` : ''}. Toca uno para ver cómo se hace; con + lo sumas a hoy, aunque hoy descanses.</p>`}
-    <div class="banco-buscador" role="search">
+    ${sesion ? `<div class="banco-buscador plegable${texto ? ' abierto' : ''}" role="search" id="banco-buscador">
+      <label for="banco-buscar" class="banco-buscar-titulo" aria-hidden="true">Elige o busca un ejercicio</label>
+      <div class="banco-campo">
+        ${icono('buscar', 'icono banco-lupa')}
+        <label for="banco-buscar" class="sr-only">Buscar por nombre en español o inglés, músculo o equipo</label>
+        <input type="search" id="banco-buscar" placeholder="Nombre, músculo o equipo" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
+      </div>
+      <button type="button" class="enlace banco-buscar-cancelar" id="banco-buscar-cancelar" tabindex="${texto ? '0' : '-1'}">Cancelar</button>
+    </div>` : `<div class="banco-buscador" role="search">
       ${icono('buscar', 'icono banco-lupa')}
       <label for="banco-buscar" class="sr-only">Buscar por nombre en español o inglés, músculo o equipo</label>
       <input type="search" id="banco-buscar" placeholder="Nombre (también en inglés), músculo o equipo" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
-    </div>
+    </div>`}
     <div class="banco-tipos" id="banco-tipos" role="group" aria-label="Con qué se hace"></div>
     <div class="banco-filtros" role="group" aria-label="Filtros del banco">
       <button type="button" class="banco-filtro${equipo ? ' activo' : ''}" data-filtro="equipo" aria-haspopup="dialog">${esc(equipo ? nombreEquipo(equipo) : 'Todo el equipo')}</button>
@@ -315,6 +323,16 @@ export function vistaBanco(ir, entrada = {}) {
   $('crear-propio').onclick = ev => abrirCrear(ev.currentTarget);
   $('banco-cardio').onclick = () => elegirCardio({ volver: $('banco-cardio'), alCambiar: () => ir('hoy') });
   $('banco-buscar').oninput = ev => { texto = ev.target.value; pintar(); };
+  // Al agregar a la sesión, el buscador es una lupa que se abre al tocarla: el campo crece hacia la izquierda, el título se
+  // va y aparece Cancelar. Cancelar (o salir del campo vacío) lo vuelve a cerrar y muestra la lista entera.
+  const plegable = $('banco-buscador');
+  if (plegable) {
+    const campo = $('banco-buscar'), cancelar = $('banco-buscar-cancelar');
+    const abrir = si => { plegable.classList.toggle('abierto', si); cancelar.tabIndex = si ? 0 : -1; };
+    campo.addEventListener('focus', () => abrir(true));
+    campo.addEventListener('blur', () => setTimeout(() => { if (!campo.value && document.activeElement !== cancelar && campo.isConnected) abrir(false); }, 120));
+    cancelar.onclick = () => { campo.value = ''; if (texto) { texto = ''; pintar(); } campo.blur(); abrir(false); };
+  }
   $('banco-tipos').onclick = ev => {
     const b = ev.target.closest('[data-tipo]');
     if (!b) return;
