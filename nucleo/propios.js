@@ -5,6 +5,7 @@
 import { normalizar } from './catalogo.js';
 import { REVISADOS_POR_NOMBRE } from './extras.js';
 import { sesionEnTotal } from './brazos.js';
+import { medidaDe } from './motor-plan.js';
 
 export const PREFIJO = 'propio_';
 // "Propio" aquí es "no está en el catálogo del servidor": los creados por la persona y los del banco ampliado
@@ -96,4 +97,40 @@ export function idsPropios(sesiones, propios = []) {
   const porNombre = new Map([...REVISADOS_POR_NOMBRE, ...propios].map(p => [normalizar(p.nombre), p.id]));
   const suyo = n => (!n.ejercicio_id && esPropio(n.respuestas?.ejercicio) ? { ...n, ejercicio_id: n.respuestas.ejercicio } : n);
   return sesiones.map(s => sesionEnTotal({ ...s, ...(s.notas ? { notas: s.notas.map(suyo) } : {}), series: (s.series || []).map(x => (!x.ejercicio_id && porNombre.has(normalizar(x.ejercicio_nombre)) ? { ...x, ejercicio_id: porNombre.get(normalizar(x.ejercicio_nombre)) } : x)) }));
+}
+
+// Palabras que no dicen nada del ejercicio ("de", "con", "en"): no cuentan al buscar parecidos.
+const VACIAS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'en', 'con', 'a', 'al', 'y', 'para', 'por', 'un', 'una', 'the', 'with', 'on']);
+// Lo que el nombre dice del equipo manda sobre el del parecido: "curl con polea" va con poleas aunque el más parecido sea con barra.
+const EQUIPO_POR_PALABRA = [[/^mancuern|^dumbbell/, 'mancuernas'], [/^polea|^cable/, 'poleas'], [/^kettlebell|^pesa rusa/, 'kettlebells'], [/^smith/, 'smith'], [/^banda|^elastic/, 'bandas'], [/^barra$|^barbell/, 'barra_rack'], [/^maquina|^machine/, 'maquinas']];
+const palabras = t => normalizar(t).split(' ').filter(p => p.length > 1 && !VACIAS.has(p));
+const calza = (p, q) => p === q || (p.length >= 4 && q.length >= 4 && (p.startsWith(q.slice(0, 5)) || q.startsWith(p.slice(0, 5))));
+
+/**
+ * Crear ejercicio (alternativa 32 de las selecciones, 18 de diciembre de 2026): con el nombre escrito, una propuesta de
+ * músculo principal, otros músculos, equipo y tipo, sacada de los ejercicios del banco que más se le parecen por nombre.
+ * Sin IA pagada. Es solo un punto de partida: la persona cambia lo que quiera antes de crearlo.
+ * @returns {{principal, otros, equipo, clase, parecidos} | null} null si ningún ejercicio del banco se le parece.
+ */
+export function proponerPropio(nombre, indice) {
+  const buscadas = palabras(nombre);
+  if (!buscadas.length) return null;
+  const puntaje = e => {
+    const suyas = [e.nombre, e.nombre_hevy, ...(e.alias || [])].filter(Boolean).flatMap(palabras);
+    return buscadas.filter(p => suyas.some(q => calza(p, q))).length;
+  };
+  const top = indice.ejercicios.filter(e => !e.propio && !e.extra).map(e => ({ e, n: puntaje(e) })).filter(x => x.n > 0)
+    .sort((a, b) => b.n - a.n || (a.e.preferencia ?? 9) - (b.e.preferencia ?? 9)).slice(0, 5);
+  if (!top.length) return null;
+  const mejor = top[0].n, cerca = top.filter(x => x.n === mejor);
+  const votos = new Map();
+  for (const { e, n } of cerca) e.musculos_primarios.forEach((m, i) => votos.set(m, (votos.get(m) || 0) + n * (i ? 1 : 2)));
+  const principal = [...votos].sort((a, b) => b[1] - a[1])[0][0];
+  const otros = [...new Set([...cerca.flatMap(x => x.e.musculos_primarios), ...cerca[0].e.musculos_secundarios])].filter(m => m !== principal).slice(0, 2);
+  const porPalabra = EQUIPO_POR_PALABRA.find(([re]) => buscadas.some(p => re.test(p)))?.[1];
+  const e0 = cerca[0].e;
+  const equipo = porPalabra ? [porPalabra] : [...e0.equipamiento];
+  const medida = medidaDe(e0);
+  const clase = medida === 'seg' ? 'tiempo' : medida === 'm' ? 'distancia' : !equipo.length ? 'corporal' : e0.tipo === 'compuesto' ? 'principal' : 'peso';
+  return { principal, otros, equipo, clase, parecidos: cerca.slice(0, 3).map(x => x.e.nombre) };
 }

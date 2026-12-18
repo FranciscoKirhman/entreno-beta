@@ -313,7 +313,18 @@ body.con-descanso main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 170
 .opcion-hoja .ayuda{width:30px;height:30px;flex:0 0 30px;border-radius:50%;border:0;background:var(--surface-2);color:var(--ink-muted);font-weight:600;cursor:pointer}
 .opcion-hoja .ayuda[aria-expanded="true"]{background:var(--accent-soft);color:var(--accent)}
 .explicacion{margin:0;padding:0 16px 14px 52px;color:var(--ink-muted)}
-@media (prefers-reduced-motion:reduce){.hoja,.hoja-fondo{transition:none}}
+/* Hoja en pasos (app/hoja.js, pasoHoja): el paso nuevo entra con un fundido corto; Atrás vuelve al anterior. */
+.hoja{position:relative}
+.hoja-atras{position:absolute;top:10px;left:8px;min-height:44px;padding:0 10px;border:0;background:none;color:var(--accent);font-size:16px;cursor:pointer}
+.hoja-atras span{font-size:22px;line-height:1;vertical-align:-2px}
+.hoja-atras~h3{padding:0 70px}
+@keyframes paso-hoja{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@keyframes paso-hoja-fundido{from{opacity:0}to{opacity:1}}
+.hoja.paso-nuevo>*:not(.asa){animation:paso-hoja .22s cubic-bezier(0,0,.2,1)}
+.cardio-paso{display:flex;align-items:center;gap:14px;background:var(--surface);border-radius:14px;padding:12px;margin:0 0 12px}
+.cardio-paso img{width:72px;height:72px;border-radius:12px;object-fit:cover;flex:none}
+.cardio-paso p{margin:0}
+@media (prefers-reduced-motion:reduce){.hoja,.hoja-fondo{transition:none}.hoja.paso-nuevo>*:not(.asa){animation-name:paso-hoja-fundido}}
 /* Menú flotante (app/hoja.js, abrirMenu): nace del botón que se tocó. El velo es transparente y cierra al tocar afuera. */
 .menu-velo{position:fixed;inset:0;z-index:20}
 .menu-velo.cerrando{pointer-events:auto}

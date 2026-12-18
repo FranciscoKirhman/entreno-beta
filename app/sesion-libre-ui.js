@@ -1,32 +1,47 @@
-import { E, ctxNucleo, cambiarPlan, avisar } from './comun.js';
+import { E, ctxNucleo, avisar } from './comun.js';
 import { prepararSesionVacia } from '../nucleo/sesion-vacia.js';
-import { abrirHoja } from './hoja.js';
-import { icono } from './iconos.js';
+import { agregarVarios } from './editar-sesion-ui.js';
+import { marcarCambioDeHoy } from './cambios-ui.js';
 import * as nube from './nube.js';
 
+// Sesión vacía (alternativas 27 y 29 de las selecciones, 18 de diciembre de 2026): abre el banco directo, con el título
+// Sesión libre. Elegir con qué empiezas y tocar "Empezar con N ejercicios" es el sí; Cancelar deja todo como estaba. Antes
+// había una hoja con un párrafo largo y "Confirmar y empezar vacía" antes de poder elegir nada. Después de empezar queda
+// Deshacer en la sesión hasta el próximo cambio, sin reloj (lineamientos L7 y L15).
 const contexto = () => ({ ...ctxNucleo(), registro: E.registro, sesiones: E.sesiones, cardioHecho: E.cardioHecho });
-export function proponerSesionVacia({ volver, alCambiar }) {
-  const estado = E, usuario = nube.usuarioId();
-  const r = prepararSesionVacia(contexto());
-  if (r.error) return avisar(r.error.replace(/[–—]/g, ' a '));
-  abrirHoja({ titulo: 'Empezar sesión vacía', volver,
-    nota: `Hoy quedará como Sesión libre, sin ejercicios ni cardio sugerido. Después eliges desde el banco. Las otras fechas y el historial se conservan. Las series ya hechas hoy también se conservan; si vuelves a agregar ese ejercicio, continúas sus series de hoy.${r.avisos?.length ? ` Ojo: ${r.avisos.map(x => x.texto).join(' ')}` : ''}`,
-    opciones: [{ valor: 'si', icono: icono('visto'), nombre: 'Confirmar y empezar vacía' }, { valor: 'no', icono: icono('flecha'), nombre: 'Dejar como está' }],
-    alElegir: async v => {
-      if (v !== 'si') return;
-      if (E !== estado || nube.usuarioId() !== usuario) return avisar('La cuenta cambió. Vuelve a revisar el cambio.');
-      const actual = prepararSesionVacia(contexto());
-      if (actual.error) return avisar(actual.error.replace(/[–—]/g, ' a '));
-      if (JSON.stringify(actual) !== JSON.stringify(r)) return proponerSesionVacia({ volver, alCambiar });
-      const f = contexto().hoy;
-      Object.assign((E.retirados ||= {})[f] ||= {}, actual.conservar);
-      for (const [id, entrada] of Object.entries(actual.conservar)) {
-        if (entrada.ejercicio.ejercicio_id !== id || E.registro[f]?.[id]) continue;
-        ((E.registro[f] ||= {})[id]) = entrada.series.map(s => ({ hecho: true, tipo: s.tipo === 'efectiva' ? 'normal' : s.tipo, kg: s.carga_kg, reps: s.reps ?? s.distancia_m ?? s.duracion_seg, rir: s.rir, rpe: s.rpe }));
-      }
-      const aviso = await cambiarPlan(actual.plan, 'Sesión vacía lista. Elige tus ejercicios desde el banco.', nube);
-      if (aviso) avisar(aviso);
-      alCambiar?.();
-    },
-  });
+const sinGuiones = t => t.replace(/[–—]/g, ' a ');
+
+/** El plan de hoy como Sesión libre, sin aplicarlo: el banco lo usa para mostrar y validar lo que eliges. */
+export const sesionLibrePrevia = () => prepararSesionVacia(contexto());
+
+let alEmpezar = null, cuenta = null;
+/** Abre el banco en modo Sesión libre. vuelve: la pantalla a la que vuelve Cancelar. */
+export function proponerSesionVacia({ alCambiar, ir, vuelve = 'entrenar' }) {
+  const r = sesionLibrePrevia();
+  if (r.error) return avisar(sinGuiones(r.error));
+  alEmpezar = alCambiar; cuenta = { estado: E, usuario: nube.usuarioId() };
+  ir('banco', { desde: 'libre', despues: null, vuelve });
+}
+
+/** Lo elegido en el banco: hoy queda como Sesión libre con esos ejercicios, en un solo cambio del plan (Deshacer vuelve
+ *  a la sesión que había). Las series ya hechas hoy se conservan, como antes. */
+export async function empezarSesionLibre(ids) {
+  if (cuenta && (E !== cuenta.estado || nube.usuarioId() !== cuenta.usuario)) { avisar('La cuenta cambió. Vuelve a elegir tus ejercicios.'); return false; }
+  const r = sesionLibrePrevia();
+  if (r.error) { avisar(sinGuiones(r.error)); return false; }
+  const f = contexto().hoy;
+  const copiaAntes = E.cambiosPlan?.[0];
+  Object.assign((E.retirados ||= {})[f] ||= {}, r.conservar);
+  for (const [id, entrada] of Object.entries(r.conservar)) {
+    if (entrada.ejercicio.ejercicio_id !== id || E.registro[f]?.[id]) continue;
+    ((E.registro[f] ||= {})[id]) = entrada.series.map(s => ({ hecho: true, tipo: s.tipo === 'efectiva' ? 'normal' : s.tipo, kg: s.carga_kg, reps: s.reps ?? s.distancia_m ?? s.duracion_seg, rir: s.rir, rpe: s.rpe }));
+  }
+  const agregados = await agregarVarios(ids, { planBase: r.plan, mensaje: nombres => `Sesión libre con ${nombres}.` });
+  if (!agregados) return false;
+  if (r.avisos?.length) avisar(r.avisos.map(x => x.texto).join(' '));
+  const copia = E.cambiosPlan?.[0];
+  if (copia && copia !== copiaAntes) marcarCambioDeHoy(copia, 'Hoy es una sesión libre.');
+  const fn = alEmpezar; alEmpezar = cuenta = null;
+  fn?.(agregados);
+  return agregados;
 }

@@ -68,6 +68,8 @@ export const hayOtraSesionParaHoy = () => Boolean(E.plan?.dias?.length && sesion
 // El último cambio hecho desde Entrenar, para ofrecer Deshacer ahí mismo mientras siga siendo el último del plan.
 let cambioDeHoy = null;
 export const ultimoCambioDeHoy = () => (cambioDeHoy && E.cambiosPlan?.[0]?.cuando === cambioDeHoy.cuando && cambioDeHoy.fecha === hoy() ? cambioDeHoy.texto : null);
+/** Deja Deshacer para un cambio de hoy hecho en otra pantalla (la Sesión libre, app/sesion-libre-ui.js). */
+export const marcarCambioDeHoy = (copia, texto) => { cambioDeHoy = { cuando: copia.cuando, fecha: hoy(), texto }; };
 export async function deshacerCambioDeHoy(alCambiar) {
   const copia = E.cambiosPlan?.[0];
   if (!copia || copia.cuando !== cambioDeHoy?.cuando) return;

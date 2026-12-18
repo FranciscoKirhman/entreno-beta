@@ -969,3 +969,6 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 .hoy-mi-semana{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin-top:8px;color:var(--accent);font-weight:600}
 .hoy-mi-semana .icono{flex:none;width:20px;height:20px}
 #vista-hoy .hoy-mi-semana{margin:6px 0 10px;background:var(--surface)}
+/* Deshacer la Sesión libre recién empezada (app/hoy.js, deshacerHtml): una franja con el botón a 44 px (lineamiento L9). */
+.sesion-deshacer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:4px 6px 4px 14px;border-radius:12px;background:var(--surface)}
+.sesion-deshacer .enlace{min-height:44px;padding:0 10px;font-weight:600}

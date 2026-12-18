@@ -19,20 +19,6 @@
 .banco-buscador .banco-lupa{position:absolute;left:10px;width:18px;height:18px;color:var(--ink-muted);pointer-events:none}
 .banco-buscador input{width:100%;min-height:40px;margin:0;padding:8px 12px 8px 36px;border:0;border-radius:12px;background:var(--fill);color:var(--ink);font-size:17px}
 .banco-buscador input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-/* Agregar ejercicio: el buscador es una lupa a la derecha que, al tocarla, crece hacia la izquierda (app/banco.js). */
-.banco-buscador.plegable{display:block;height:40px}
-.banco-buscar-titulo{position:absolute;left:0;top:0;bottom:0;right:52px;display:flex;align-items:center;font-weight:600;font-size:17px;color:var(--ink);
-  transition:opacity .2s,transform .4s cubic-bezier(.2,.8,.2,1);cursor:text}
-.banco-buscador.plegable .banco-campo{position:absolute;top:0;right:0;width:40px;height:40px;transition:width .4s cubic-bezier(.2,.8,.2,1),right .4s cubic-bezier(.2,.8,.2,1)}
-.banco-buscador.plegable .banco-lupa{left:11px;top:11px}
-.banco-buscador.plegable input{height:40px;padding-right:8px;padding-left:36px;cursor:pointer}
-.banco-buscador.plegable:not(.abierto) input::placeholder{color:transparent}
-.banco-buscar-cancelar{position:absolute;top:0;right:0;width:80px;height:40px;padding:0 0 0 12px;text-align:right;opacity:0;pointer-events:none;transition:opacity .2s}
-.banco-buscador.plegable.abierto .banco-campo{width:calc(100% - 80px);right:80px}
-.banco-buscador.plegable.abierto .banco-buscar-titulo{opacity:0;transform:translateX(-12px);pointer-events:none}
-.banco-buscador.plegable.abierto .banco-buscar-cancelar{opacity:1;pointer-events:auto;transition-delay:.15s}
-.banco-buscador.plegable.abierto input{cursor:text}
-@media (prefers-reduced-motion:reduce){.banco-buscar-titulo,.banco-buscador.plegable .banco-campo,.banco-buscar-cancelar{transition:none}}
 /* Con qué se hace: polea, mancuernas, con ayuda, con lastre… Los siete en dos filas; tocar de nuevo lo quita. */
 .banco-tipos{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .banco-tipos:empty{display:none}
@@ -102,3 +88,33 @@
 .sello-datos .icono{width:13px;height:13px;flex-shrink:0;stroke-width:2.6}
 .opcion-textos .sello-datos{margin:4px 0 1px}
 .recomendacion-ejercicio .banco-ficha>span{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+
+/* Agregar a la sesión (alternativas 24 y 26): pestañas Para hoy, Recientes y Todos; en Todos, los músculos en una
+   fila que se desliza y un botón Filtros con lo demás. */
+.banco-pestanas{display:flex;margin:0 0 10px}
+.banco-pestanas button{flex:1;min-height:44px}
+.banco-barra-musculos{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.banco-barra-musculos[hidden]{display:none}
+.banco-musculos{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;padding:2px 0;scroll-padding-inline:8px}
+.banco-musculos::-webkit-scrollbar{display:none}
+.banco-filtros-boton{flex:0 0 auto;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--fill);color:var(--ink);font:600 14px/1.2 var(--f-texto);cursor:pointer}
+.banco-filtros-boton.activo{background:var(--accent-soft);color:var(--accent)}
+.banco-filtros-boton:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.banco-razon{color:var(--good);font-weight:600}
+#vista-banco.con-pestanas.filtrando:not(.buscando) :is(.banco-recomendaciones,.banco-titulo-lista){display:block}
+.banco-recomendaciones[hidden]{display:none!important}
+.banco-hoja-filtros h4{margin:14px 0 8px;font:600 15px/1.3 var(--f-texto);color:var(--ink-muted)}
+.banco-hoja-filtros h4:first-child{margin-top:0}
+.banco-hoja-filtros .ajuste-sesion{padding:12px 0}
+.banco-libre-nota{margin:-4px 0 12px;font-size:15px;line-height:1.35}
+/* Crear ejercicio (alternativas 30 a 32): el nombre primero; después todo a la vista en pastillas, ya propuesto. */
+.crear-etiqueta{display:block;margin:0 0 8px;font:600 17px/1.3 var(--f-texto)}
+.crear-error{min-height:0;margin:6px 0 0;color:var(--critical);font:600 15px/1.35 var(--f-texto)}
+.crear-error:empty{display:none}
+.crear-propuesta{margin:0 0 4px;font-size:15px;line-height:1.35}
+.crear-formulario h4{margin:16px 0 8px;font:600 15px/1.3 var(--f-texto);color:var(--ink)}
+.crear-formulario h4 small{font-weight:400;color:var(--ink-muted)}
+.crear-chips{margin:0}
+.banco-tipo[aria-checked="true"]{background:var(--accent-soft);color:var(--accent)}
+#hoja .crear-ejercicio{background:none;border-radius:0;overflow:visible;margin:0 0 6px}
+#hoja .crear-ejercicio .crear-nombre{border:0;border-radius:12px;background:var(--fill);padding:14px;font-size:17px;min-height:50px}

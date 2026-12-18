@@ -128,9 +128,10 @@ export function arrastrable(ol, alSoltar) {
 
 /** Agregar varios ejercicios a hoy de una vez, como "Agregar 3 ejercicios" de Hevy (solo hoy). Con superserie, quedan
  *  unidos en una. Elegirlos y tocar el botón es la confirmación; el plan de las otras fechas no cambia. */
-export async function agregarVarios(ids, { superserie = false, alCambiar, despues = null } = {}) {
+export async function agregarVarios(ids, { superserie = false, alCambiar, despues = null, planBase = null, mensaje = null } = {}) {
   const ctx = contexto();
-  let plan = null;
+  // planBase: otro plan de partida (la Sesión libre), para que todo quede en un solo cambio que se deshace de una vez.
+  let plan = planBase;
   const nombres = [];
   let advertencias = [];
   const avisos = [];
@@ -155,7 +156,8 @@ export async function agregarVarios(ids, { superserie = false, alCambiar, despue
     d.ejercicios = ejs.map((e, i) => ({ ...e, orden: i }));
   }
   const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
-  const aviso = await cambiarPlan(plan, `Agregado${nombres.length === 1 ? '' : 's'} a hoy${superserie && agregados.length > 1 ? ', en superserie' : ''}: ${lista}.`, nube);
+  if (!nombres.length) return null;
+  const aviso = await cambiarPlan(plan, mensaje ? mensaje(lista) : `Agregado${nombres.length === 1 ? '' : 's'} a hoy${superserie && agregados.length > 1 ? ', en superserie' : ''}: ${lista}.`, nube);
   const volumen = avisosVolumen({ advertencias });
   const conSemana = semana.length ? `${semana.length === 1 ? `${semana[0]} va` : 'Van'} con la semana del plan. ${sinGuiones(texto)} Si prefieres los valores normales, cámbialos en la sesión o deshaz el cambio en Mi plan.` : '';
   if (aviso || volumen || avisos.length || conSemana) avisar([aviso, conSemana, ...avisos, volumen && `Agregado. Aviso de volumen: ${volumen}`].filter(Boolean).join(' '));

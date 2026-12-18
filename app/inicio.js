@@ -19,8 +19,8 @@ const opcion = (id, titulo, texto, accion, extra = '') => `<button type="button"
     ${extra}<span class="opcion-titulo" id="${id}-t">${titulo}</span><span class="pequeno" id="${id}-d">${texto}</span><span class="opcion-accion" aria-hidden="true">${accion}</span></button>`;
 
 /** Entrenar sin plan: la sesión vacía de hoy en un plan libre. Con un plan de verdad, se pregunta antes (sesión vacía). */
-function entrenarSinPlan(ir, volver) {
-  if (E.plan && !E.plan.libre) return proponerSesionVacia({ volver, alCambiar: () => { E.eleccionInicio = hoy(); guardar(); ir('hoy', { sesion: true }); } });
+function entrenarSinPlan(ir, vuelve) {
+  if (E.plan && !E.plan.libre) return proponerSesionVacia({ ir, vuelve, alCambiar: ids => { E.eleccionInicio = hoy(); guardar(); ir('hoy', { sesion: true, ej: ids?.[0] }); } });
   const r = R();
   // Sin lugar elegido se supone un gimnasio completo, igual que al armar el plan; el cuestionario lo pregunta después.
   if (!r.lugares?.length) {
@@ -56,7 +56,7 @@ export function vistaBienvenida(ir, { abrirEjemplo }) {
     <p class="pequeno inicio-otros"><button type="button" class="enlace" id="ejemplo">Ver un ejemplo</button><button type="button" class="enlace" id="a-respaldo">Restaurar un respaldo</button></p>
   </div>`;
   $('empezar').onclick = () => ir('cuestionario');
-  $('sin-plan').onclick = ev => entrenarSinPlan(ir, ev.currentTarget);
+  $('sin-plan').onclick = () => entrenarSinPlan(ir, 'inicio');
   $('ejemplo').onclick = abrirEjemplo;
   $('a-respaldo').onclick = () => ir('mas');
   $('recuperar-datos')?.addEventListener('click', () => ir('mas'));
@@ -92,13 +92,13 @@ export function vistaEleccion(ir) {
         : dia ? opcion('eleccion-plan', 'Entrenamiento planificado', `${esc(dia.foco)}. Sesión planificada: ${ejercicios.length} ${ejercicios.length === 1 ? 'ejercicio' : 'ejercicios'}, ${series} series${minutos ? `, unos ${minutos} minutos` : ''}.`, 'Empezar la sesión planificada', minis ? `<span class="opcion-minis" aria-hidden="true">${minis}</span>` : '')
         : opcion('eleccion-plan', 'Hoy toca descanso', x.proxima ? `La próxima sesión planificada es ${esc(x.proxima.foco)}, el ${esc(fechaCorta(x.proxima.fecha))}.` : 'Hoy no tienes una sesión planificada.', 'Ir a Hoy')}
       ${x.libre ? opcion('eleccion-vacia', 'Entrenar sin plan', 'Una sesión vacía: eliges tus ejercicios desde el banco.', 'Empezar sesión vacía')
-        : opcion('eleccion-vacia', 'Empezar entrenamiento vacío', 'Empiezas sin ejercicios y eliges desde el banco. Antes te muestro cómo queda hoy y lo confirmas.', 'Empezar sesión vacía')}
+        : opcion('eleccion-vacia', 'Empezar entrenamiento vacío', 'Eliges en el banco con qué empiezas. Si cancelas, todo queda como estaba.', 'Empezar sesión vacía')}
     </div>
     ${cuentaNuevaHtml()}
   </div>`;
   $('eleccion-plan')?.addEventListener('click', elegirPlan);
   $('eleccion-cuestionario')?.addEventListener('click', () => { E.eleccionInicio = hoy(); guardar(); ir('cuestionario'); });
-  $('eleccion-vacia').onclick = ev => entrenarSinPlan(ir, ev.currentTarget);
+  $('eleccion-vacia').onclick = () => entrenarSinPlan(ir, 'eleccion');
   entrarEnOrden(document.querySelectorAll('#vista-eleccion .opcion-inicio'));
   enlazarCuentaNueva(ir);
 }

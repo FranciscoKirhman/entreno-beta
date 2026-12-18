@@ -63,7 +63,7 @@ import { grupos, unir, separar, deshacer, copiarSuperseries, despuesDeSerie, eti
 import { icono } from './iconos.js';
 import { miniatura } from './imagenes.js';
 import { NOMBRE_MUSCULO, lista, mayuscula, imagenesMusculos } from './musculos.js';
-import { seguir, abrirAjustarHoy, elegirSesionDeMiSemana } from './cambios-ui.js';
+import { seguir, abrirAjustarHoy, elegirSesionDeMiSemana, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
 import { abrirTiempo, etiquetaTiempo, firmaDe, volverAlPlan, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { abrirCalculadoras } from './herramientas-coach.js';
 import { preguntaCardio } from './cardio-guardar-ui.js';
@@ -95,7 +95,6 @@ import { protegerDialogo } from './modal.js';
 import { siguienteSerie } from '../nucleo/siguiente-serie.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
 import { serieCompleta } from '../nucleo/serie-completa.js';
-import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { ilustracionesCalentamiento } from '../nucleo/imagenes-calentamiento.js';
 import { IMAGENES, TECNICA } from './comun.js';
 import { faltaEnLaSemana } from '../nucleo/sesion-a-medias.js';
@@ -1295,6 +1294,7 @@ function sesionHoy(dia) {
   </section>
   ${ajustableHoy(dia) && !guardada ? `<div class="fila-tiempo"><button type="button" class="boton chico boton-tiempo" id="ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>${esc(etiquetaTiempo(dia))}</span><b>Ajustar tiempo</b></button></div>` : ''}
   ${rescateHtml(dia)}
+  ${deshacerHtml(dia, f, guardada)}
   ${!guardada && (dia.libre || /^cuerpo/.test(dia.plantilla || '')) ? `<button type="button" class="boton hoy-mi-semana" data-mi-semana aria-haspopup="dialog">${icono('calendario')}<span>Elegir la sesión de mi semana</span></button>` : ''}
   ${vivaHtml(vivaActual, 'tiempo')}
   ${filaPasosHtml(dia, f, 'cal')}
@@ -1620,6 +1620,7 @@ function enlazar(ir, dia) {
   document.querySelectorAll('[data-ir-checkin]').forEach(b => b.onclick = () => ir('checkin', b.dataset.irCheckin));
   document.querySelectorAll('[data-ir-semana]').forEach(b => b.onclick = () => ir('semana'));
   $('agregar-ejercicio-hoy')?.addEventListener('click', () => ir('banco', { desde: 'hoy', despues: null }));
+  $('sesion-deshacer')?.addEventListener('click', () => deshacerCambioDeHoy(() => ir('hoy', { sesion: true })));
   document.querySelectorAll('[data-elegir-cardio]').forEach(b => b.onclick = () => elegirCardio({ volver: b, alCambiar: () => vistaHoy(ir) }));
   if (!dia) return;
 
@@ -2910,6 +2911,13 @@ export function estadoHoy() {
     avisoSinRegistro: avisoSinRegistro(f) };
 }
 /** Empieza la sesión de hoy desde Entrenar (parte el tiempo y pide la pantalla encendida). */
+/** Deshacer la Sesión libre recién empezada (app/sesion-libre-ui.js): queda hasta la primera serie marcada o el próximo
+ *  cambio del plan, sin reloj que lo apure (lineamientos L7 y L15). */
+function deshacerHtml(dia, f, guardada) {
+  const texto = !guardada && dia.libre ? ultimoCambioDeHoy() : null;
+  if (!texto || dia.ejercicios.some(e => (E.registro[f]?.[e.ejercicio_id] || []).some(x => x?.hecho))) return '';
+  return `<p class="hoy-entrenar-cambio sesion-deshacer pequeno" role="status">${esc(texto)} <button type="button" class="enlace" id="sesion-deshacer">Deshacer</button></p>`;
+}
 export function empezarHoy() {
   const f = fechaSesionActiva(E, hoy());
   if (empezarSesion(f)) guardar();

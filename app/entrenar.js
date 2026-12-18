@@ -214,7 +214,7 @@ export function vistaEntrenar(ir) {
   $('hoy-ajustar-tiempo')?.addEventListener('click', ev => abrirTiempo({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir),
     cambiar: id => ir('banco', { desde: 'hoy', despues: null, reemplazar: { id, fecha: hoy() } }) }));
   $('hoy-mi-semana')?.addEventListener('click', ev => elegirSesionDeMiSemana({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));
-  $('hoy-otra-sesion')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ alCambiar: () => { empezarHoy(); ir('hoy', { sesion: true }); } }) }));
+  $('hoy-otra-sesion')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ ir, alCambiar: ids => { empezarHoy(); ir('hoy', { sesion: true, ej: ids?.[0] }); } }) }));
   // La persona elige el día: antes marcaba una falta y la sesión podía quedar fuera de la semana.
   $('hoy-mover')?.addEventListener('click', ev => elegirDiaPara(hoy(), { volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));
   $('hoy-deshacer')?.addEventListener('click', () => deshacerCambioDeHoy(() => vistaEntrenar(ir)));
@@ -227,8 +227,8 @@ export function vistaEntrenar(ir) {
     volarAlDestino(desde, document.querySelector('#vista-hoy .cab-sesion-principal'), { lista: document.querySelectorAll('#vista-hoy .ejercicios-hoy > li') });
   });
   // Hoy sin sesión y con ganas de entrenar: elegir aquí mismo, sin pasar por el chat (antes mandaba un mensaje al coach).
-  $('entrenar-igual')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ alCambiar: () => { empezarHoy(); ir('hoy', { sesion: true }); } }) }));
-  $('sesion-vacia').onclick = ev => proponerSesionVacia({ volver: ev.currentTarget, alCambiar: () => { empezarHoy(); ir('hoy', { sesion: true }); } });
+  $('entrenar-igual')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ ir, alCambiar: ids => { empezarHoy(); ir('hoy', { sesion: true, ej: ids?.[0] }); } }) }));
+  $('sesion-vacia').onclick = () => proponerSesionVacia({ ir, alCambiar: ids => { empezarHoy(); ir('hoy', { sesion: true, ej: ids?.[0] }); } });
   raiz.querySelectorAll('[data-elegir-cardio]').forEach(b => b.onclick = () => elegirCardio({ volver: b, alCambiar: () => ir('hoy', { sesion: true }) }));
   const cerrarMes = () => { const d = new Date(s.f.slice(0, 8) + '01T12:00:00Z'); d.setUTCDate(0); E.mesCelebrado = d.toISOString().slice(0, 7); guardar(); };
   $('mes-listo')?.addEventListener('click', () => { cerrarMes(); vistaEntrenar(ir); });

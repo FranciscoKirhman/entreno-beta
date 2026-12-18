@@ -1,5 +1,5 @@
 import { articulacionesBloqueadas, cargaZonaBloqueada } from './catalogo.js';
-import { duracionSesion } from './motor-plan.js';
+import { duracionSesion, minutosCardio } from './motor-plan.js';
 import { validarPlan } from './validador.js';
 import { tramosDeCardio } from './calentamiento.js';
 
@@ -160,4 +160,20 @@ export function cardioHabitual(sesiones = [], hoy, { disponible = () => true } =
   if (!mejor) return null;
   const minutos = Math.min(60, Math.max(10, Math.round(mejor.minutos / 5) * 5));
   return { id: mejor.id, nombre: CARDIOS.find(c => c.id === mejor.id).nombre, minutos, texto: textoCardio(CARDIOS.find(c => c.id === mejor.id), minutos) };
+}
+
+/**
+ * Los minutos que quedan en el plan al elegir un cardio, sin preguntarlos: el tiempo real se anota al hacerlo, en la
+ * fila del cardio (Francisco, 18 de diciembre de 2026: "no veo necesario marcarle un minuto antes de hacer el cardio").
+ * La última vez que hizo ese cardio en los últimos 60 días; si no, los del cardio de hoy en el plan; si no, 20.
+ * Redondeado de 5 en 5, entre 5 y 90.
+ */
+export function minutosAlElegir(id, { sesiones = [], hoy, textoPlan = null } = {}) {
+  const desde = new Date(`${hoy}T12:00:00Z`); desde.setUTCDate(desde.getUTCDate() - 60);
+  const inicio = desde.toISOString().slice(0, 10);
+  const ultima = [...sesiones].filter(s => s?.fecha >= inicio && s.fecha <= hoy && (s.series || []).some(x => x.ejercicio_id === id && Number(x.duracion_seg) > 0))
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.hora || '').localeCompare(a.hora || ''))[0];
+  const seg = ultima ? ultima.series.filter(x => x.ejercicio_id === id).reduce((a, x) => a + (Number(x.duracion_seg) || 0), 0) : 0;
+  const bruto = seg > 0 && seg <= 4 * 3600 ? seg / 60 : minutosCardio(textoPlan) || 20;
+  return Math.min(90, Math.max(5, Math.round(bruto / 5) * 5));
 }

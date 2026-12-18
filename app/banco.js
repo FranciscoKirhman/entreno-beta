@@ -3,8 +3,8 @@ import { C, E, indice, esc, $, ctxNucleo, hoy, guardar, avisar, cambiarPlan, IMA
 import * as nube from './nube.js';
 import { aplicarOpcion, calcularCambio } from '../nucleo/coach.js';
 import { paraReemplazar, musculosEnComun } from '../nucleo/reemplazar.js';
-import { abrirHoja, cerrarHoja } from './hoja.js';
-import { crearPropio, TIPOS_PROPIO } from '../nucleo/propios.js';
+import { abrirHoja, cerrarHoja, pasoHoja } from './hoja.js';
+import { crearPropio, proponerPropio, TIPOS_PROPIO } from '../nucleo/propios.js';
 import { buscarEjercicios, motivoNoAgregar } from '../nucleo/editar-sesion.js';
 import { normalizar } from '../nucleo/catalogo.js';
 import { agruparBanco, comunesDelBanco, usosDe, esNombreCompleto, tipoDeCarga, TIPOS_CARGA } from '../nucleo/orden-banco.js';
@@ -16,7 +16,9 @@ import { NOMBRE_MUSCULO, mayuscula, nombresMusculos } from './musculos.js';
 import { icono } from './iconos.js';
 import { proponerEdicion, agregarVarios } from './editar-sesion-ui.js';
 import { elegirCardio } from './cardio-ui.js';
-import { pintarRecomendaciones } from './recomendaciones-ui.js';
+import { pintarRecomendaciones, textoRazones } from './recomendaciones-ui.js';
+import { recomendarEjercicios } from '../nucleo/recomendar-ejercicios.js';
+import { sesionLibrePrevia, empezarSesionLibre } from './sesion-libre-ui.js';
 import { selloDatos, ultimasDelUsuario } from './sello-datos.js';
 import { agregarARutina } from './rutinas.js';
 
@@ -25,6 +27,9 @@ let despuesDe = null;
 let reemplazo = null;
 // tipo: con qué se carga (polea, con ayuda, con lastre…), los botones bajo el buscador.
 let texto = '', musculo = '', equipo = '', tipo = '', ultimoDesde = 'miplan', soloFuera = true, conAmpliado = true;
+// Agregar a la sesión (alternativas 24 y 26): pestañas Para hoy, Recientes y Todos; en Todos, los músculos en una fila y
+// lo demás (equipo, tipo de carga, banco ampliado, los que ya están hoy) detrás de Filtros (lineamientos L4 y L5).
+let pestana = 'hoy', vuelveLibre = 'entrenar';
 // Desde la sesión, como el "Agregar ejercicio" de Hevy: se eligen varios y se agregan juntos (o como superserie).
 const elegidos = new Set();
 /** Los ejercicios hechos hace poco, del más reciente al más antiguo (para la sección Recientes). */
@@ -38,14 +43,19 @@ export function vistaBanco(ir, entrada = {}) {
   // Entrar desde un botón (Agregar ejercicio, Agregar ejercicio aquí, Mi plan, una rutina) dice dónde va lo agregado y
   // parte sin la búsqueda ni los filtros de la vez anterior. Volver de una ficha o cambiar un filtro conserva las dos cosas: antes, el
   // "aquí" de una vez anterior se quedaba y "Agregar ejercicio" metía el ejercicio en medio, no al final.
-  if ('despues' in entrada) { texto = musculo = equipo = tipo = ''; reemplazo = entrada.reemplazar || null; if (reemplazo) elegidos.clear(); }
+  if ('vuelve' in entrada) vuelveLibre = entrada.vuelve;
+  if ('despues' in entrada) { texto = musculo = equipo = tipo = ''; pestana = desde === 'libre' ? 'recientes' : 'hoy'; reemplazo = entrada.reemplazar || null; if (reemplazo) elegidos.clear(); }
   despuesDe = despues;
   if (desde !== ultimoDesde) elegidos.clear();
   ultimoDesde = desde;
-  const sesion = desde === 'hoy' || desde === 'rutina'; // elegir varios: para la sesión o para una rutina
+  // Sesión libre (app/sesion-libre-ui.js): se eligen igual que al agregar, y el botón de abajo empieza la sesión.
+  const libre = desde === 'libre', previaLibre = libre ? sesionLibrePrevia() : null;
+  const sesion = desde === 'hoy' || desde === 'rutina' || libre; // elegir varios: para la sesión, una rutina o la sesión libre
   document.body.classList.toggle('en-sesion', sesion); // encima de la sesión, sin pestañas
   const base = sesion && reemplazo ? indice.porId.get(reemplazo.id) : null;
   if (!base) reemplazo = null;
+  const conPestanas = (desde === 'hoy' || libre) && !base;
+  const vuelveA = libre ? vuelveLibre : desde;
   const opciones = (xs, nombres, valor) => xs.map(x => `<option value="${esc(x)}"${x === valor ? ' selected' : ''}>${esc(nombres[x] || mayuscula(x.replaceAll('_', ' ')))}</option>`).join('');
   const musculos = [...new Set(indice.ejercicios.flatMap(e => [...e.musculos_primarios, ...e.musculos_secundarios]))].sort();
   const equipos = [...new Set(indice.ejercicios.flatMap(e => e.equipamiento))].sort();
@@ -60,41 +70,35 @@ export function vistaBanco(ir, entrada = {}) {
   const semanaHoy = desde === 'hoy' && !base ? semanaAlAgregar(E.plan, hoy(), ctxNucleo().derivados) : null;
   // Como en la app de Apple: título, buscador, filtros en píldoras, accesos en una lista agrupada y el banco en filas
   // ordenadas por letra, cada una con su miniatura y un + para sumarla a hoy (con vista previa antes de cambiar).
-  $('app').innerHTML = `<div id="vista-banco"${base ? ' class="reemplazando"' : ''}>
+  $('app').innerHTML = `<div id="vista-banco"${base ? ' class="reemplazando"' : conPestanas ? ' class="con-pestanas"' : ''}>
     ${base ? `<div class="banco-cab-sesion"><button type="button" class="enlace" id="banco-volver" data-vuelve-a="${desde}">Cancelar</button><h1>Reemplazar</h1><span class="enlace banco-cab-espacio" aria-hidden="true">Cancelar</span></div>
     <p class="banco-reemplazo-de">En vez de <strong>${esc(base.nombre)}</strong>. Arriba, lo que trabaja ${esc(nombresMusculos(base.musculos_primarios))}.</p>`
-      : sesion ? `<div class="banco-cab-sesion"><button type="button" class="enlace" id="banco-volver" data-vuelve-a="${desde}">Cancelar</button><h1>Agregar ejercicio</h1><button type="button" class="enlace" id="banco-crear">Crear</button></div>${semanaHoy ? `<p class="aviso ojo pequeno banco-semana" role="note">${esc(semanaHoy.texto)}</p>` : ''}`
+      : sesion ? `<div class="banco-cab-sesion"><button type="button" class="enlace" id="banco-volver" data-vuelve-a="${vuelveA}">Cancelar</button><h1>${libre ? 'Sesión libre' : 'Agregar ejercicio'}</h1><button type="button" class="enlace" id="banco-crear">Crear</button></div>${libre ? '<p class="banco-libre-nota suave">Elige con qué empiezas. Tu plan de los otros días no cambia.</p>' : ''}${semanaHoy ? `<p class="aviso ojo pequeno banco-semana" role="note">${esc(semanaHoy.texto)}</p>` : ''}`
       : `<button type="button" class="volver" id="banco-volver" data-vuelve-a="${esc(desde)}">${icono('flecha', 'icono flecha-atras')} ${desde === 'miplan' ? 'Mi plan' : 'Perfil'}</button>
     <h1>Banco de ejercicios</h1>
     <p class="banco-resumen suave">${conTecnica} con técnica${propios ? ` y ${propios} ${propios === 1 ? 'creado' : 'creados'} por ti` : ''}. Toca uno para ver cómo se hace; con + lo sumas a hoy, aunque hoy descanses.</p>`}
-    ${sesion ? `<div class="banco-buscador plegable${texto ? ' abierto' : ''}" role="search" id="banco-buscador">
-      <label for="banco-buscar" class="banco-buscar-titulo" aria-hidden="true">Elige o busca un ejercicio</label>
-      <div class="banco-campo">
-        ${icono('buscar', 'icono banco-lupa')}
-        <label for="banco-buscar" class="sr-only">Buscar por nombre en español o inglés, músculo o equipo</label>
-        <input type="search" id="banco-buscar" placeholder="Nombre, músculo o equipo" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
-      </div>
-      <button type="button" class="enlace banco-buscar-cancelar" id="banco-buscar-cancelar" tabindex="${texto ? '0' : '-1'}">Cancelar</button>
-    </div>` : `<div class="banco-buscador" role="search">
+    <div class="banco-buscador" role="search">
       ${icono('buscar', 'icono banco-lupa')}
       <label for="banco-buscar" class="sr-only">Buscar por nombre en español o inglés, músculo o equipo</label>
-      <input type="search" id="banco-buscar" placeholder="Nombre (también en inglés), músculo o equipo" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
-    </div>`}
-    <div class="banco-tipos" id="banco-tipos" role="group" aria-label="Con qué se hace"></div>
+      <input type="search" id="banco-buscar" placeholder="${sesion ? 'Buscar ejercicio' : 'Nombre (también en inglés), músculo o equipo'}" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
+    </div>
+    ${conPestanas ? `<div class="segmentos banco-pestanas" role="tablist" aria-label="Qué ejercicios ver">${[...(libre ? [] : [['hoy', 'Para hoy']]), ['recientes', 'Recientes'], ['todos', 'Todos']].map(([v, t]) => `<button type="button" role="tab" data-pestana="${v}" aria-selected="${v === pestana}">${t}</button>`).join('')}</div>` : ''}
+    ${sesion ? `<div class="banco-barra-musculos" id="banco-barra-musculos"><div class="banco-musculos" id="banco-musculos" role="group" aria-label="Músculo"></div><button type="button" class="banco-filtros-boton" id="banco-filtros-boton" aria-haspopup="dialog">Filtros</button></div>` : ''}
+    ${sesion ? '' : `<div class="banco-tipos" id="banco-tipos" role="group" aria-label="Con qué se hace"></div>
     <div class="banco-filtros" role="group" aria-label="Filtros del banco">
       <button type="button" class="banco-filtro${equipo ? ' activo' : ''}" data-filtro="equipo" aria-haspopup="dialog">${esc(equipo ? nombreEquipo(equipo) : 'Todo el equipo')}</button>
       <button type="button" class="banco-filtro${musculo ? ' activo' : ''}" data-filtro="musculo" aria-haspopup="dialog">${esc(musculo ? mayuscula(NOMBRE_MUSCULO[musculo] || musculo) : 'Todos los músculos')}</button>
-    </div>
+    </div>`}
     ${sesion ? '' : accesos}
     <div id="banco-recientes"></div>
     <section class="banco-recomendaciones" id="banco-recomendaciones" aria-label="Recomendaciones de ejercicios"></section>
     <section id="banco-mismos" class="banco-mismos" aria-label="Ejercicios que trabajan los mismos músculos" hidden></section>
     <p id="banco-tapados" class="aviso ojo pequeno" role="status" hidden></p>
-    ${sesion ? accesos : ''}
-    <div class="banco-filtros banco-casillas" role="group" aria-label="Qué mostrar">
+    ${sesion && !libre ? accesos : ''}
+    ${sesion ? '' : `<div class="banco-filtros banco-casillas" role="group" aria-label="Qué mostrar">
       <label class="banco-filtro banco-filtro-casilla banco-filtro-fuera${soloFuera ? ' activo' : ''}"><input type="checkbox" id="banco-fuera"${soloFuera ? ' checked' : ''}> Solo los que no están hoy</label>
       <label class="banco-filtro banco-filtro-casilla${conAmpliado ? ' activo' : ''}"><input type="checkbox" id="banco-ampliado"${conAmpliado ? ' checked' : ''}> Incluir el banco ampliado (sin revisión)</label>
-    </div>
+    </div>`}
     <h2 class="banco-titulo-lista" id="banco-titulo-todos">Todos los ejercicios</h2>
     <p id="banco-cantidad" class="banco-cantidad suave" role="status" aria-live="polite"></p>
     <div id="banco-lista" class="banco-indice"></div>
@@ -103,7 +107,7 @@ export function vistaBanco(ir, entrada = {}) {
   const letra = e => e.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').charAt(0).toUpperCase();
   // La última vez de cada ejercicio (sello verde): se calcula una vez por dibujo, en pintar.
   let ultimas = new Map();
-  const fila = (e, ctx) => {
+  const fila = (e, ctx, extra = '') => {
     const motivo = motivoNoAgregar(e, ctx);
     const detalle = [e.musculos_primarios.map(m => mayuscula(NOMBRE_MUSCULO[m] || m)).slice(0, 2).join(', '), e.equipamiento.includes('kettlebells') ? EQUIPO.kettlebells : NOMBRE_TIPO[tipoDeCarga(e)] || e.equipamiento.map(nombreEquipo).slice(0, 2).join(', ') || 'Peso corporal'].filter(Boolean).join(' · ');
     // Al reemplazar, los que comparten un músculo principal lo dicen en color: "Mismo músculo: cuádriceps y glúteo".
@@ -115,7 +119,7 @@ export function vistaBanco(ir, entrada = {}) {
     const calza = n => palabras.every(p => normalizar(n).includes(p));
     const otro = palabras.length && !calza(e.nombre) ? [e.nombre_hevy, ...(e.alias || [])].find(n => n && calza(n)) : null;
     const otroHtml = otro ? `<small class="banco-otro-nombre">${otro === e.nombre_hevy ? 'En inglés' : 'También'}: ${esc(otro)}</small>` : nombreIngles(e) ? `<small class="banco-ingles" lang="en">${esc(nombreIngles(e))}</small>` : '';
-    const textoFila = `${miniatura(e.id).replace('<img ', '<img loading="lazy" ')}<span class="banco-item-texto"><strong>${esc(e.nombre)}${e.propio ? ' <span class="chip">Tuyo</span>' : e.extra ? ' <span class="chip chip-sin-revision">Sin revisión</span>' : ''}</strong>${otroHtml}${mismo}${selloDatos(e.id, ultimas)}<small>${esc(detalle)}</small>${motivo ? `<small class="banco-motivo">${esc(motivo)}</small>` : ''}</span>`;
+    const textoFila = `${miniatura(e.id).replace('<img ', '<img loading="lazy" ')}<span class="banco-item-texto"><strong>${esc(e.nombre)}${e.propio ? ' <span class="chip">Tuyo</span>' : e.extra ? ' <span class="chip chip-sin-revision">Sin revisión</span>' : ''}</strong>${otroHtml}${mismo}${selloDatos(e.id, ultimas)}<small>${esc(detalle)}</small>${extra}${motivo ? `<small class="banco-motivo">${esc(motivo)}</small>` : ''}</span>`;
     // En la sesión, tocar la fila la elige (como Hevy) y la ficha queda en el botón de información.
     if (sesion) return `<li class="banco-item${elegidos.has(e.id) ? ' elegido' : ''}">
       <button type="button" class="banco-item-ficha" data-banco-elegir="${e.id}" aria-pressed="${elegidos.has(e.id)}"${motivo ? ' disabled' : ''} aria-label="${esc(motivo ? `${e.nombre}: ${motivo}` : `Elegir ${e.nombre}`)}">${textoFila}</button>
@@ -131,7 +135,7 @@ export function vistaBanco(ir, entrada = {}) {
   const pintar = () => {
     // Un solo contexto por dibujo: armarlo en cada fila (unas 1.300 con el banco ampliado) tomaba unos 250 ms al abrir
     // el banco y en cada letra escrita (medido en el simulador el 25 de octubre).
-    const ctx = ctxNucleo();
+    const ctx = previaLibre?.plan ? { ...ctxNucleo(), plan: previaLibre.plan } : ctxNucleo();
     const enHoy = new Set(ctx.plan?.dias.find(d => d.fecha === ctx.hoy)?.ejercicios.map(e => e.ejercicio_id) || []);
     // Al reemplazar, lo que ya está hoy nunca se ofrece (quedaría repetido).
     const motivos = new Map(), disponible = e => { if (!motivos.has(e.id)) motivos.set(e.id, motivoNoAgregar(e, ctx)); return !motivos.get(e.id); };
@@ -142,7 +146,7 @@ export function vistaBanco(ir, entrada = {}) {
     let xs = tipo ? sinTipo.filter(e => tipoDeCarga(e) === tipo) : sinTipo;
     // Solo los tipos que tienen algo con lo escrito: "dominadas" deja Peso corporal, Con ayuda y Con lastre.
     const revisados = sinTipo.filter(e => !e.extra), hay = new Set((revisados.length ? revisados : sinTipo).map(tipoDeCarga));
-    $('banco-tipos').innerHTML = TIPOS_CARGA.filter(([t]) => hay.has(t) || t === tipo).map(([t, n]) => `<button type="button" class="banco-tipo" data-tipo="${t}" aria-pressed="${t === tipo}">${n}</button>`).join('');
+    if ($('banco-tipos')) $('banco-tipos').innerHTML = TIPOS_CARGA.filter(([t]) => hay.has(t) || t === tipo).map(([t, n]) => `<button type="button" class="banco-tipo" data-tipo="${t}" aria-pressed="${t === tipo}">${n}</button>`).join('');
     const grupos = lista => { const g = agruparBanco(lista, { texto, nombresMusculos: NOMBRE_MUSCULO, usos, favoritos, disponible }); return [['', g.principales], ['Máquinas específicas', g.especificas], ['Más ejercicios, sin revisión', g.ampliado]]; };
     // Mientras escribes, los resultados van justo bajo el buscador, como Hevy: sin los accesos ni las recomendaciones,
     // que los dejaban unos 900 px más abajo, detrás del teclado.
@@ -150,7 +154,8 @@ export function vistaBanco(ir, entrada = {}) {
     const buscando = Boolean(texto.trim()), filtrando = Boolean(buscando || musculo || equipo || tipo);
     $('vista-banco').classList.toggle('buscando', buscando);
     $('vista-banco').classList.toggle('filtrando', filtrando);
-    if (!filtrando && !base) pintarRecomendaciones(xs, ir, despuesDe);
+    if (!filtrando && !base && !sesion) pintarRecomendaciones(xs, ir, despuesDe);
+    if (sesion) pintarBarraSesion(sinTipo, ctx, xs, buscando);
     // Reemplazar: arriba "Trabajan lo mismo" (las alternativas de siempre, después el mismo patrón y más músculos en
     // común); sin buscar, los 12 primeros y abajo todo el banco por letra. Buscando, todos los que calzan arriba y el
     // resto debajo, en "Otros ejercicios". Solo se ofrecen los que se miden igual (nucleo/reemplazar.js).
@@ -181,10 +186,16 @@ export function vistaBanco(ir, entrada = {}) {
       porFiltro.length ? `${esc(porFiltro.slice(0, 3).map(e => e.nombre).join(', '))}${porFiltro.length > 3 ? ` y ${porFiltro.length - 3} más` : ''} no ${porFiltro.length === 1 ? 'aparece' : 'aparecen'} por un filtro. <button type="button" class="enlace" data-banco-sin-filtros>Quitar filtros</button>` : '',
       porHoy.length && !base ? `${esc(porHoy.map(e => e.nombre).join(', '))} ya ${porHoy.length === 1 ? 'está' : 'están'} hoy. <button type="button" class="enlace" data-banco-ver-hoy>Mostrar igual</button>` : '',
     ].filter(Boolean).join(' ');
-    const rec = !filtrando ? recientes().filter(id => xs.some(e => e.id === id)).map(id => indice.porId.get(id)) : [];
-    const comunes = filtrando || base ? [] : comunesDelBanco(xs, { disponible }).filter(e => !rec.includes(e));
+    const enPestana = conPestanas && !buscando ? pestana : null;
+    const rec = !filtrando || enPestana === 'recientes' ? recientes().filter(id => xs.some(e => e.id === id)).map(id => indice.porId.get(id)) : [];
+    const comunes = (filtrando && enPestana !== 'recientes') || base ? [] : comunesDelBanco(xs, { disponible }).filter(e => !rec.includes(e));
+    $('banco-recientes').hidden = Boolean(enPestana && enPestana !== 'recientes');
     $('banco-recientes').innerHTML = [['Recientes', rec], ['Comunes', comunes]].filter(([, es]) => es.length).map(([titulo, es]) => `<h2 class="banco-titulo-lista">${titulo}</h2><ul class="banco-grupo banco-lista-recientes">${es.map(e => fila(e, ctx)).join('')}</ul>`).join('');
     pintarElegidos();
+    // Con pestañas, la lista completa solo va en Todos (o al buscar).
+    const sinLista = Boolean(enPestana && enPestana !== 'todos');
+    for (const id of ['banco-lista', 'banco-titulo-todos', 'banco-cantidad', 'banco-tapados']) if (sinLista) $(id).hidden = true;
+    if (!sinLista) { $('banco-lista').hidden = false; $('banco-cantidad').hidden = false; if (!base) $('banco-titulo-todos').hidden = false; }
     $('banco-cantidad').textContent = `${xs.length} ${xs.length === 1 ? 'ejercicio' : 'ejercicios'}`;
     document.querySelectorAll('#vista-banco .banco-filtro-casilla').forEach(l => l.classList.toggle('activo', Boolean(l.querySelector('input:checked'))));
     if (!xs.length) { $('banco-lista').innerHTML = base && !$('banco-mismos').hidden ? '' : '<p class="banco-vacio">No encontré ejercicios con esos filtros. Prueba otra palabra o elige Todos.</p>'; return; }
@@ -197,6 +208,30 @@ export function vistaBanco(ir, entrada = {}) {
     // Cada letra lleva su alto aproximado: fuera de la pantalla no se diagrama (content-visibility en banco.css).
     $('banco-lista').innerHTML = [...letras].map(([l, es]) => `<section class="banco-letra" aria-label="${esc(l)}" style="contain-intrinsic-size:auto ${es.length * 72 + 34}px"><h3 aria-hidden="true">${esc(l)}</h3><ul class="banco-grupo">${es.map(e => fila(e, ctx)).join('')}</ul></section>`).join('');
   };
+  // Agregar a la sesión: la fila de músculos con Filtros, y en Para hoy los recomendados como filas que se eligen igual
+  // que las demás, con el porqué en verde (alternativas 24 y 26).
+  let musculosConAlgo = null, claveMusculos = '';
+  function pintarBarraSesion(sinTipo, ctx, xs, buscando) {
+    const barra = $('banco-barra-musculos');
+    const enHoy = conPestanas && !buscando && pestana === 'hoy';
+    barra.hidden = conPestanas && !buscando && pestana !== 'todos';
+    if (!barra.hidden) {
+      const clave = `${texto}|${equipo}|${tipo}`;
+      if (clave !== claveMusculos) { claveMusculos = clave; musculosConAlgo = musculos.filter(m => m === musculo || contar(m, equipo) > 0); }
+      $('banco-musculos').innerHTML = [['', 'Todos'], ...musculosConAlgo.map(m => [m, mayuscula(NOMBRE_MUSCULO[m] || m)])]
+        .map(([m, n]) => `<button type="button" class="banco-tipo" data-musculo="${esc(m)}" aria-pressed="${m === musculo}">${esc(n)}</button>`).join('');
+      const n = [equipo, tipo, !conAmpliado, !soloFuera && !base].filter(Boolean).length;
+      $('banco-filtros-boton').textContent = n ? `Filtros (${n})` : 'Filtros';
+      $('banco-filtros-boton').classList.toggle('activo', n > 0);
+    }
+    const caja = $('banco-recomendaciones');
+    caja.hidden = !enHoy;
+    if (!enHoy) { caja.innerHTML = ''; return; }
+    const recs = recomendarEjercicios({ ...ctx, sesiones: E.sesiones, registro: E.registro }, { candidatos: xs });
+    caja.innerHTML = recs.length
+      ? `<ul class="banco-grupo">${recs.map(({ ejercicio: e, razones, minutos }) => fila(e, ctx, `<small class="banco-razon">${esc(textoRazones(razones))} La sesión quedaría en unos ${minutos} min.</small>`)).join('')}</ul>`
+      : '<p class="banco-vacio">Hoy no hay recomendados que quepan en tu sesión. Mira Recientes o Todos.</p>';
+  }
   // La barra de abajo con lo elegido: "Agregar N ejercicios" y, con dos o más, "Como superserie".
   function pintarElegidos() {
     const barra = $('banco-elegidos');
@@ -204,7 +239,7 @@ export function vistaBanco(ir, entrada = {}) {
     barra.hidden = !elegidos.size;
     barra.classList.toggle('reemplazo', Boolean(base));
     if (base) { barra.innerHTML = elegidos.size ? barraReemplazo([...elegidos][0]) : ''; return; }
-    barra.innerHTML = elegidos.size ? `${elegidos.size > 1 && desde === 'hoy' ? '<button type="button" class="boton" data-agregar-elegidos="superserie">Como superserie</button>' : ''}<button type="button" class="boton primario" data-agregar-elegidos="juntos">Agregar ${elegidos.size === 1 ? '1 ejercicio' : `${elegidos.size} ejercicios`}</button>` : '';
+    barra.innerHTML = elegidos.size ? `${elegidos.size > 1 && desde === 'hoy' ? '<button type="button" class="boton" data-agregar-elegidos="superserie">Como superserie</button>' : ''}<button type="button" class="boton primario" data-agregar-elegidos="juntos">${libre ? 'Empezar con' : 'Agregar'} ${elegidos.size === 1 ? '1 ejercicio' : `${elegidos.size} ejercicios`}</button>` : '';
   }
   // Reemplazar: cómo quedaría (las mismas series y repeticiones, el peso de tu historial y las series ya hechas, que se
   // guardan) y el alcance en los dos botones. Tocar uno es la confirmación (AGENTS.md, regla 10).
@@ -240,6 +275,7 @@ export function vistaBanco(ir, entrada = {}) {
     b.disabled = true;
     const ids = [...elegidos];
     if (desde === 'rutina') { agregarARutina(ids); elegidos.clear(); ir('rutina'); return; }
+    if (libre) { if (await empezarSesionLibre(ids)) elegidos.clear(); else b.disabled = false; return; }
     const agregados = await agregarVarios(ids, { superserie: b.dataset.agregarElegidos === 'superserie', despues: despuesDe });
     if (!agregados?.length) { b.disabled = false; return; }
     elegidos.clear();
@@ -262,86 +298,164 @@ export function vistaBanco(ir, entrada = {}) {
     pintarElegidos();
   });
   $('vista-banco').addEventListener('click', ev => {
-    const ver = ev.target.closest(':is(#banco-recientes, #banco-mismos) [data-banco-ver]');
+    const ver = ev.target.closest(':is(#banco-recientes, #banco-mismos, #banco-recomendaciones) [data-banco-ver]');
     if (ver) return ir('ejercicio', { id: ver.dataset.bancoVer, desde: 'banco' });
     const agregar = ev.target.closest('#banco-recientes [data-banco-agregar]');
     if (agregar && !agregar.disabled) proponerEdicion({ tipo: 'agregar', ejercicio: agregar.dataset.bancoAgregar }, { volver: agregar, alCambiar: () => ir('hoy', { sesion: true }) });
   });
-  $('banco-volver').onclick = () => { elegidos.clear(); reemplazo = null; ir(desde, desde === 'hoy' ? { sesion: true } : undefined); };
+  $('banco-volver').onclick = () => { elegidos.clear(); reemplazo = null; ir(vuelveA, desde === 'hoy' ? { sesion: true } : undefined); };
   // Crear ejercicio, como la pantalla de Hevy: nombre y filas para el equipo, el músculo principal, otros músculos y el
   // tipo; cada fila abre su lista. Lo elegido se conserva mientras se va y vuelve de cada lista.
-  const borrador = { nombre: '', equipo: [], principal: '', otros: [], clase: 'peso' };
+  const borrador = { nombre: '', equipo: [], principal: '', otros: [], clase: 'peso', parecidos: [], propuestoPara: null };
   const nombreEq = q => EQUIPO[q] || mayuscula(q.replaceAll('_', ' ')), nombreMu = m => mayuscula(NOMBRE_MUSCULO[m] || m.replaceAll('_', ' '));
-  const filaCrear = (id, titulo, valor, opcional) => `<button type="button" class="crear-fila" data-crear="${id}"><span><strong>${titulo}</strong><small class="${valor ? '' : 'crear-elegir'}">${esc(valor || 'Elegir')}${!valor && opcional ? ' (opcional)' : ''}</small></span>${icono('flecha', 'icono crear-flecha')}</button>`;
+  // Crear ejercicio (alternativas 30, 31 y 32, 18 de diciembre de 2026): primero el nombre; después todo a la vista en una
+  // sola hoja (músculo principal, otros, equipo y tipo), ya propuesto según los ejercicios del banco que más se le parecen
+  // (nucleo/propios.js, proponerPropio). Antes eran cinco filas, cada una con su propia hoja encima (lineamientos L1 y L4).
   function abrirCrear(volver) {
-    abrirHoja({
+    const paso1 = () => ({
       titulo: 'Crear ejercicio', volver,
       contenido: `<div class="crear-ejercicio">
-        <input type="text" id="crear-nombre" class="crear-nombre" maxlength="60" placeholder="Nombre del ejercicio" value="${esc(borrador.nombre)}" aria-label="Nombre del ejercicio">
-        ${filaCrear('equipo', 'Equipo', borrador.equipo.map(nombreEq).join(', ') || (borrador.equipo.length === 0 && borrador.tocoEquipo ? 'Sin equipo' : ''))}
-        ${filaCrear('principal', 'Músculo principal', borrador.principal ? nombreMu(borrador.principal) : '')}
-        ${filaCrear('otros', 'Otros músculos', borrador.otros.map(nombreMu).join(', '), true)}
-        ${filaCrear('clase', 'Tipo de ejercicio', TIPOS_PROPIO[borrador.clase].nombre)}
-        <p class="pequeno suave">Queda en este teléfono, en tu respaldo y, si entraste, en tu cuenta. Sin imagen ni técnica: es tuyo.</p>
+        <label for="crear-nombre" class="crear-etiqueta">¿Cómo se llama?</label>
+        <input type="text" id="crear-nombre" class="crear-nombre" maxlength="60" placeholder="Por ejemplo, remo en máquina Hammer" value="${esc(borrador.nombre)}" autocomplete="off" enterkeyhint="next">
+        <p class="crear-error" id="crear-error" role="alert"></p>
+        <p class="pequeno suave">Con el nombre te propongo los músculos y el equipo. Después cambias lo que quieras.</p>
       </div>`,
-      opciones: [{ valor: 'guardar', icono: icono('visto'), clase: 'confirmar', nombre: 'Guardar' }],
-      alElegir: () => {
-        if (!borrador.principal) { avisar('Elige el músculo principal: así cuenta en tu semana y en Progreso.'); abrirCrear(volver); return; }
-        const r = crearPropio({ nombre: borrador.nombre, clase: borrador.clase, musculos: [borrador.principal, ...borrador.otros.filter(m => m !== borrador.principal)].slice(0, 3), equipamiento: borrador.equipo }, indice);
-        if (r.error) { avisar(r.error); abrirCrear(volver); return; }
-        (E.ejerciciosPropios ||= []).push(r.ejercicio);
-        texto = r.ejercicio.nombre; musculo = equipo = tipo = '';
-        Object.assign(borrador, { nombre: '', equipo: [], principal: '', otros: [], clase: 'peso', tocoEquipo: false });
-        datoCambiado('ejercicios_propios');
-        vistaBanco(ir, { desde });
-        avisar(`Creaste "${r.ejercicio.nombre}". ${desde === 'hoy' ? 'Tócalo para elegirlo y agregarlo.' : 'Agrégalo a hoy desde la lista.'}`);
+      opciones: [{ valor: 'seguir', icono: icono('flecha'), clase: 'confirmar', nombre: 'Siguiente' }],
+      sigue: () => true,
+      alElegir: seguir,
+      alPintar: hoja => {
+        const campo = hoja.querySelector('#crear-nombre');
+        campo.oninput = ev => { borrador.nombre = ev.target.value; hoja.querySelector('#crear-error').textContent = ''; };
+        campo.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); seguir(); } };
+        requestAnimationFrame(() => campo.focus());
       },
     });
-    const hoja = $('hoja');
-    $('crear-nombre').oninput = ev => { borrador.nombre = ev.target.value; };
-    if (!borrador.nombre) requestAnimationFrame(() => $('crear-nombre')?.focus());
-    hoja.querySelectorAll('[data-crear]').forEach(b => b.onclick = () => {
-      const que = b.dataset.crear;
-      if (que === 'principal') abrirHoja({ titulo: 'Músculo principal', volver, opciones: musculos.map(m => ({ valor: m, icono: m === borrador.principal ? icono('visto') : '', clase: 'confirmar', nombre: nombreMu(m) })), alElegir: m => { borrador.principal = m; borrador.otros = borrador.otros.filter(x => x !== m); abrirCrear(volver); } });
-      else if (que === 'clase') abrirHoja({ titulo: 'Tipo de ejercicio', volver, opciones: Object.entries(TIPOS_PROPIO).map(([k, t]) => ({ valor: k, icono: k === borrador.clase ? icono('visto') : '', clase: 'confirmar', nombre: t.nombre })), alElegir: k => { borrador.clase = k; abrirCrear(volver); } });
-      else elegirVarios(que === 'equipo' ? 'Equipo' : 'Otros músculos', que === 'equipo' ? equipos.map(q => [q, nombreEq(q)]) : musculos.filter(m => m !== borrador.principal).map(m => [m, nombreMu(m)]),
-        que === 'equipo' ? borrador.equipo : borrador.otros, que === 'otros' ? 2 : 0, xs => { if (que === 'equipo') { borrador.equipo = xs; borrador.tocoEquipo = true; } else borrador.otros = xs; abrirCrear(volver); }, volver);
+    function seguir() {
+      // Lo mismo que revisa crearPropio (largo y que no exista ya), dicho aquí, antes de elegir músculos.
+      const prueba = crearPropio({ nombre: borrador.nombre, musculos: ['_'] }, indice);
+      if (prueba.error) { const el = document.querySelector('#hoja #crear-error'); if (el) el.textContent = prueba.error; return; }
+      if (borrador.propuestoPara !== borrador.nombre) {
+        const p = proponerPropio(borrador.nombre, indice);
+        Object.assign(borrador, p ? { principal: p.principal, otros: p.otros, equipo: p.equipo, clase: p.clase, parecidos: p.parecidos } : { parecidos: [] }, { propuestoPara: borrador.nombre });
+      }
+      pasoHoja(paso2());
+    }
+    const chips = (grupo, items, elegido, varios) => `<div class="banco-tipos crear-chips" role="${varios ? 'group' : 'radiogroup'}" data-grupo="${grupo}">${items.map(([v, n]) => {
+      const si = varios ? elegido.includes(v) : v === elegido;
+      return `<button type="button" class="banco-tipo" data-valor="${esc(v)}" ${varios ? `aria-pressed="${si}"` : `role="radio" aria-checked="${si}" aria-pressed="${si}"`}>${esc(n)}</button>`;
+    }).join('')}</div>`;
+    const paso2 = () => ({
+      titulo: borrador.nombre.trim(), volver,
+      atras: () => pasoHoja(paso1()),
+      contenido: `<div class="crear-ejercicio crear-formulario">
+        <p class="crear-propuesta suave">${borrador.parecidos?.length ? `Lo propuse según ${esc(borrador.parecidos.slice(0, 2).join(' y '))}. Cambia lo que no calce.` : 'No encontré parecidos en el banco: elige tú.'}</p>
+        <h4>Músculo principal</h4>${chips('principal', musculos.map(m => [m, nombreMu(m)]), borrador.principal)}
+        <h4>Otros músculos <small>hasta 2, si quieres</small></h4>${chips('otros', musculos.filter(m => m !== borrador.principal).map(m => [m, nombreMu(m)]), borrador.otros, true)}
+        <h4>Equipo <small>sin marcar es sin equipo</small></h4>${chips('equipo', equipos.map(q => [q, nombreEq(q)]), borrador.equipo, true)}
+        <h4>Tipo</h4>${chips('clase', Object.entries(TIPOS_PROPIO).map(([k, t]) => [k, t.nombre]), borrador.clase)}
+        <p class="crear-error" id="crear-error" role="alert"></p>
+        <p class="pequeno suave">Queda en este teléfono, en tu respaldo y, si entraste, en tu cuenta. Sin imagen ni técnica: es tuyo.</p>
+      </div>`,
+      opciones: [{ valor: 'crear', icono: icono('visto'), clase: 'confirmar', nombre: 'Crear ejercicio' }],
+      sigue: () => true,
+      alElegir: crear,
+      alPintar: conectar,
     });
+    // Tocar una pastilla cambia el borrador y su marca, sin volver a dibujar la hoja (no salta ni pierde el lugar).
+    const conectar = hoja => hoja.querySelectorAll('[data-grupo] [data-valor]').forEach(b => b.onclick = () => {
+        const grupo = b.parentElement.dataset.grupo, v = b.dataset.valor;
+        if (grupo === 'principal') {
+          // El principal no se ofrece también en Otros músculos.
+          borrador.principal = v; borrador.otros = borrador.otros.filter(x => x !== v);
+          b.parentElement.querySelectorAll('[data-valor]').forEach(x => { const si = x === b; x.setAttribute('aria-checked', String(si)); x.setAttribute('aria-pressed', String(si)); });
+          hoja.querySelector('[data-grupo="otros"]').outerHTML = chips('otros', musculos.filter(m => m !== v).map(m => [m, nombreMu(m)]), borrador.otros, true);
+          conectar(hoja);
+          return;
+        }
+        if (grupo === 'clase') borrador.clase = v;
+        else {
+          const lista = borrador[grupo];
+          if (lista.includes(v)) borrador[grupo] = lista.filter(x => x !== v);
+          else if (grupo === 'otros' && lista.length >= 2) { hoja.querySelector('#crear-error').textContent = 'Elige hasta 2 músculos más. Quita uno para cambiarlo.'; return; }
+          else borrador[grupo] = [...lista, v];
+        }
+        b.parentElement.querySelectorAll('[data-valor]').forEach(x => {
+          const si = grupo === 'clase' ? x.dataset.valor === borrador.clase : borrador[grupo].includes(x.dataset.valor);
+          x.setAttribute('aria-pressed', String(si)); if (grupo === 'clase') x.setAttribute('aria-checked', String(si));
+        });
+        hoja.querySelector('#crear-error').textContent = '';
+      });
+    function crear() {
+      const error = t => { const el = document.querySelector('#hoja #crear-error'); if (el) el.textContent = t; };
+      if (!borrador.principal) return error('Elige el músculo principal: así cuenta en tu semana y en Progreso.');
+      const r = crearPropio({ nombre: borrador.nombre, clase: borrador.clase, musculos: [borrador.principal, ...borrador.otros.filter(m => m !== borrador.principal)].slice(0, 3), equipamiento: borrador.equipo }, indice);
+      if (r.error) return error(r.error);
+      cerrarHoja();
+      (E.ejerciciosPropios ||= []).push(r.ejercicio);
+      texto = r.ejercicio.nombre; musculo = equipo = tipo = '';
+      Object.assign(borrador, { nombre: '', equipo: [], principal: '', otros: [], clase: 'peso', parecidos: [], propuestoPara: null });
+      datoCambiado('ejercicios_propios');
+      // En la sesión queda elegido de una vez: solo falta tocar Agregar (o Empezar, en la sesión libre).
+      if (sesion && !base) elegidos.add(r.ejercicio.id);
+      vistaBanco(ir, { desde });
+      avisar(`Creaste "${r.ejercicio.nombre}".${sesion && !base ? ' Ya quedó elegido.' : ' Agrégalo a hoy desde la lista.'}`);
+    }
+    abrirHoja(paso1());
   }
-  /** Una lista para marcar varios (con tope), y Listo. */
-  function elegirVarios(titulo, items, actuales, tope, alListo, volver) {
-    const sel = new Set(actuales);
-    abrirHoja({ titulo, volver, nota: tope ? `Hasta ${tope}.` : 'Si no marcas nada, es sin equipo.',
-      contenido: `<div class="elegir-varios">${items.map(([v, t]) => `<label class="ajuste-sesion"><span class="ajuste-cab"><strong>${esc(t)}</strong><input type="checkbox" class="interruptor" value="${esc(v)}"${sel.has(v) ? ' checked' : ''}></span></label>`).join('')}</div>`,
-      opciones: [{ valor: 'listo', icono: icono('visto'), clase: 'confirmar', nombre: 'Listo' }],
-      alElegir: () => alListo([...sel]) });
-    $('hoja').querySelectorAll('.elegir-varios input').forEach(c => c.onchange = () => {
-      if (c.checked && tope && sel.size >= tope) { c.checked = false; avisar(`Elige hasta ${tope}.`); return; }
-      c.checked ? sel.add(c.value) : sel.delete(c.value);
-    });
-  }
-  $('crear-propio').onclick = ev => abrirCrear(ev.currentTarget);
-  $('banco-cardio').onclick = () => elegirCardio({ volver: $('banco-cardio'), alCambiar: () => ir('hoy') });
+  $('crear-propio')?.addEventListener('click', ev => abrirCrear(ev.currentTarget));
+  if ($('banco-cardio')) $('banco-cardio').onclick = () => elegirCardio({ volver: $('banco-cardio'), alCambiar: () => ir('hoy') });
   $('banco-buscar').oninput = ev => { texto = ev.target.value; pintar(); };
-  // Al agregar a la sesión, el buscador es una lupa que se abre al tocarla: el campo crece hacia la izquierda, el título se
-  // va y aparece Cancelar. Cancelar (o salir del campo vacío) lo vuelve a cerrar y muestra la lista entera.
-  const plegable = $('banco-buscador');
-  if (plegable) {
-    const campo = $('banco-buscar'), cancelar = $('banco-buscar-cancelar');
-    const abrir = si => { plegable.classList.toggle('abierto', si); cancelar.tabIndex = si ? 0 : -1; };
-    campo.addEventListener('focus', () => abrir(true));
-    campo.addEventListener('blur', () => setTimeout(() => { if (!campo.value && document.activeElement !== cancelar && campo.isConnected) abrir(false); }, 120));
-    cancelar.onclick = () => { campo.value = ''; if (texto) { texto = ''; pintar(); } campo.blur(); abrir(false); };
-  }
-  $('banco-tipos').onclick = ev => {
+  if ($('banco-tipos')) $('banco-tipos').onclick = ev => {
     const b = ev.target.closest('[data-tipo]');
     if (!b) return;
     tipo = tipo === b.dataset.tipo ? '' : b.dataset.tipo;
     pintar();
     $('banco-tipos').querySelector(`[data-tipo="${b.dataset.tipo}"]`)?.focus({ preventScroll: true });
   };
-  $('banco-fuera').onchange = ev => { soloFuera = ev.target.checked; pintar(); };
-  $('banco-ampliado').onchange = ev => { conAmpliado = ev.target.checked; pintar(); };
+  if ($('banco-fuera')) $('banco-fuera').onchange = ev => { soloFuera = ev.target.checked; pintar(); };
+  if ($('banco-ampliado')) $('banco-ampliado').onchange = ev => { conAmpliado = ev.target.checked; pintar(); };
+  document.querySelectorAll('[data-pestana]').forEach(b => b.onclick = () => {
+    pestana = b.dataset.pestana;
+    document.querySelectorAll('[data-pestana]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    pintar();
+  });
+  if ($('banco-musculos')) $('banco-musculos').onclick = ev => {
+    const b = ev.target.closest('[data-musculo]');
+    if (!b) return;
+    musculo = b.dataset.musculo;
+    pintar();
+    $('banco-musculos').querySelector(`[data-musculo="${CSS.escape(musculo)}"]`)?.focus({ preventScroll: true });
+  };
+  // Filtros: equipo, con qué se carga y qué mostrar, todo en una sola hoja con "Mostrar N" (lineamiento L1).
+  if ($('banco-filtros-boton')) $('banco-filtros-boton').onclick = ev => {
+    const desdeBoton = ev.currentTarget;
+    let eq = equipo, ti = tipo, fuera = soloFuera, ampliado = conAmpliado;
+    const c = previaLibre?.plan ? { ...ctxNucleo(), plan: previaLibre.plan } : ctxNucleo(), yaHoy = new Set(c.plan?.dias.find(d => d.fecha === c.hoy)?.ejercicios.map(e => e.ejercicio_id) || []);
+    const cuenta = () => buscarEjercicios(indice, { texto, musculo, equipo: eq, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO })
+      .filter(e => (ampliado || !e.extra) && (!ti || tipoDeCarga(e) === ti) && (!(fuera || base) || !yaHoy.has(e.id))).length;
+    const pastillas = (que, items, actual) => `<div class="banco-tipos" role="radiogroup" data-grupo="${que}">${items.map(([v, n]) => `<button type="button" role="radio" class="banco-tipo" data-valor="${esc(v)}" aria-checked="${v === actual}" aria-pressed="${v === actual}">${esc(n)}</button>`).join('')}</div>`;
+    const equiposCon = equipos.filter(q => contar(musculo, q) > 0);
+    abrirHoja({ titulo: 'Filtros', volver: desdeBoton, opciones: [], alElegir: () => {},
+      contenido: `<div class="banco-hoja-filtros">
+        <h4>Equipo</h4>${pastillas('equipo', [['', 'Todo'], ...equiposCon.map(q => [q, nombreEquipo(q)])], eq)}
+        <h4>Con qué se carga</h4>${pastillas('tipo', [['', 'Todo'], ...TIPOS_CARGA], ti)}
+        ${base ? '' : `<label class="ajuste-sesion"><span class="ajuste-cab"><strong>Mostrar también los que ya están hoy</strong><input type="checkbox" class="interruptor" id="filtro-hoy"${fuera ? '' : ' checked'}></span></label>`}
+        <label class="ajuste-sesion"><span class="ajuste-cab"><strong>Incluir el banco ampliado</strong><input type="checkbox" class="interruptor" id="filtro-ampliado"${ampliado ? ' checked' : ''}></span><small class="suave">Más ejercicios, sin revisión de técnica.</small></label>
+      </div>
+      <div class="filtro-pie"><button type="button" class="boton" data-filtro-limpiar>Limpiar</button><button type="button" class="boton primario" data-filtro-mostrar>Mostrar ${cuenta()}</button></div>` });
+    const hoja = $('hoja'), mostrar = hoja.querySelector('[data-filtro-mostrar]');
+    const contarDeNuevo = () => { mostrar.textContent = `Mostrar ${cuenta()}`; };
+    hoja.querySelectorAll('[data-grupo] [data-valor]').forEach(o => o.onclick = () => {
+      const grupo = o.parentElement.dataset.grupo, v = o.dataset.valor;
+      if (grupo === 'equipo') eq = v; else ti = v;
+      o.parentElement.querySelectorAll('[data-valor]').forEach(x => { x.setAttribute('aria-checked', String(x === o)); x.setAttribute('aria-pressed', String(x === o)); });
+      contarDeNuevo();
+    });
+    hoja.querySelector('#filtro-hoy')?.addEventListener('change', e => { fuera = !e.target.checked; contarDeNuevo(); });
+    hoja.querySelector('#filtro-ampliado').addEventListener('change', e => { ampliado = e.target.checked; contarDeNuevo(); });
+    mostrar.onclick = () => { equipo = eq; tipo = ti; soloFuera = fuera; conAmpliado = ampliado; cerrarHoja(); pintar(); };
+    hoja.querySelector('[data-filtro-limpiar]').onclick = () => { equipo = tipo = ''; soloFuera = true; conAmpliado = true; cerrarHoja(); pintar(); };
+  };
   // Filtros como la hoja de Hevy: una cuadrícula con su imagen, "Limpiar filtros" y "Mostrar N resultados". Solo
   // aparecen las opciones que tienen resultados con lo demás elegido (como el filtro de equipo de OpenGym).
   const contar = (m, q) => buscarEjercicios(indice, { texto, musculo: m, equipo: q, tipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).length;

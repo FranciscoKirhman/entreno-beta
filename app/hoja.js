@@ -75,27 +75,10 @@ function arrastrarParaCerrar(fondo) {
   hoja.addEventListener('touchcancel', () => { if (toque) { toque.dy = 0; toque.velocidad = 0; } soltar(); });
 }
 
-/**
- * @param titulo   texto de arriba
- * @param nota     explicación corta bajo el título (opcional)
- * @param notaOculta la explicación queda detrás de un "?" junto al título
- * @param contenido HTML ya escapado que va entre la nota y las opciones (por ejemplo, el dibujo de los discos)
- * @param opciones [{ valor, letra, imagen o icono (svg de iconos.js), clase, nombre, detalle?, ayuda?, peligro? }]
- * @param alElegir (valor) => void
- * @param volver   foco a devolver al cerrar
- */
-export function abrirHoja({ titulo, nota = '', notaOculta = false, contenido = '', opciones, alElegir, volver = null }) {
-  cerrarHoja(); cerrarMenu();
-  const fondo = document.createElement('div');
-  fondo.id = 'hoja';
-  fondo.className = 'hoja-fondo';
-  const hoy = document.getElementById('vista-hoy');
-  if (hoy) {
-    fondo.classList.add('hoja-de-hoy');
-    fondo.style.setProperty('--hoy-base', getComputedStyle(hoy).getPropertyValue('--hoy-base').trim() || '17px');
-  }
-  fondo.innerHTML = `<div class="hoja" role="dialog" aria-modal="true" aria-labelledby="hoja-titulo">
-    <div class="asa" aria-hidden="true"></div>
+/** Lo de adentro de la hoja: título, nota, contenido y opciones. Un paso nuevo (pasoHoja) lo reemplaza sin cerrarla. */
+function htmlHoja({ titulo, nota = '', notaOculta = false, contenido = '', opciones = [], atras = null }) {
+  return `<div class="asa" aria-hidden="true"></div>
+    ${atras ? '<button type="button" class="hoja-atras" data-atras><span aria-hidden="true">‹</span> Atrás</button>' : ''}
     <h3 id="hoja-titulo">${esc(titulo)}${nota && notaOculta ? ' <button type="button" class="ayuda ayuda-titulo" data-ayuda-titulo aria-expanded="false" aria-label="¿Qué es?">?</button>' : ''}</h3>
     ${nota ? `<p class="nota-hoja pequeno${nota.length > 90 && !notaOculta ? ' larga' : ' suave'}"${notaOculta ? ' hidden' : ''}>${esc(nota)}</p>` : ''}
     ${contenido}
@@ -105,14 +88,43 @@ export function abrirHoja({ titulo, nota = '', notaOculta = false, contenido = '
         ${o.ayuda ? `<button type="button" class="ayuda" data-ayuda="${esc(o.valor)}" aria-expanded="false" aria-label="¿Qué es ${esc(o.nombre.toLowerCase())}?">?</button>` : ''}
       </div>
       ${o.ayuda ? `<p class="explicacion pequeno" data-explica="${esc(o.valor)}" hidden>${esc(o.ayuda)}</p>` : ''}
-    </li>`).join('')}</ul>
-  </div>`;
+    </li>`).join('')}</ul>`;
+}
+
+// Lo que responde a los toques de la hoja abierta: cambia con cada paso (pasoHoja), la hoja sigue siendo la misma.
+let pasoActual = null;
+
+/**
+ * @param titulo   texto de arriba
+ * @param nota     explicación corta bajo el título (opcional)
+ * @param notaOculta la explicación queda detrás de un "?" junto al título
+ * @param contenido HTML ya escapado que va entre la nota y las opciones (por ejemplo, el dibujo de los discos)
+ * @param opciones [{ valor, letra, imagen o icono (svg de iconos.js), clase, nombre, detalle?, ayuda?, peligro? }]
+ * @param alElegir (valor) => void
+ * @param atras    () => void: muestra "‹ Atrás" arriba (para el paso 2 de una hoja en pasos)
+ * @param alPintar (hoja) => void: después de dibujar, para enlazar controles del contenido
+ * @param volver   foco a devolver al cerrar
+ */
+export function abrirHoja(cfg) {
+  const { volver = null } = cfg;
+  cerrarHoja(); cerrarMenu();
+  const fondo = document.createElement('div');
+  fondo.id = 'hoja';
+  fondo.className = 'hoja-fondo';
+  const hoy = document.getElementById('vista-hoy');
+  if (hoy) {
+    fondo.classList.add('hoja-de-hoy');
+    fondo.style.setProperty('--hoy-base', getComputedStyle(hoy).getPropertyValue('--hoy-base').trim() || '17px');
+  }
+  fondo.innerHTML = `<div class="hoja" role="dialog" aria-modal="true" aria-labelledby="hoja-titulo">${htmlHoja(cfg)}</div>`;
+  pasoActual = cfg;
   document.body.append(fondo);
   fondo.retirar = vigilarFondo(fondo); // antes del clic de abajo: sabe si hay un dedo apoyado al cerrar
   alCerrar = volver ? () => volver.focus?.() : null;
   fondo.addEventListener('click', ev => {
     if (fondo.classList.contains('cerrando')) return; // ya se eligió: un segundo toque no confirma de nuevo
     if (ev.target === fondo) return cerrarHoja();
+    if (ev.target.closest('[data-atras]')) return pasoActual.atras?.();
     const ayudaTitulo = ev.target.closest('[data-ayuda-titulo]');
     if (ayudaTitulo) {
       const p = fondo.querySelector('.nota-hoja');
@@ -128,7 +140,11 @@ export function abrirHoja({ titulo, nota = '', notaOculta = false, contenido = '
       return;
     }
     const elegir = ev.target.closest('[data-elegir]');
-    if (elegir) { const v = elegir.dataset.elegir; alCerrar = null; cerrarHoja(); alElegir(v); }
+    if (!elegir) return;
+    const v = elegir.dataset.elegir, cfgElegir = pasoActual;
+    // Una opción que lleva a otro paso de la misma hoja (sigue(valor) es true) la deja abierta: alElegir llama a pasoHoja.
+    if (cfgElegir.sigue?.(v)) return cfgElegir.alElegir(v);
+    alCerrar = null; cerrarHoja(); cfgElegir.alElegir(v);
   });
   document.addEventListener('keydown', teclaEscape);
   arrastrarParaCerrar(fondo);
@@ -136,7 +152,24 @@ export function abrirHoja({ titulo, nota = '', notaOculta = false, contenido = '
   // dejaba marcada con el borde naranjo, recortado por las esquinas de la lista.
   const hoja = fondo.querySelector('.hoja');
   hoja.tabIndex = -1;
+  cfg.alPintar?.(hoja);
   requestAnimationFrame(() => { fondo.classList.add('abierta'); hoja.focus({ preventScroll: true }); });
+}
+
+/**
+ * El paso siguiente de la misma hoja, sin cerrarla ni abrir otra encima (lineamiento L1): cambia lo de adentro con un
+ * fundido corto. Si no hay hoja abierta, la abre. Mismo formato que abrirHoja.
+ */
+export function pasoHoja(cfg) {
+  const fondo = document.getElementById('hoja');
+  if (!fondo || fondo.classList.contains('cerrando')) return abrirHoja(cfg);
+  const hoja = fondo.querySelector('.hoja');
+  pasoActual = cfg;
+  hoja.innerHTML = htmlHoja(cfg);
+  hoja.scrollTop = 0;
+  hoja.classList.remove('paso-nuevo'); void hoja.offsetWidth; hoja.classList.add('paso-nuevo');
+  cfg.alPintar?.(hoja);
+  hoja.focus({ preventScroll: true });
 }
 
 // ── Menú flotante ──
