@@ -178,9 +178,15 @@ export function guardar() {
     // se vuelve a guardar, una sola vez por ejecución (al cerrar se guarda varias veces seguidas).
     sinEspacio = !lecturaFallida && (e?.name === 'QuotaExceededError' || e?.code === 22 || /quota/i.test(e?.message || ''));
     errorGuardado = sinEspacio ? 'Este teléfono se quedó sin espacio para guardar Entreno.' : 'No se guardaron los últimos cambios en este teléfono. Descarga un respaldo antes de cerrar o recargar.';
-    if (sinEspacio && !liberacion) liberacion = liberarEspacio(MOVIBLE).then(() => guardar()).catch(() => false);
     // El estado interno conserva el fallo; no se interrumpe el entrenamiento con un aviso persistente.
     document.getElementById('error-guardado')?.remove();
+    // Mientras se libera espacio no se avisa: el aviso sale solo si después de liberar el guardado sigue sin caber
+    // (18 de diciembre de 2026: el aviso salía a los 2,5 segundos aunque mover las otras copias todavía no terminaba).
+    if (sinEspacio && !liberacion) {
+      liberacion = liberarEspacio(MOVIBLE).then(() => guardar()).catch(() => false)
+        .then(ok => { if (!ok) programarAvisoGuardado(); return ok; });
+      return false;
+    }
     programarAvisoGuardado();
     return false;
   }
@@ -200,9 +206,15 @@ function programarAvisoGuardado() {
   relojAvisoGuardado?.unref?.(); // en las pruebas con Node, el reloj no deja el proceso esperando
 }
 // Las copias completas que se pueden pasar a IndexedDB sin perder nada: otras cuentas (se recuperan desde su copia al
-// volver a ellas), el ejemplo y las copias de seguridad de una recuperación. La copia personal, los perfiles de prueba
-// y la migración antigua se leen directo del principal, así que se quedan.
-const MOVIBLE = k => k !== CLAVE && /^entreno-(cuenta-|anterior-|antes-separar-demo$|ejemplo-v1$)/.test(k);
+// volver a ellas), el ejemplo y las copias de seguridad de una recuperación. Los perfiles de prueba y la migración
+// antigua se leen directo del principal, así que se quedan.
+// La copia personal (el perfil de antes de entrar con una cuenta) también se mueve, pero solo con una cuenta abierta
+// que ya tiene datos: el traslado del perfil local (resumenLocal, traerPerfilLocal) la lee del principal y solo se
+// ofrece con la cuenta vacía. Al volver al perfil local se recupera desde su copia, igual que otra cuenta.
+// 18 de diciembre de 2026: tras el traslado de octubre esa copia quedó para siempre en el principal, duplicando el
+// historial en los 5 MB de Safari, y el iPhone se quedó sin espacio para guardar la cuenta.
+const personalMovible = k => k === CLAVE_PERSONAL && CLAVE_PERSONAL === CLAVE_ORIGINAL && ambitoDatos !== AMBITO_LOCAL && !modoEjemplo && !cuentaVaciaParaTraslado();
+const MOVIBLE = k => k !== CLAVE && (/^entreno-(cuenta-|anterior-|antes-separar-demo$|ejemplo-v1$)/.test(k) || personalMovible(k));
 let sinEspacio = false, liberacion = null;
 // Mientras se escribe en un campo, cada tecla no reescribe todo: se guarda 300 ms después de la última (guardarPronto).
 // Marcar una serie, cambiar de pantalla, pasar al fondo o cualquier guardar() incluyen lo escrito hasta ese momento.

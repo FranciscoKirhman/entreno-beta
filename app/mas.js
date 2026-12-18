@@ -1,7 +1,7 @@
 import { validarRespaldo } from '../nucleo/respaldo.js';
 import { htmlMedicion, completarMedicion } from './medicion.js';
 // Vista Más: cuenta, ajustar con tu IA (copiar y pegar o conexión directa), importar un plan escrito y reiniciar.
-import { E, guardar, reiniciar, empezarDeNuevo, R, D, esc, $, indice, hoy, cambiarPlan, fechaCorta, respaldo, restaurar, chk, mostrarMensaje, unidadPeso, modoEjemplo, activarCuenta, resumenLocal, traerPerfilLocal, revisionTrasladoLocal, cuentaRecuperada, cuentaVaciaParaTraslado, avisar, asegurarExtras } from './comun.js';
+import { E, guardar, reiniciar, empezarDeNuevo, R, D, esc, $, indice, hoy, cambiarPlan, fechaCorta, respaldo, restaurar, chk, mostrarMensaje, unidadPeso, modoEjemplo, activarCuenta, recuperarCopia, resumenLocal, traerPerfilLocal, revisionTrasladoLocal, cuentaRecuperada, cuentaVaciaParaTraslado, avisar, asegurarExtras } from './comun.js';
 import { esExportacionHevy, importarParaTelefono } from '../nucleo/hevy-csv.js';
 import { importarOtraApp } from '../nucleo/otras-apps.js';
 import { lectorPesos, juntarPesos } from '../nucleo/salud-apple.js';
@@ -452,7 +452,7 @@ function enlazarCuenta(ir, sincronizarAlEntrar) {
     try {
       await nube.salir();
       if (E !== estado || nube.usuarioId()) return;
-      activarCuenta(); ir('perfil');
+      activarCuenta(); await recuperarCopia(); ir('perfil');
     } catch (e) { if (E === estado && (!nube.usuarioId() || nube.usuarioId() === usuario)) b.textContent = `No pude volver al perfil local: ${e.message}. Reintenta.`; }
     finally { b.disabled = false; }
   });
@@ -525,7 +525,7 @@ function enlazarCuenta(ir, sincronizarAlEntrar) {
     catch (e) { if (!vigente()) return; E.mensaje = `Entraste, pero no pude sincronizar: ${e.message}. Reintenta en Perfil.`; }
     guardar(); ir(E.plan ? 'hoy' : 'mas', E.plan ? undefined : { panel: 'cuenta' });
   });
-  $('salir')?.addEventListener('click', async () => { await nube.salir(); activarCuenta(); E.mensaje = 'Saliste de tu cuenta. Volviste al perfil local. La copia de la cuenta se conserva por separado.'; guardar(); ir('mas'); });
+  $('salir')?.addEventListener('click', async () => { await nube.salir(); activarCuenta(); await recuperarCopia(); E.mensaje = 'Saliste de tu cuenta. Volviste al perfil local. La copia de la cuenta se conserva por separado.'; guardar(); ir('mas'); });
   $('descargar')?.addEventListener('click', async () => {
     const d = await nube.descargarDatos();
     const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
@@ -534,6 +534,6 @@ function enlazarCuenta(ir, sincronizarAlEntrar) {
   $('borrar-cuenta')?.addEventListener('click', async ev => {
     const b = ev.currentTarget;
     if (!b.dataset.confirmar) { b.dataset.confirmar = '1'; b.textContent = 'Toca de nuevo: se borra tu cuenta y todo lo guardado en ella'; return; }
-    await nube.borrarCuenta(); activarCuenta(); E.mensaje = 'La cuenta del servidor fue borrada. El perfil local se conserva; las copias descargadas no se borran automáticamente.'; guardar(); ir('mas');
+    await nube.borrarCuenta(); activarCuenta(); await recuperarCopia(); E.mensaje = 'La cuenta del servidor fue borrada. El perfil local se conserva; las copias descargadas no se borran automáticamente.'; guardar(); ir('mas');
   });
 }
