@@ -9,6 +9,7 @@ import { sesionDe } from '../nucleo/agenda.js';
 import { descansoDelPlan } from '../nucleo/descanso-ejercicio.js';
 import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
+import { plegarCarpeta } from './movimiento.js';
 import { miniatura } from './imagenes.js';
 import { arrastrable } from './editar-sesion-ui.js';
 import { datoCambiado } from './datos-nube.js';
@@ -42,7 +43,7 @@ export function misRutinasHtml() {
 }
 
 export function enlazarRutinas(ir, repintar) {
-  $('carpeta-mias')?.addEventListener('click', () => { carpetaAbierta = !carpetaAbierta; repintar(); });
+  $('carpeta-mias')?.addEventListener('click', ev => plegarCarpeta(ev.currentTarget, () => { carpetaAbierta = !carpetaAbierta; repintar(); $('carpeta-mias')?.focus(); }));
   document.querySelectorAll('[data-rutina-nueva]').forEach(b => b.onclick = () => { borrador = { id: crypto.randomUUID(), nombre: '', ejercicios: [], nueva: true }; ir('rutina'); });
   document.querySelectorAll('[data-rutina-empezar]').forEach(b => b.onclick = () => empezarRutina(rutinas().find(r => r.id === b.dataset.rutinaEmpezar), b, ir));
   document.querySelectorAll('[data-rutina-menu]').forEach(b => b.onclick = () => {

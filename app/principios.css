@@ -128,3 +128,83 @@ p,li{text-wrap:pretty}
 .hist-accion.con-avance>.avance-relleno,.hist-accion.con-avance.listo>.avance-relleno{background:#fff}
 .hist-accion.con-avance>.avance-paso,.hist-accion.con-avance.listo>.avance-paso{color:#fff}
 @media (prefers-reduced-motion:reduce){.con-avance,.con-avance>.avance-relleno{transition:none}}
+
+/* ── Más animaciones (segunda página de muestra, 8 a 17) ── */
+/* 8. Para la próxima: lo de antes se tacha y lo nuevo sube rodando (app/movimiento.js, rodarCambio). */
+.prox-cambio strong.rodando{display:inline-flex;overflow:hidden;padding:0 1px}
+.prox-cambio strong.rodando i{display:inline-block;font-style:normal;white-space:pre}
+.prox-cambio .prox-antes{position:relative}
+.prox-rueda .prox-antes::after{content:"";position:absolute;left:-2px;right:-2px;top:52%;height:1.5px;background:currentColor;transform:scaleX(0);transform-origin:left;
+  animation:tachar .3s ease-out calc(var(--retraso,0ms) + 150ms) forwards}
+.prox-rueda .prox-cambio>.icono{animation:asoma-flecha .35s var(--e-resorte) calc(var(--retraso,0ms) + 300ms) both}
+.prox-rueda .prox-chip{animation:asoma-chip .4s var(--e-resorte) calc(var(--retraso,0ms) + 600ms) both}
+@keyframes tachar{to{transform:scaleX(1)}}
+@keyframes asoma-flecha{from{opacity:0;translate:-8px 0}}
+@keyframes asoma-chip{from{opacity:0;scale:.6}}
+/* La raya se queda: lo de antes ya no vale. Con movimiento reducido no hay raya (como estaba). */
+
+/* 9. Aplicar que se llena con lo que falta para aplicarse solo (app/movimiento.js, llenarBoton). */
+.se-llena{position:relative;overflow:hidden;isolation:isolate}
+.se-llena>.boton-lleno{position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,#000 22%,var(--accent));transform-origin:left;transform:scaleX(0);pointer-events:none}
+.se-llena:disabled>.boton-lleno{opacity:0}
+
+/* 11. Ejercicio cambiado que se voltea (app/movimiento.js, voltearEjercicio). */
+.ej-cab{position:relative}
+.ej-nombre-viejo{position:absolute;pointer-events:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+@media (prefers-reduced-motion:no-preference){
+  /* 13. Interruptor que se estira: al apretarlo la bolita se alarga hacia donde va y llega con un pequeño rebote. */
+  .interruptor::before{border-radius:999px;transition:transform var(--t-lento) var(--e-resorte),width var(--t-rapido) ease-out}
+  .interruptor:active::before{width:34px}
+  .interruptor:checked:active::before{transform:translateX(13px)}
+}
+
+/* 14. Copiar que se vuelve visto (app/movimiento.js, marcarCopiado). */
+.boton.copiado{background:var(--good-soft);color:var(--good);gap:6px}
+.boton.copiado .visto-copiado{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:no-preference){
+  .boton.copiado{animation:aplasta-copiado .36s var(--e-sale)}
+  .boton.copiado .visto-copiado path{stroke-dasharray:22;animation:trazar-copiado .3s ease-out .08s both}
+  .boton.copiado span{animation:sube-copiado .28s var(--e-sale)}
+  @keyframes aplasta-copiado{30%{scale:.96}65%{scale:1.03}}
+  @keyframes trazar-copiado{from{stroke-dashoffset:22}to{stroke-dashoffset:0}}
+  @keyframes sube-copiado{from{opacity:0;translate:0 6px}}
+}
+
+/* 15. Aviso que cae y se descuenta: llega desde arriba con un rebote, como una notificación, y una línea fina abajo
+   muestra cuánto le queda. Con movimiento reducido aparece como antes y la línea no se ve. */
+#aviso-flotante{overflow:hidden}
+#aviso-flotante .aviso-resta{position:absolute;left:0;bottom:0;width:100%;height:2px;background:var(--good);opacity:0;transform-origin:left;pointer-events:none}
+#aviso-flotante.ojo .aviso-resta{background:var(--warning)}
+@media (prefers-reduced-motion:no-preference){
+  #aviso-flotante{transform:translateY(calc(-100% - 20px));transition:opacity .15s,transform .25s ease-in}
+  #aviso-flotante.visible{transform:none;transition:opacity .15s,transform .45s cubic-bezier(.22,1.3,.36,1)}
+  #aviso-flotante.visible .aviso-resta{opacity:.7;animation:aviso-resta var(--dur,4s) linear forwards}
+  @keyframes aviso-resta{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+}
+
+/* 16. Barras que escuchan: en el dictado, el punto rojo pasa a cuatro barras que se mueven mientras escucha y quedan
+   quietas en pausa. No siguen el volumen de la voz (para eso habría que abrir el micrófono otra vez). Con movimiento
+   reducido queda el punto. */
+.dictado-barras{display:none;align-items:center;gap:3px;height:18px}
+.dictado-barras i{width:3px;height:100%;border-radius:2px;background:var(--critical);transform:scaleY(.3)}
+.dictado.en-pausa .dictado-barras i{background:var(--ink-muted)}
+@media (prefers-reduced-motion:no-preference){
+  .dictado .dictado-punto{display:none}
+  .dictado .dictado-barras{display:inline-flex}
+  .dictado-barras i{transition:transform .3s,background-color .2s}
+  .dictado:not(.en-pausa) .dictado-barras i{animation:onda-dictado .9s ease-in-out infinite}
+  .dictado-barras i:nth-child(2){animation-delay:-.3s}
+  .dictado-barras i:nth-child(3){animation-delay:-.6s}
+  .dictado-barras i:nth-child(4){animation-delay:-.15s}
+  @keyframes onda-dictado{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+}
+
+/* 17. Título que se achica al bajar (app/movimiento.js, actualizarTitulo): la barra chica de arriba, translúcida. */
+.titulo-chico{position:fixed;left:0;right:0;top:0;z-index:6;display:none;place-items:end center;height:calc(env(safe-area-inset-top,0px) + 44px);padding-bottom:11px;pointer-events:none;
+  background:color-mix(in srgb,var(--bg) 80%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+  border-bottom:.5px solid color-mix(in srgb,var(--line) calc(var(--t,0) * 100%),transparent);opacity:min(1,calc(var(--t,0) * 3))}
+.titulo-chico.ver{display:grid}
+.titulo-chico span{font:600 17px/1.2 var(--f-titulo);color:var(--ink);opacity:var(--t,0);translate:0 calc((1 - var(--t,0)) * 6px)}
+body.en-sesion .titulo-chico{display:none}
+@media (prefers-reduced-motion:reduce){.titulo-chico{display:none!important}}

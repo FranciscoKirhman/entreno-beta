@@ -244,3 +244,228 @@ export function deslizarMarca(contenedor, elegido, { clave, clase = 'pildora', m
     marca.animate([caja(antes), caja(r)], { duration: 380, easing: 'cubic-bezier(.3,1.35,.5,1)' });
   }
 }
+
+/**
+ * "Para la próxima" (app/progresion-sesion.js): lo de antes se tacha y lo nuevo sube rodando, solo los caracteres que
+ * cambian ("80 kg" a "82,5 kg": rueda desde el "2"), como un contador. El aria-label del párrafo ya dice el cambio,
+ * así que los pedazos van ocultos al lector; al terminar queda el texto de siempre.
+ */
+export function rodarCambio(item, retraso = 0) {
+  const nuevo = item?.querySelector('.prox-cambio strong'), antes = item?.querySelector('.prox-antes')?.textContent || '';
+  if (!nuevo || sinMovimiento() || !nuevo.animate) return;
+  const texto = nuevo.textContent;
+  let desde = 0;
+  while (desde < texto.length && texto[desde] === antes[desde]) desde++;
+  nuevo.classList.add('rodando');
+  nuevo.textContent = '';
+  const piezas = [...texto].map((c, i) => {
+    const s = document.createElement('i');
+    s.textContent = c;
+    s.setAttribute('aria-hidden', 'true');
+    nuevo.append(s);
+    return i >= desde ? s : null;
+  }).filter(Boolean);
+  item.style.setProperty('--retraso', `${retraso}ms`);
+  item.classList.add('prox-rueda');
+  const anims = piezas.map((s, i) => s.animate([{ transform: 'translateY(105%)', opacity: 0.2 }, { transform: 'none', opacity: 1 }],
+    { duration: 520, delay: retraso + 380 + i * 35, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' }));
+  Promise.all(anims.map(a => a.finished)).then(() => { if (nuevo.isConnected) { nuevo.textContent = texto; nuevo.classList.remove('rodando'); } }, () => {});
+}
+
+/**
+ * Un botón que se aplica solo (Aplicar de "Para la próxima") se llena de izquierda a derecha con el tiempo que le
+ * queda: se ve que va a pasar solo, sin leer la cuenta. `hecho` es la parte ya corrida (0 a 1).
+ */
+export function llenarBoton(boton, hecho, ms) {
+  if (!boton || sinMovimiento() || !boton.animate || ms <= 0) return;
+  const lleno = document.createElement('i');
+  lleno.className = 'boton-lleno';
+  lleno.setAttribute('aria-hidden', 'true');
+  boton.classList.add('se-llena');
+  boton.prepend(lleno);
+  const p = Math.min(1, Math.max(0, hecho));
+  lleno.animate([{ transform: `scaleX(${p})` }, { transform: 'scaleX(1)' }], { duration: ms, easing: 'linear', fill: 'forwards' });
+}
+
+/**
+ * Empezar se vuelve la sesión: el botón vuela desde donde se tocó hasta "Terminar" en la cabecera de la sesión,
+ * cambiando de forma y de texto en el camino, y los ejercicios entran uno tras otro. Llamar con la caja del botón
+ * (getBoundingClientRect) tomada antes de cambiar de pantalla, y con la pantalla nueva ya pintada.
+ */
+export function volarAlDestino(desde, destino, { lista = [] } = {}) {
+  if (!desde || !destino?.animate || sinMovimiento() || typeof requestAnimationFrame !== 'function') return;
+  const texto = destino.textContent.trim();
+  destino.style.visibility = 'hidden';
+  [...lista].slice(0, 6).forEach((el, i) => animar(el, [{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 300, delay: 220 + i * 60, fill: 'backwards' }));
+  // Dos cuadros: la pantalla nueva ya se acomodó (va arriba, o al ejercicio en curso) y la cabecera está en su lugar.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const hasta = destino.getBoundingClientRect(), cs = getComputedStyle(destino);
+    if (!hasta.width) { destino.style.visibility = ''; return; }
+    const v = document.createElement('div');
+    v.setAttribute('aria-hidden', 'true');
+    v.style.cssText = `position:fixed;z-index:30;left:0;top:0;display:grid;place-items:center;overflow:hidden;white-space:nowrap;pointer-events:none;background:${cs.backgroundColor};color:${cs.color};font:${cs.font}`;
+    v.innerHTML = `<span style="grid-area:1/1">Empezar</span><span style="grid-area:1/1;opacity:0">${texto.replace(/[<&]/g, '')}</span>`;
+    document.body.append(v);
+    const caja = r => ({ transform: `translate(${r.left}px, ${r.top}px)`, width: `${r.width}px`, height: `${r.height}px` });
+    const vuelo = v.animate([{ ...caja(desde), borderRadius: '14px' }, { ...caja(hasta), borderRadius: cs.borderRadius }],
+      { duration: 500, easing: 'cubic-bezier(.3,1.15,.4,1)', fill: 'forwards' });
+    v.firstElementChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
+    v.lastElementChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 200, fill: 'forwards' });
+    const fin = () => { destino.style.visibility = ''; v.remove(); };
+    vuelo.finished.then(fin, fin);
+    setTimeout(fin, 900); // por reloj, por si la app pasa a segundo plano a medio vuelo
+  }));
+}
+
+/**
+ * Ejercicio cambiado (desde el ⋯, el banco o un ajuste en vivo): el nombre viejo sube y se va, el nuevo entra desde
+ * abajo, la miniatura gira como una carta y la tarjeta se ilumina un momento. El nombre viejo es solo un dibujo
+ * (oculto al lector); la tarjeta ya tiene el nombre nuevo.
+ */
+export function voltearEjercicio(tarjeta, nombreAntes = '') {
+  const textos = tarjeta?.querySelector('.ej-textos');
+  if (!textos?.animate || sinMovimiento()) return;
+  const cab = textos.parentElement;
+  if (nombreAntes) {
+    const viejo = document.createElement('span');
+    viejo.className = 'nombre ej-nombre-viejo';
+    viejo.setAttribute('aria-hidden', 'true');
+    viejo.textContent = nombreAntes;
+    viejo.style.cssText = `left:${textos.offsetLeft}px;top:${textos.offsetTop}px;width:${textos.offsetWidth}px`;
+    cab.append(viejo);
+    const sale = viejo.animate([{ translate: '0 0', opacity: 1 }, { translate: '0 -110%', opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' });
+    const quitar = () => viejo.remove();
+    sale.finished.then(quitar, quitar);
+    setTimeout(quitar, 600);
+  }
+  textos.animate([{ translate: '0 70%', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 420, delay: 90, easing: 'cubic-bezier(.3,1.25,.5,1)', fill: 'backwards' });
+  animar(cab.querySelector('.ej-abrir, .miniatura'), [{ transform: 'rotateY(0)' }, { transform: 'rotateY(90deg)', offset: 0.5 }, { transform: 'rotateY(0)' }], { duration: 420 });
+  setTimeout(() => destacar(tarjeta), 380);
+}
+
+/**
+ * Lo que se despliega (los <details> de toda la app) crece hasta su alto y al cerrar se recoge, también en el iPhone:
+ * Safari no sabe animar ::details-content (principios.css lo hace donde se puede), así que aquí se anima el alto del
+ * <details> con un clic en su resumen. Los que ya maneja el navegador, los que otro código atendió y los toques en un
+ * botón dentro del resumen quedan como siempre.
+ */
+const EN_CURSO = new WeakMap();
+export function instalarDespliegue(raiz = typeof document !== 'undefined' ? document : null) {
+  if (!raiz || (typeof CSS !== 'undefined' && CSS.supports?.('interpolate-size', 'allow-keywords'))) return;
+  raiz.addEventListener('click', ev => {
+    if (ev.defaultPrevented || sinMovimiento()) return;
+    const resumen = ev.target.closest?.('summary');
+    const d = resumen?.parentElement;
+    if (!d || d.tagName !== 'DETAILS' || resumen !== d.querySelector(':scope > summary') || !d.animate) return;
+    if (ev.target.closest('a, button, input, select, textarea, label') && ev.target.closest('summary') === resumen && ev.target !== resumen) return;
+    ev.preventDefault();
+    // Un toque a medio camino da vuelta lo que estaba pasando.
+    const previo = EN_CURSO.get(d), desde = d.getBoundingClientRect().height; // el alto de ahora, aunque vaya a medias
+    previo?.anim.cancel();
+    const abrir = previo ? !previo.abrir : !d.open;
+    d.style.overflow = 'clip';
+    if (abrir) d.open = true;
+    const cs = getComputedStyle(d), bordes = d.offsetHeight - d.clientHeight;
+    // Cerrado se ve solo el resumen, con el relleno y el borde de la caja.
+    const hasta = abrir ? d.offsetHeight : resumen.offsetHeight + bordes + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    const a = d.animate([{ height: `${desde}px` }, { height: `${hasta}px` }], { duration: abrir ? 300 : 220, easing: abrir ? 'cubic-bezier(.2,.8,.2,1)' : 'cubic-bezier(.4,0,.2,1)' });
+    EN_CURSO.set(d, { anim: a, abrir });
+    if (abrir) [...d.children].filter(c => c !== resumen).forEach(c => animar(c, [{ opacity: 0, translate: '0 -4px' }, { opacity: 1, translate: '0 0' }], { duration: 240, delay: 60 }));
+    a.onfinish = () => { if (!abrir) d.open = false; d.style.overflow = ''; EN_CURSO.delete(d); };
+    a.oncancel = () => { d.style.overflow = ''; };
+  });
+}
+
+/**
+ * Las carpetas de Entrenar ("Tu plan", "Mis rutinas") se repintan enteras al plegarse: aquí se recoge el contenido
+ * antes de repintar, o crece después, y la flecha gira con un rebote. `alternar` cambia el estado y repinta; `id` es
+ * el del botón de la carpeta, para encontrarlo en la pantalla nueva.
+ */
+export function plegarCarpeta(boton, alternar) {
+  const caja = boton?.closest('section');
+  const flecha = s => s?.querySelector('.carpeta-flecha');
+  if (!caja?.animate || sinMovimiento()) { alternar(); return; }
+  const id = boton.id, abierta = boton.getAttribute('aria-expanded') === 'true', desde = caja.offsetHeight;
+  const giro = (el, a, b) => animar(el, [{ transform: `rotate(${a}deg)` }, { transform: `rotate(${b}deg)` }], { duration: 380, easing: 'cubic-bezier(.3,1.45,.5,1)' });
+  if (abierta) {
+    caja.style.overflow = 'clip';
+    giro(flecha(caja), 90, 0);
+    const a = caja.animate([{ height: `${desde}px` }, { height: `${boton.offsetHeight}px` }], { duration: 220, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    let hecho = false;
+    const fin = () => { if (hecho) return; hecho = true; alternar(); };
+    a.finished.then(fin, fin);
+    setTimeout(fin, 400);
+    return;
+  }
+  alternar();
+  const nueva = document.getElementById(id)?.closest('section');
+  if (!nueva) return;
+  const hasta = nueva.offsetHeight;
+  nueva.style.overflow = 'clip';
+  giro(flecha(nueva), 0, 90);
+  const a = nueva.animate([{ height: `${desde}px` }, { height: `${hasta}px` }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  const limpiar = () => { nueva.style.overflow = ''; };
+  a.finished.then(limpiar, limpiar);
+  [...nueva.children].filter(c => c.id !== id).forEach((c, i) => animar(c, [{ opacity: 0, translate: '0 -4px' }, { opacity: 1, translate: '0 0' }], { duration: 240, delay: 60 + i * 40 }));
+}
+
+/**
+ * Copiar se vuelve visto: el botón dice "Copiado" con un visto que se dibuja, en verde, y a los 1,8 s vuelve a ser el
+ * botón de siempre. El aviso escrito de abajo se queda (lo lee el lector de pantalla y explica qué hacer).
+ */
+const copiados = new WeakMap();
+export function marcarCopiado(boton) {
+  if (!boton) return;
+  if (!copiados.has(boton)) copiados.set(boton, { html: boton.innerHTML });
+  const antes = copiados.get(boton);
+  clearTimeout(antes.reloj);
+  boton.classList.add('copiado');
+  boton.innerHTML = '<svg class="icono visto-copiado" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7"/></svg><span>Copiado</span>';
+  antes.reloj = setTimeout(() => {
+    if (!boton.isConnected) return;
+    boton.classList.remove('copiado');
+    boton.innerHTML = antes.html;
+    animar(boton, [{ opacity: 0.4 }, { opacity: 1 }], { duration: 220 });
+  }, 1800);
+}
+
+/**
+ * Título que se achica al bajar (Mi plan, Progreso y Perfil), como las apps del iPhone: el título grande se achica y se
+ * apaga al subir la página, y su nombre aparece chico en una barra de arriba, translúcida. Sigue al dedo (no corre por
+ * reloj). Con movimiento reducido no hay barra: el título se va con la página, como siempre.
+ */
+const VISTAS_TITULO = '#vista-miplan > h1, #vista-progreso > h1, #vista-mas > h1';
+let barraTitulo = null, marcoTitulo = 0;
+export function actualizarTitulo() {
+  if (typeof document === 'undefined') return;
+  const h1 = sinMovimiento() ? null : document.querySelector(VISTAS_TITULO);
+  if (!h1) { if (barraTitulo) barraTitulo.classList.remove('ver'); return; }
+  if (!barraTitulo) {
+    barraTitulo = document.createElement('div');
+    barraTitulo.className = 'titulo-chico';
+    barraTitulo.setAttribute('aria-hidden', 'true'); // el título de verdad sigue en la página
+    barraTitulo.innerHTML = '<span></span>';
+    document.body.append(barraTitulo);
+  }
+  const arriba = document.querySelector('.barra')?.offsetHeight || 0;
+  barraTitulo.style.top = `${arriba}px`;
+  barraTitulo.firstChild.textContent = h1.textContent.trim();
+  barraTitulo.classList.add('ver');
+  const r = h1.getBoundingClientRect(), alto = barraTitulo.offsetHeight + arriba, y = scrollY;
+  // 0 arriba del todo; 1 cuando la base del título llega a la mitad de la barra chica (el título va pegado arriba, así
+  // que se cuenta lo que se bajó, no dónde quedó).
+  const recorrido = Math.max(r.height, r.top + y + r.height - alto / 2);
+  const t = Math.min(1, Math.max(0, y / recorrido));
+  h1.style.transformOrigin = 'left bottom';
+  h1.style.opacity = String(1 - t);
+  h1.style.transform = t ? `scale(${(1 - t * 0.12).toFixed(3)})` : '';
+  barraTitulo.style.setProperty('--t', t.toFixed(3));
+}
+export function instalarTitulo() {
+  if (typeof addEventListener !== 'function') return;
+  const pedir = () => { cancelAnimationFrame(marcoTitulo); marcoTitulo = requestAnimationFrame(actualizarTitulo); };
+  addEventListener('scroll', pedir, { passive: true });
+  // Una pantalla que se repinta a la misma altura (Mi plan al cambiar algo) trae un título nuevo, sin desplazarse.
+  const app = document.getElementById('app');
+  if (app && typeof MutationObserver === 'function') new MutationObserver(pedir).observe(app, { childList: true });
+}

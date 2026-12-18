@@ -57,7 +57,7 @@ import { abrirCiclo } from './ciclo-ui.js';
 import { icono } from './iconos.js';
 import { CONFIG } from './config.js';
 import { sinSenalHtml } from './estados-visuales.js';
-import { entrarVista, entrarPose, dibujarGraficos } from './movimiento.js';
+import { entrarVista, entrarPose, dibujarGraficos, instalarDespliegue, instalarTitulo, actualizarTitulo } from './movimiento.js';
 import './principios.js';
 import { instalarAtras, accionAtras, esVuelta, recordarPantalla, alturaDe, volviendoConGesto } from './atras.js';
 import { alOcultar, cambiarPlan, avisar as avisarAhora, fechaCorta, mostrarSemana } from './comun.js';
@@ -487,6 +487,7 @@ function ir(vista, extra) {
     clearTimeout(finEntrada); finEntrada = setTimeout(() => $('app').classList.remove('entrando'), 500);
   }
   if (vista !== anterior) dibujarGraficos(vuelta ? null : $('app')); // al volver, los gráficos ya están dibujados
+  requestAnimationFrame(actualizarTitulo); // la barra del título chico, según la pantalla y su altura
   pintarMiniSesion(E.vista, ir); // fuera de la sesión, la barra de la sesión en curso sobre el menú
   programarAvisos(); // recordatorios de hoy con lo último (sesión hecha, suplemento tomado)
   actualizarPantalla(); // con una sesión en curso, la pantalla no se apaga sola
@@ -570,6 +571,8 @@ const EJEMPLO = {
 
 // Versión de prueba en el celular: guarda la app para que abra sin señal en el gimnasio (app/actualizacion.js).
 instalarActualizacion();
+instalarDespliegue(); // lo que se despliega crece hasta su alto, también en el iPhone
+instalarTitulo(); // el título grande de Mi plan, Progreso y Perfil se achica al bajar
 revisarEspacio();
 
 // Primero la copia de este perfil y su segunda copia. La red no participa en el primer dibujo.

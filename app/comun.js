@@ -494,7 +494,8 @@ export function avisar(texto, tipo = /no se pudo|no pude|no se activ|no lo acept
   const cuando = new Date().toISOString();
   el.className = `aviso ${tipo}`;
   el.dataset.cuando = cuando;
-  el.innerHTML = '<span class="aviso-texto"></span><span class="aviso-ver" aria-hidden="true">›</span>';
+  // La línea fina de abajo se descuenta con el tiempo que le queda al aviso (principios.css, 15).
+  el.innerHTML = `<span class="aviso-texto"></span><span class="aviso-ver" aria-hidden="true">›</span><i class="aviso-resta" aria-hidden="true" style="--dur:${duracionAviso(texto)}ms"></i>`;
   el.firstChild.textContent = texto;
   for (const fn of alAvisar) { try { fn({ texto, tipo, cuando }); } catch { /* el aviso se ve igual */ } }
   cancelAnimationFrame(marcoAviso);

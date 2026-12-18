@@ -73,7 +73,7 @@ import { nombreAsistente, asistenteActual, imagenAsistente } from './cuestionari
 import { capasAsistente } from '../nucleo/asistente-capas.js';
 import * as nube from './nube.js';
 import { descansoHtml, sesionCompletaHtml } from './estados-visuales.js';
-import { repintarConservando, celebrar, sinMovimiento, entrarPaso, selectorDe, destacar, entrarFila, girarNumero, chispas } from './movimiento.js';
+import { repintarConservando, celebrar, sinMovimiento, entrarPaso, selectorDe, destacar, entrarFila, girarNumero, chispas, voltearEjercicio } from './movimiento.js';
 import { activarTecladoSeries } from './teclado-series.js';
 import { mandarAlCoach } from './coach-ui.js';
 import { abrirChatEjercicio, resumenHiloHtml } from './chat-ejercicio.js';
@@ -116,6 +116,8 @@ function faltaSemanaHtml(plan, f) {
   return r ? `<p class="aviso-semana pequeno" role="note">${esc(r.texto)}</p>` : '';
 }
 
+// Cada llegada desde el banco se anima una vez: repintar la pantalla con lo mismo no la repite.
+const volteados = new WeakSet();
 export function vistaHoy(ir, extra) {
   liberarDialogo?.(); liberarDialogo = null;
   const f = fechaSesionActiva(E, hoy());
@@ -149,6 +151,11 @@ export function vistaHoy(ir, extra) {
   correrSolapa();
   // Al volver de la ficha de un ejercicio, la pantalla queda en ese ejercicio.
   if (extra?.ej) requestAnimationFrame(() => document.getElementById(`ej-${extra.ej}`)?.scrollIntoView({ block: 'center' }));
+  // Llega de cambiar un ejercicio en el banco: el nombre viejo se va y entra el nuevo (app/movimiento.js).
+  if (extra?.ej && extra.cambiado && !volteados.has(extra)) {
+    volteados.add(extra);
+    requestAnimationFrame(() => voltearEjercicio(document.getElementById(`ej-${extra.ej}`), extra.cambiado));
+  }
   celebrarSiSeCompleto(f);
 }
 
@@ -2640,7 +2647,7 @@ function enlazar(ir, dia) {
     const tarjeta = document.getElementById(`ej-${destino}`);
     destacar(tarjeta?.querySelector('.ajuste-vivo.hecho.reciente'));
     if (p.tipo === 'agregar_serie') entrarFila([...(tarjeta?.querySelectorAll('.serie-contenedor') || [])].at(-1));
-    if (p.tipo === 'reemplazar') entrarPaso(tarjeta?.querySelector('.ej-cab'));
+    if (p.tipo === 'reemplazar') voltearEjercicio(tarjeta, indice.porId.get(p.ejercicio_id)?.nombre || '');
   };
   clearInterval(relojViva); relojViva = null;
   if (E.vivaPend?.[f]) {

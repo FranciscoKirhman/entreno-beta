@@ -18,6 +18,7 @@ import { lugaresDe } from '../nucleo/motor-plan.js';
 import { lugarDeSesion } from '../nucleo/lugar-sesion.js';
 import { textoSeries, sentidoCambio, ETIQUETA_CAMBIO } from '../nucleo/desempeno-ejercicio.js';
 import { icono } from './iconos.js';
+import { rodarCambio, llenarBoton } from './movimiento.js';
 import { unidadPeso, enUnidad } from './comun.js';
 import * as nube from './nube.js';
 import { registrarProgresion } from '../nucleo/registro-progresion.js';
@@ -178,6 +179,9 @@ export function ajustesHtml(sesion) {
     : `<div class="fila-propuesta"><button type="button" class="boton chico primario" data-ajustes="aplicar"><span>Aplicar (<span data-ajustes-cuenta>${n}</span>)</span></button><button type="button" class="boton chico" data-ajustes="dejar">Rechazar</button></div>`}`;
 }
 
+// Sesiones cuyo "Para la próxima" ya rodó en esta apertura de la app: volver al resumen no lo repite.
+const mostradas = new Set();
+
 // Un reloj por sesión: abrir otro resumen no cancela la cuenta que quedó corriendo.
 const relojes = new Map();
 const parar = id => { const r = relojes.get(id); if (r) { clearTimeout(r.aplicar); clearInterval(r.cuenta); relojes.delete(id); } };
@@ -207,6 +211,9 @@ export function enlazarAjustes(caja, sesion) {
   const reg = E.progresionSesion?.[id];
   if (reg?.estado !== 'propuesta' || !caja.querySelector('[data-ajustes="aplicar"]')) return;
   if (restan(reg) <= 0) { aplicar(); return; }
+  // La primera vez que se muestra: lo de antes se tacha y lo nuevo sube rodando; el botón se llena con lo que falta.
+  if (!mostradas.has(id)) { mostradas.add(id); caja.querySelectorAll('.prox-item').forEach((it, i) => rodarCambio(it, i * 220)); }
+  llenarBoton(caja.querySelector('[data-ajustes="aplicar"]'), (Date.now() - (reg.desde || Date.now())) / (SEGUNDOS_PARA_ACEPTAR * 1000), restan(reg) * 1000);
   relojes.set(id, {
     aplicar: setTimeout(aplicar, restan(reg) * 1000 + 50),
     cuenta: setInterval(() => {

@@ -7,6 +7,7 @@ import { validarCambio } from '../nucleo/validador.js';
 import { permitidos } from '../nucleo/mcp.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import * as nube from './nube.js';
+import { marcarCopiado } from './movimiento.js';
 
 const hayPlan = () => E.plan?.dias?.length && !E.plan.bloqueado;
 const sinGuiones = t => String(t).replace(/\s*[–—]\s*/g, ' a ');
@@ -30,7 +31,7 @@ export function enlazarIACopiar(ir) {
     const historial = seriesAnotadas(E.sesiones, E.registro).filter(s => s.reps != null);
     const texto = promptParaIA({ derivados: d, plan: E.plan, permitidos: permitidos({ indice, respuestas: R(), derivados: d, hoy: hoy() }), historial, pedido: E.pedido || '' });
     $('prompt-caja').innerHTML = `<pre class="prompt" id="prompt-texto">${esc(texto)}</pre><p class="pequeno" id="copiado"></p>`;
-    try { await navigator.clipboard.writeText(texto); $('copiado').textContent = 'Copiado. Pégalo en tu IA.'; }
+    try { await navigator.clipboard.writeText(texto); $('copiado').textContent = 'Copiado. Pégalo en tu IA.'; marcarCopiado($('copiar')); }
     catch { const sel = getSelection(), rango = document.createRange(); rango.selectNodeContents($('prompt-texto')); sel.removeAllRanges(); sel.addRange(rango); $('copiado').textContent = 'Texto seleccionado: cópialo con Copiar.'; }
   };
   $('revisar').onclick = () => {

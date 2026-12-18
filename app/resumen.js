@@ -25,7 +25,7 @@ import { ajustesHtml, enlazarAjustes, deshacerEjercicioDeSesion } from './progre
 import { correccionesDeSesion, pasarSeriesA } from '../nucleo/cambio-por-nota.js';
 import { sinUnBrazo, unBrazoEn, kgVisto } from '../nucleo/brazos.js';
 import { subirACuenta } from './cola.js';
-import { contarCifras, entrarEnOrden, destacar } from './movimiento.js';
+import { contarCifras, entrarEnOrden, destacar, marcarCopiado } from './movimiento.js';
 import { reloj, tendenciaDescansos } from '../nucleo/descansos.js';
 
 const vistos = new Set(); // resúmenes ya abiertos en esta visita: las cifras se cuentan solo la primera vez
@@ -351,7 +351,7 @@ export function vistaResumen(ir, { id, desde = null } = {}) {
   $('editar-duracion').onclick = ev => editarDuracionGuardada(sesion, { volver: ev.currentTarget, alCambiar: () => vistaResumen(ir, { id: sesion.id, desde }) });
   $('copiar-ia').onclick = async () => {
     const texto = textoParaIA({ sesion, r, dia, foco });
-    try { await navigator.clipboard.writeText(texto); $('copiado-ia').textContent = 'Copiado. Abre tu IA y pégalo.'; }
+    try { await navigator.clipboard.writeText(texto); $('copiado-ia').textContent = 'Copiado. Abre tu IA y pégalo.'; marcarCopiado($('copiar-ia')); }
     catch {
       try { if (navigator.share) { await navigator.share({ title: foco, text: texto }); return; } } catch { return; }
       $('copiado-ia').textContent = 'No pude copiar: usa Compartir.';

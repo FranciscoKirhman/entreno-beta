@@ -9,6 +9,7 @@ import { avisoDescargaCorto, avisoBloqueSiguiente, bloqueElegido } from './tempo
 import { abrirArmarBloque } from './armar-bloque.js';
 import { descansoHtml } from './estados-visuales.js';
 import { estadoHoy, empezarHoy, descartarSesion } from './hoy.js';
+import { volarAlDestino, plegarCarpeta } from './movimiento.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { elegirCardio, ponerCardioHabitual } from './cardio-ui.js';
 import { proponer, elegirDiaPara, elegirSesionDeHoy, elegirSesionDeMiSemana, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
@@ -219,7 +220,12 @@ export function vistaEntrenar(ir) {
   $('hoy-deshacer')?.addEventListener('click', () => deshacerCambioDeHoy(() => vistaEntrenar(ir)));
   // Las historias de la semana, el mes y el año (app/historias.js): al cerrar, el anillo deja de estar nuevo.
   raiz.querySelectorAll('[data-historia]').forEach(b => b.onclick = () => abrirPorId(b.dataset.historia, { volver: b, alCerrar: () => vistaEntrenar(ir) }));
-  raiz.querySelectorAll('[data-empezar-hoy]').forEach(b => b.onclick = () => { empezarHoy(); ir('hoy', { sesion: true }); });
+  raiz.querySelectorAll('[data-empezar-hoy]').forEach(b => b.onclick = () => {
+    const desde = b.getBoundingClientRect();
+    empezarHoy(); ir('hoy', { sesion: true });
+    // El botón vuela hasta Terminar en la cabecera de la sesión (app/movimiento.js).
+    volarAlDestino(desde, document.querySelector('#vista-hoy .cab-sesion-principal'), { lista: document.querySelectorAll('#vista-hoy .ejercicios-hoy > li') });
+  });
   // Hoy sin sesión y con ganas de entrenar: elegir aquí mismo, sin pasar por el chat (antes mandaba un mensaje al coach).
   $('entrenar-igual')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ alCambiar: () => { empezarHoy(); ir('hoy', { sesion: true }); } }) }));
   $('sesion-vacia').onclick = ev => proponerSesionVacia({ volver: ev.currentTarget, alCambiar: () => { empezarHoy(); ir('hoy', { sesion: true }); } });
@@ -235,7 +241,7 @@ export function vistaEntrenar(ir) {
   enlazarPausa(() => vistaEntrenar(ir));
   raiz.querySelector('[data-bloque-asi]')?.addEventListener('click', () => { bloqueElegido(); vistaEntrenar(ir); });
   raiz.querySelector('[data-bloque-siguiente]')?.addEventListener('click', ev => abrirArmarBloque({ volver: ev.currentTarget, alConfirmar: () => ir('semana') }));
-  $('carpeta-plan').onclick = () => { planAbierto = !planAbierto; vistaEntrenar(ir); $('carpeta-plan')?.focus(); };
+  $('carpeta-plan').onclick = ev => plegarCarpeta(ev.currentTarget, () => { planAbierto = !planAbierto; vistaEntrenar(ir); $('carpeta-plan')?.focus(); });
   // Hacer hoy otra sesión de la semana: el entrenador muestra cómo queda y pregunta (mover o intercambiar los días).
   raiz.querySelectorAll('[data-traer]').forEach(b => b.onclick = () => {
     const de = b.dataset.traer;

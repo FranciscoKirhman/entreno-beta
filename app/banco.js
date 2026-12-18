@@ -232,7 +232,7 @@ export function vistaBanco(ir, entrada = {}) {
       if (E.plan === r.plan) recordarReemplazo(r.reemplazoFijo, nube);
       if (aviso) avisar(aviso);
       elegidos.clear(); reemplazo = null;
-      ir('hoy', { sesion: true, ej: a });
+      ir('hoy', { sesion: true, ej: a, cambiado: base.nombre });
       return;
     }
     const b = ev.target.closest('[data-agregar-elegidos]');
