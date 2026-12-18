@@ -233,7 +233,8 @@ export function vistaCoach(ir, mensajeInicial) {
   };
   const chat = $('chat');
   prepararRedaccion();
-  const alEnviar = () => { const t = $('mensaje').value.trim(); if (borrador.leyendo) return avisar('Espera a que termine de leer el archivo.'); if (t || borrador.archivo) return enviar(t || 'Quiero importar este archivo.', ir, borrador.archivo); };
+  // Al mandar con el dictado abierto, primero se cierra: así nada de lo que siga diciendo vuelve a la caja vacía.
+  const alEnviar = () => { if (dictado.activo()) dictado.cerrar(); const t = $('mensaje').value.trim(); if (borrador.leyendo) return avisar('Espera a que termine de leer el archivo.'); if (t || borrador.archivo) return enviar(t || 'Quiero importar este archivo.', ir, borrador.archivo); };
   $('form-chat').onsubmit = ev => { ev.preventDefault(); return alEnviar(); };
   // Como en Mensajes: tocar la flecha no cierra el teclado. En el iPhone ese toque le quita el foco al campo antes del
   // click: el teclado se cerraba y la pantalla cambiaba de zona de desplazamiento justo al enviar.

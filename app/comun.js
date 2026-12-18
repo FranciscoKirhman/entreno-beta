@@ -21,6 +21,7 @@ import { compactarChat } from '../nucleo/compactar-chat.js';
 import { retiradosAlCambiar } from '../nucleo/series-retiradas.js';
 import { baseParaGuardar } from '../nucleo/base-plan.js';
 import { anotarReemplazo } from '../nucleo/reemplazos-fijos.js';
+import { tocaAvisoGuardado, textoAvisoGuardado, ESPERA_AVISO_GUARDADO_MS } from '../nucleo/aviso-guardado.js';
 
 // La portada de la versión de prueba ya pidió estos archivos (herramientas/beta.mjs, precargas): se usa esa respuesta.
 const pedir = u => { const p = globalThis.entrenoPrecarga?.[u]; if (p) delete globalThis.entrenoPrecarga[u]; return p || fetch(u); };
@@ -115,6 +116,8 @@ export let modoEjemplo = false;
 export const alGuardar = new Set();
 export let errorGuardado = errorPerfilPrueba;
 let lecturaFallida = Boolean(errorPerfilPrueba);
+// El reloj del aviso corto cuando no se puede guardar (programarAvisoGuardado, más abajo).
+let relojAvisoGuardado = 0, ultimoAvisoGuardado = null;
 const VACIO = () => ({
   vista: 'inicio', seccion: 0, respuestas: {}, plan: null, semana: 1,
   bienestar: {}, registro: {}, notas: {}, sesiones: [], chat: [], consentimientos: {},
@@ -130,7 +133,7 @@ try {
   E = { ...E, ...(viejo ? { respuestas: viejo.respuestas, plan: viejo.plan } : {}), ...JSON.parse(guardado || '{}') };
   corregirHistorial(E.sesiones, indice, E); // solo en memoria: se guarda con el próximo cambio
   compactarChat(E.chat, { protegida: E.chatPorTraer?.id }); // propuestas viejas: sin su plan completo, igual en memoria
-} catch { lecturaFallida = true; errorGuardado = errorPerfilPrueba || 'No pude leer tus datos guardados. Descarga un respaldo de esta sesión antes de cerrar.'; }
+} catch { lecturaFallida = true; errorGuardado = errorPerfilPrueba || 'No pude leer tus datos guardados. Descarga un respaldo de esta sesión antes de cerrar.'; programarAvisoGuardado(); }
 // La segunda copia (IndexedDB) se lee al cargar cada ámbito (al abrir y al entrar a una cuenta), antes de escribirla de
 // nuevo: si el almacenamiento principal quedó atrás, recuperarCopia() la usa. alCargar guarda la hora del estado
 // principal tal como estaba al cargarlo.
@@ -178,8 +181,23 @@ export function guardar() {
     if (sinEspacio && !liberacion) liberacion = liberarEspacio(MOVIBLE).then(() => guardar()).catch(() => false);
     // El estado interno conserva el fallo; no se interrumpe el entrenamiento con un aviso persistente.
     document.getElementById('error-guardado')?.remove();
+    programarAvisoGuardado();
     return false;
   }
+}
+// Sin aviso fijo (se quitó el 13 de octubre de 2026 porque interrumpía), pero un guardado que sigue fallando no pasa en
+// silencio: un aviso corto que se va solo y queda en la campana, a los pocos segundos y como mucho cada 10 minutos
+// (nucleo/aviso-guardado.js). Si el siguiente guardado funciona, no sale nada.
+function programarAvisoGuardado() {
+  if (relojAvisoGuardado || typeof setTimeout !== 'function') return;
+  relojAvisoGuardado = setTimeout(() => {
+    relojAvisoGuardado = 0;
+    const ahora = Date.now();
+    if (typeof document === 'undefined' || !tocaAvisoGuardado({ fallo: errorGuardado, ultimoAviso: ultimoAvisoGuardado, ahora })) return;
+    ultimoAvisoGuardado = ahora;
+    try { avisar(textoAvisoGuardado(errorGuardado), 'ojo'); } catch { /* el aviso nunca impide seguir */ }
+  }, ESPERA_AVISO_GUARDADO_MS);
+  relojAvisoGuardado?.unref?.(); // en las pruebas con Node, el reloj no deja el proceso esperando
 }
 // Las copias completas que se pueden pasar a IndexedDB sin perder nada: otras cuentas (se recuperan desde su copia al
 // volver a ellas), el ejemplo y las copias de seguridad de una recuperación. La copia personal, los perfiles de prueba

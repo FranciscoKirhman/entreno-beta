@@ -16,6 +16,9 @@ const cuenta = ej => ej && ej.tipo !== 'core' && ej.tipo !== 'cardio' && ej.tipo
 const reservaDe = s => (s.tipo === 'fallo' ? 0 : s.rir != null ? Number(s.rir) : s.rpe != null ? 10 - Number(s.rpe) : null);
 const deTrabajo = s => s && TRABAJO.has(s.tipo || 'normal');
 const MUCHO = 10; // sobre esto un músculo ya tiene suficiente hoy
+// Los días de pierna con foco en glúteo (nucleo/motor-plan.js) traen a propósito más series de glúteo que el tope por
+// sesión: la sesión viva no las recorta (revisión del 18 de diciembre de 2026, "ambos días con enfoque en glúteo").
+const FOCO_DEL_DIA = { pierna_posterior: ['gluteo'], pierna_anterior: ['gluteo'] };
 const sinTildes = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const kgTexto = n => `${String(Math.round(n * 100) / 100).replace('.', ',')} kg`;
 const bajarA = (kg, f, inc) => Math.max(inc, Math.floor((kg * f) / inc + 1e-9) * inc);
@@ -101,6 +104,10 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
   }
   if (!empezada) return { propuestas, hechas };
   const lleno = (ej, n) => ej.musculos_primarios.every(m => (hechas[m] || 0) >= n);
+  // Un ejercicio de un músculo con foco (los que la persona prioriza y el glúteo en sus días con foco) no baja a 2 series
+  // ni sale por llevar muchas series hoy: solo sale si pasa el tope duro por sesión.
+  const foco = new Set([...(prioridad || []), ...(FOCO_DEL_DIA[dia?.plantilla] || [])]);
+  const conFoco = ej => ej.musculos_primarios.some(m => foco.has(m));
   const minimoHechas = ej => Math.min(...ej.musculos_primarios.map(m => hechas[m] || 0));
   const poner = p => propuestas.push(p);
   // Rendimiento bajo hoy: dos o más ejercicios con sus dos últimas series bajo el rango, o al fallo cuando se pedía
@@ -177,11 +184,11 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
         motivo: `es opcional y hoy vienes con menos rendimiento: ${flojos} ejercicios quedaron bajo lo pedido` });
     }
     // Un ejercicio que no empieza y cuyos músculos ya pasaron el tope por sesión: sale; si van cerca, queda en 2.
-    if (!h.length && k > 0 && lleno(ej, SERIES_SESION.aviso)) {
+    if (!h.length && k > 0 && lleno(ej, conFoco(ej) ? SERIES_SESION.tope : SERIES_SESION.aviso)) {
       return poner({ ...base, id: `quitar-ejercicio:${e.ejercicio_id}`, tipo: 'quitar_ejercicio', accion: 'sacarlo por hoy', hecho: 'Lo saqué por hoy',
         motivo: `${ej.musculos_primarios.length > 1 ? 'esos músculos ya llevan' : 'ese músculo ya lleva'} ${minimoHechas(ej)} series hoy y más rinden poco` });
     }
-    if (!h.length && k > 0 && lleno(ej, MUCHO - 2) && e.series > 2) {
+    if (!h.length && k > 0 && !conFoco(ej) && lleno(ej, MUCHO - 2) && e.series > 2) {
       return poner({ ...base, id: `menos-series:${e.ejercicio_id}`, tipo: 'quitar_series', series: 2, accion: `dejarlo en 2 series en vez de ${e.series}`, hecho: `Lo dejé en 2 series en vez de ${e.series}`,
         motivo: `llegas con ${minimoHechas(ej)} series del mismo músculo` });
     }

@@ -9,6 +9,8 @@ import { planParaCuenta } from '../nucleo/plan-cuenta.js';
 import { perfilPruebaActivo, claveSesionPerfilPrueba } from '../nucleo/perfiles-prueba.js';
 import { destinoCuenta, esRetornoCuenta, limpiarRetornoCuenta, perfilDelRetornoCuenta } from '../nucleo/retorno-cuenta.js';
 import { exigirPermisoSaludCuestionario } from '../nucleo/consentimiento-nube.js';
+import { conPlazo, PLAZO_FUNCION_MS, PLAZO_SESION_MS } from '../nucleo/plazo.js';
+import { planFilas, filaLugar, filaLesion, claveLugar, claveLesion } from '../nucleo/filas-cuenta.js';
 
 let supa = null, sesion = null, porEnlace = false, perfilSesion = null;
 const errorAcceso = mensaje => Object.assign(new Error(mensaje), { code: 'acceso_retornado_fallido' });
@@ -135,12 +137,15 @@ export function proveedoresDisponibles() {
 
 async function funcion(nombre, { metodo = 'POST', cuerpo } = {}) {
   const ambito = ambitoActual(), token = sesion.access_token;
-  const r = await ambito.consultar(() => fetch(`${CONFIG.funcionesUrl}/${nombre}`, {
-    method: metodo,
-    headers: { Authorization: `Bearer ${token}`, apikey: CONFIG.supabaseAnonKey, 'Content-Type': 'application/json' },
-    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+  // Con tiempo límite (nucleo/plazo.js): una red colgada ya no deja el Coach en "Pensando…" para siempre.
+  const [r, d] = await ambito.consultar(() => conPlazo(PLAZO_FUNCION_MS, async signal => {
+    const r = await fetch(`${CONFIG.funcionesUrl}/${nombre}`, {
+      method: metodo, signal,
+      headers: { Authorization: `Bearer ${token}`, apikey: CONFIG.supabaseAnonKey, 'Content-Type': 'application/json' },
+      body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+    });
+    return [r, await r.json().catch(() => ({}))];
   }));
-  const d = await ambito.consultar(() => r.json().catch(() => ({})));
   if (!r.ok) throw Object.assign(new Error(d.error || `El servidor respondió ${r.status}`), { datos: d, status: r.status });
   return d;
 }
@@ -149,24 +154,33 @@ const ok = ({ data, error }) => { if (error) throw error; return data; };
 // ── Cuestionario, lugares, lesiones y consentimientos ──────────────────────
 const TIPOS_CONSENTIMIENTO = { terminos: 'terminos', privacidad: 'privacidad', consentimiento_salud: 'datos_salud', ia_transferencia: 'ia_transferencia', seguimiento_ciclo: 'ciclo_menstrual', marketing: 'marketing' };
 
+// Los guardados del cuestionario van de a uno: dos seguidos (un ajuste y luego otro) comparaban la misma lista de lugares
+// y podían crear el mismo lugar dos veces.
+let guardandoCuestionario = Promise.resolve();
 export async function guardarCuestionario(respuestas) {
   exigirPermisoSaludCuestionario(respuestas);
-  const ambito = ambitoActual(), { cliente, usuario } = ambito;
+  const ambito = ambitoActual();
+  const turno = guardandoCuestionario.catch(() => {}).then(() => escribirCuestionario(ambito, respuestas));
+  guardandoCuestionario = turno;
+  return turno;
+}
+async function escribirCuestionario(ambito, respuestas) {
+  const { cliente, usuario } = ambito;
   ok(await ambito.consultar(() => cliente.from('cuestionarios').insert({ user_id: usuario, version_cuestionario: 1, respuestas })));
-  ok(await ambito.consultar(() => cliente.from('lugares').delete().eq('user_id', usuario)));
-  if (respuestas.lugares?.length) {
-    ok(await ambito.consultar(() => cliente.from('lugares').insert(respuestas.lugares.map((l, i) => ({
-      user_id: usuario, nombre: l.nombre || `Lugar ${i + 1}`, tipo: l.tipo || 'gimnasio_completo', equipamiento: l.equipamiento || [],
-      mancuerna_max_kg: l.mancuerna_max_kg || null, incremento_minimo_kg: Number(l.incremento_minimo_kg) || 2.5, principal: i === 0,
-    })))));
-  }
-  ok(await ambito.consultar(() => cliente.from('lesiones').delete().eq('user_id', usuario)));
-  if (respuestas.lesiones?.length) {
-    ok(await ambito.consultar(() => cliente.from('lesiones').insert(respuestas.lesiones.map(l => ({
-      user_id: usuario, region: l.region, lado: l.lado || null, tipo: l.tipo || 'molestia', intensidad: l.intensidad ?? null,
-      gatillantes: l.gatillantes || null, desde: l.desde || null, alta: l.alta || null, activa: true,
-    })))));
-  }
+  // Lugares y lesiones se comparan con lo que ya está en la cuenta (nucleo/filas-cuenta.js): lo que sigue igual no se
+  // toca, así los días del plan no pierden su lugar y las lesiones guardan su historial.
+  const lugares = planFilas(ok(await ambito.consultar(() => cliente.from('lugares').select('*').eq('user_id', usuario))),
+    (respuestas.lugares || []).map((l, i) => filaLugar(l, i, usuario)), claveLugar);
+  if (lugares.actualizar.length) ok(await ambito.consultar(() => cliente.from('lugares').upsert(lugares.actualizar)));
+  if (lugares.insertar.length) ok(await ambito.consultar(() => cliente.from('lugares').insert(lugares.insertar)));
+  if (lugares.sobran.length) ok(await ambito.consultar(() => cliente.from('lugares').delete().eq('user_id', usuario).in('id', lugares.sobran.map(f => f.id))));
+  // Una lesión que ya no está queda inactiva en vez de borrarse; si vuelve, se reactiva la misma fila.
+  const lesiones = planFilas(ok(await ambito.consultar(() => cliente.from('lesiones').select('*').eq('user_id', usuario))),
+    (respuestas.lesiones || []).map(l => filaLesion(l, usuario)), claveLesion);
+  if (lesiones.actualizar.length) ok(await ambito.consultar(() => cliente.from('lesiones').upsert(lesiones.actualizar)));
+  if (lesiones.insertar.length) ok(await ambito.consultar(() => cliente.from('lesiones').insert(lesiones.insertar)));
+  const activas = lesiones.sobran.filter(f => f.activa !== false).map(f => f.id);
+  if (activas.length) ok(await ambito.consultar(() => cliente.from('lesiones').update({ activa: false }).eq('user_id', usuario).in('id', activas)));
   const consentimientos = Object.entries(TIPOS_CONSENTIMIENTO).filter(([k]) => typeof respuestas[k] === 'boolean')
     .map(([k, tipo]) => ({ user_id: usuario, tipo, version: CONFIG.versionConsentimientos, otorgado: respuestas[k] }));
   if (consentimientos.length) ok(await ambito.consultar(() => cliente.from('consentimientos').insert(consentimientos)));
@@ -224,8 +238,11 @@ export async function registrarSesion({ id, fecha, hora, titulo, duracion_min, s
   const cuerpo = { sesion: { id, inicio: aIso(`${fecha}T${hora || '12:00'}`), titulo, duracion_min: duracion_min ?? null,
     origen: origen === 'hevy' ? 'hevy_csv' : ['strong', 'fitnotes'].includes(origen) ? 'manual' : origen || 'app', id_externo: id_externo || null, comentario: comentario || null, ...(lugar ? { lugar } : {}) }, filas: sinIdPropio(series), notas: sinIdPropio(notas) };
   const token = sesion.access_token;
-  const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/guardar_sesion_completa`, { method: 'POST', headers: { apikey: CONFIG.supabaseAnonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
-  const d = await r.json().catch(() => ({}));
+  // Con tiempo límite: la cola sube de a una, y una subida colgada dejaba todo lo demás esperando. Subirla de nuevo no duplica.
+  const [r, d] = await conPlazo(PLAZO_SESION_MS, async signal => {
+    const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/guardar_sesion_completa`, { method: 'POST', signal, headers: { apikey: CONFIG.supabaseAnonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    return [r, await r.json().catch(() => ({}))];
+  });
   if (!r.ok) throw Object.assign(new Error(d.message || `No pude guardar la sesión (${r.status}).`), { status: r.status });
   return id;
 }

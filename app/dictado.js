@@ -27,12 +27,16 @@ export function prepararDictado({ campo, barra, alCambiar, avisar, alTerminar })
     barra.classList.toggle('en-pausa', estado !== 'escuchando');
   };
   const escribir = (enCurso = '') => {
+    // Un resultado que llega tarde, cuando ya se cerró la barra o se mandó el mensaje, no vuelve a llenar la caja.
+    if (estado === 'quieto') return;
     campo.value = unirDictado(base, dicho);
     parcial.textContent = enCurso;
     campo.dispatchEvent(new Event('input', { bubbles: true }));
     alCambiar?.(campo.value);
   };
-  const parar = () => { if (rec) { const r = rec; rec = null; r.onend = null; try { r.stop(); } catch { /* ya estaba detenido */ } } clearInterval(reloj); };
+  // Se sueltan todos los avisos del reconocedor antes de detenerlo: el navegador puede entregar un último resultado
+  // después de stop(), y ese texto volvía a la caja ya enviada (revisión del 18 de diciembre de 2026).
+  const parar = () => { if (rec) { const r = rec; rec = null; r.onend = null; r.onresult = null; r.onerror = null; try { r.stop(); } catch { /* ya estaba detenido */ } } clearInterval(reloj); };
   const pausar = (motivo = '') => {
     if (estado === 'escuchando') usadoMs += Date.now() - desde;
     estado = 'pausa'; parar(); parcial.textContent = ''; pintar();

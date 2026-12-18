@@ -293,7 +293,10 @@ export function ajustarTrasSesion({ plan, fecha, series, indice, lugar = null, h
     const usada = asistido ? null : cargaUsada(comoPedidas, pedido.reps_min);
     const planeada = pedido.carga_kg;
     const reanclado = usada != null && planeada != null && Math.abs(usada - planeada) >= (incremento || 2.5) / 2 - 1e-9;
-    const conCarga = reanclado ? comoPedidas.filter(s => Number(s.carga_kg) === usada) : comoPedidas;
+    // Con el peso reanclado cuentan las series con ese peso y también las más livianas: si bajó el peso en la última
+    // serie, la sesión igual está completa y la regla del pesado puede bajar (revisión del 18 de diciembre de 2026: plan
+    // 40, hizo 35 x 5, 35 x 4 y 30 x 5 al fallo, y quedaba en 35 para 8 a 12). Las más pesadas siguen fuera.
+    const conCarga = reanclado ? comoPedidas.filter(s => !(Number(s.carga_kg) > usada)) : comoPedidas;
     const cuentan = conCarga.slice(0, Math.max(1, Number(base.series) || conCarga.length));
     const anotadas = cuentan.map(reserva).filter(x => x != null && Number.isFinite(x));
     const peor = anotadas.length ? Math.min(...anotadas) : null;
