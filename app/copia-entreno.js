@@ -60,8 +60,9 @@ try { if (navigator.storage?.persist && navigator.storage.persisted) navigator.s
 const guardadoEnDe = texto => { try { return Number(JSON.parse(texto)?.guardadoEn) || 0; } catch { return 0; } };
 
 /** Pasa a IndexedDB las claves completas que se pueden mover (sePuedeMover) y las quita del principal. Cada una
- *  queda en la tabla de copias con su misma clave, como su segunda copia de siempre. Devuelve los bytes liberados. */
-export async function liberarEspacio(sePuedeMover) {
+ *  queda en la tabla de copias con su misma clave, como su segunda copia de siempre. dejar(clave) puede devolver un
+ *  texto chico que queda en su lugar en el principal. Devuelve los bytes liberados. */
+export async function liberarEspacio(sePuedeMover, dejar = () => null) {
   let liberados = 0;
   const claves = [];
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && sePuedeMover(k)) claves.push(k); }
@@ -75,10 +76,20 @@ export async function liberarEspacio(sePuedeMover) {
         await pedir('readwrite', s => s.put({ guardadoEn: guardadoEnDe(texto) || Date.now(), texto }, k));
       }
       const escrita = await pedir('readonly', s => s.get(k));
-      if (escrita?.texto === texto || (Number(escrita?.guardadoEn) || 0) >= guardadoEnDe(texto)) { localStorage.removeItem(k); leidas.delete(k); liberados += texto.length; }
+      if (escrita?.texto === texto || (Number(escrita?.guardadoEn) || 0) >= guardadoEnDe(texto)) {
+        localStorage.removeItem(k); leidas.delete(k); liberados += texto.length;
+        const resto = dejar(k);
+        if (resto != null) localStorage.setItem(k, resto);
+      }
     } catch { /* sin IndexedDB: esa clave se queda en el principal */ }
   }
   return liberados;
+}
+
+/** Borra una copia de IndexedDB (una copia vieja que ya está entera en la cuenta). */
+export async function borrarCopia(clave) {
+  await pedir('readwrite', s => s.delete(clave));
+  leidas.delete(clave);
 }
 
 /** Cuánto ocupa cada clave del principal (para Perfil, Mis datos, y para avisar sin espacio). */

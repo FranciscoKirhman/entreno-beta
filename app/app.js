@@ -11,7 +11,7 @@ import { conPropios, idsPropios } from '../nucleo/propios.js';
 import { planAlSincronizar } from '../nucleo/plan-al-sincronizar.js';
 import { reservaEnEscala } from '../nucleo/esfuerzo.js';
 import { baseParaGuardar, conservarPlanLocal, MENSAJE_CONFLICTO } from '../nucleo/base-plan.js';
-import { C, E, guardar, R, esc, $, hoy, indice, mostrarMensaje, empezarDeNuevo, entrarEjemplo, salirEjemplo, modoEjemplo, errorGuardado, errorRetornoCuenta, activarCuenta, perfilDePrueba, recuperarCopia, claveSesionCuenta, marcarCuentaRecuperada, EXTRAS, asegurarExtras, usaExtras } from './comun.js';
+import { C, E, guardar, R, esc, $, hoy, indice, mostrarMensaje, empezarDeNuevo, entrarEjemplo, salirEjemplo, modoEjemplo, errorGuardado, errorRetornoCuenta, activarCuenta, perfilDePrueba, recuperarCopia, claveSesionCuenta, marcarCuentaRecuperada, ordenarCopias, EXTRAS, asegurarExtras, usaExtras } from './comun.js';
 import { prepararSesion, unirSesiones } from '../nucleo/sincronizacion.js';
 import { historialDeEjemplo } from '../nucleo/historial-ejemplo.js';
 import { derivar } from '../nucleo/derivar.js';
@@ -381,6 +381,8 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
   comprobar();
   if (completa) marcarCuentaRecuperada(usuario);
   guardar();
+  // Todo subido y bajado: en el teléfono queda una sola copia completa, la de la cuenta (18 de diciembre de 2026).
+  if (completa) ordenarCopias().catch(() => {});
   return E.sincronizacionCuenta;
 }
 

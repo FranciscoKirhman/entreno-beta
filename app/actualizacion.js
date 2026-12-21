@@ -47,15 +47,16 @@ export function instalarActualizacion() {
   avisarVersionAplicada();
 }
 
-// Safari da unos 5 MB al almacenamiento principal. Al 70 % se pasan a IndexedDB las copias que no son la activa; si
-// igual queda sobre el 85 %, la campana avisa para descargar un respaldo. Corre al abrir, en cualquier versión.
+// Safari da unos 5 MB por página al almacenamiento principal (no es el espacio del teléfono). Al 70 % se pasan a
+// IndexedDB las copias que no son la activa; si igual queda sobre el 85 %, la campana avisa para descargar un respaldo.
+// Corre al abrir, en cualquier versión. Con la cuenta al día, comun.js (ordenarCopias) deja una sola copia completa.
 const CUOTA = 5 * 1024 * 1024;
 export function revisarEspacio() {
   setTimeout(async () => {
     try {
       if (estadoAlmacenamiento().total < CUOTA * 0.7) return;
       await liberarOtrasCopias();
-      if (estadoAlmacenamiento().total >= CUOTA * 0.85) anotarSinc('Este teléfono casi no tiene espacio para guardar Entreno. Descarga un respaldo desde Perfil, Respaldo.', { problema: true });
+      if (estadoAlmacenamiento().total >= CUOTA * 0.85) anotarSinc('Se está llenando el espacio que Safari le da a Entreno en este teléfono. Descarga un respaldo desde Perfil, Respaldo.', { problema: true });
     } catch { /* sin almacenamiento: guardar() ya avisa */ }
   }, 4000);
 }

@@ -926,7 +926,6 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 #vista-hoy .tabla-series.lados.seg .cab-series,#vista-hoy .serie.lados.seg{grid-template-columns:40px minmax(0,1fr) 62px 62px 40px 40px}
 #vista-hoy .serie.lados .antes{font-size:11.5px}
 #vista-hoy .serie.lados input[data-c="reps2"]::placeholder{color:var(--ink-muted)}
-#vista-hoy .serie .consejo.prueba-aviso{color:var(--accent)}
 /* Propuesta aceptada en el chat: un visto que se dibuja una vez. */
 .propuesta-estado{display:flex;align-items:center;gap:6px}
 .visto-dibujado{width:20px;height:20px;flex:0 0 20px;fill:none;stroke:var(--good);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}

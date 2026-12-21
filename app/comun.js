@@ -11,7 +11,8 @@ import { seriesAnotadas } from '../nucleo/semanal.js';
 import { perfilPruebaActivo, clavePerfilPrueba, claveSesionPerfilPrueba, seleccionarPerfilPrueba } from '../nucleo/perfiles-prueba.js';
 import { perfilDelRetornoCuenta } from '../nucleo/retorno-cuenta.js';
 import { CONFIG } from './config.js';
-import { leerCopia, escribirCopia, vaciarCopia, liberarEspacio, usoAlmacenamiento } from './copia-entreno.js';
+import { leerCopia, escribirCopia, vaciarCopia, liberarEspacio, borrarCopia, usoAlmacenamiento } from './copia-entreno.js';
+import { copiaYaEnCuenta } from '../nucleo/copia-en-cuenta.js';
 import { medirGuardado, anotarApertura } from './medicion.js';
 import { estadoDeCopia } from '../nucleo/copia-segura.js';
 import { revisarTrasladoCuenta } from '../nucleo/consentimiento-nube.js';
@@ -177,19 +178,30 @@ export function guardar() {
     // Sin espacio (Safari da unos 5 MB y ahí conviven varias copias completas): se mueven las otras a IndexedDB y
     // se vuelve a guardar, una sola vez por ejecución (al cerrar se guarda varias veces seguidas).
     sinEspacio = !lecturaFallida && (e?.name === 'QuotaExceededError' || e?.code === 22 || /quota/i.test(e?.message || ''));
-    errorGuardado = sinEspacio ? 'Este teléfono se quedó sin espacio para guardar Entreno.' : 'No se guardaron los últimos cambios en este teléfono. Descarga un respaldo antes de cerrar o recargar.';
+    errorGuardado = sinEspacio ? ESPACIO_LLENO : 'No se guardaron los últimos cambios en este teléfono. Descarga un respaldo antes de cerrar o recargar.';
     // El estado interno conserva el fallo; no se interrumpe el entrenamiento con un aviso persistente.
     document.getElementById('error-guardado')?.remove();
     // Mientras se libera espacio no se avisa: el aviso sale solo si después de liberar el guardado sigue sin caber
     // (18 de diciembre de 2026: el aviso salía a los 2,5 segundos aunque mover las otras copias todavía no terminaba).
     if (sinEspacio && !liberacion) {
-      liberacion = liberarEspacio(MOVIBLE).then(() => guardar()).catch(() => false)
-        .then(ok => { if (!ok) programarAvisoGuardado(); return ok; });
+      liberacion = liberarEspacio(MOVIBLE, DEJAR).then(() => guardar()).catch(() => false);
+      liberacion.then(ok => { if (!ok) avisarSiFaltaCopia(); });
       return false;
     }
-    programarAvisoGuardado();
+    if (sinEspacio) avisarSiFaltaCopia(); else programarAvisoGuardado();
     return false;
   }
+}
+// Sin espacio en el principal, el cambio igual queda en la segunda copia (IndexedDB, que tiene mucho más espacio): se
+// escribió antes de intentar el principal, y al abrir se recupera desde ahí. Solo se avisa si esa copia tampoco quedó.
+// 18 de diciembre de 2026: el aviso decía que el teléfono se había quedado sin espacio, aunque el teléfono tenía espacio
+// de sobra (lo lleno era el principal, unos 5 MB que Safari da a cada página) y el cambio sí estaba guardado.
+const ESPACIO_LLENO = 'No pude guardar el último cambio en este teléfono: se llenó el espacio que Safari le da a Entreno.';
+function avisarSiFaltaCopia() {
+  const clave = CLAVE, guardadoEn = E.guardadoEn;
+  vaciarCopia().then(() => leerCopia(clave, { renovar: true }))
+    .then(copia => { if (!((Number(copia?.guardadoEn) || 0) >= guardadoEn)) programarAvisoGuardado(); })
+    .catch(() => programarAvisoGuardado());
 }
 // Sin aviso fijo (se quitó el 13 de octubre de 2026 porque interrumpía), pero un guardado que sigue fallando no pasa en
 // silencio: un aviso corto que se va solo y queda en la campana, a los pocos segundos y como mucho cada 10 minutos
@@ -206,15 +218,21 @@ function programarAvisoGuardado() {
   relojAvisoGuardado?.unref?.(); // en las pruebas con Node, el reloj no deja el proceso esperando
 }
 // Las copias completas que se pueden pasar a IndexedDB sin perder nada: otras cuentas (se recuperan desde su copia al
-// volver a ellas), el ejemplo y las copias de seguridad de una recuperación. Los perfiles de prueba y la migración
-// antigua se leen directo del principal, así que se quedan.
-// La copia personal (el perfil de antes de entrar con una cuenta) también se mueve, pero solo con una cuenta abierta
-// que ya tiene datos: el traslado del perfil local (resumenLocal, traerPerfilLocal) la lee del principal y solo se
-// ofrece con la cuenta vacía. Al volver al perfil local se recupera desde su copia, igual que otra cuenta.
-// 18 de diciembre de 2026: tras el traslado de octubre esa copia quedó para siempre en el principal, duplicando el
-// historial en los 5 MB de Safari, y el iPhone se quedó sin espacio para guardar la cuenta.
-const personalMovible = k => k === CLAVE_PERSONAL && CLAVE_PERSONAL === CLAVE_ORIGINAL && ambitoDatos !== AMBITO_LOCAL && !modoEjemplo && !cuentaVaciaParaTraslado();
-const MOVIBLE = k => k !== CLAVE && (/^entreno-(cuenta-|anterior-|antes-separar-demo$|ejemplo-v1$)/.test(k) || personalMovible(k));
+// volver a ellas), el ejemplo y las copias de seguridad de una recuperación.
+// Las copias locales (el perfil de antes de entrar con una cuenta, los perfiles de prueba de la primera beta y la
+// migración antigua) también se mueven, pero solo con una cuenta abierta que ya tiene datos: el traslado del perfil
+// local (resumenLocal, traerPerfilLocal) lo lee del principal y solo se ofrece con la cuenta vacía. Al volver al perfil
+// local se recupera desde su copia, igual que otra cuenta.
+// 18 de diciembre de 2026: tras el traslado de octubre esas copias quedaron para siempre en el principal, duplicando el
+// historial en los 5 MB de Safari, y el iPhone ya no podía guardar la cuenta. Con un perfil de prueba activo de la
+// primera beta, el arreglo de la mañana no las movía (solo miraba entreno-v2 como perfil personal).
+const COPIA_DE_OTRO = /^entreno-(cuenta-|anterior-|antes-separar-demo$|ejemplo-v1$)/;
+const COPIA_LOCAL = /^entreno-(v2|demo-v1|prueba-[a-z][a-z0-9_]*)$/;
+const cuentaConDatos = () => ambitoDatos !== AMBITO_LOCAL && !modoEjemplo && !cuentaVaciaParaTraslado();
+const MOVIBLE = k => k !== CLAVE && (COPIA_DE_OTRO.test(k) || ((COPIA_LOCAL.test(k) || k === CLAVE_PERSONAL) && cuentaConDatos()));
+// Un perfil de prueba se lee del principal al abrir (sin su clave, la app no puede leer los datos): al moverlo o
+// borrarlo queda un estado vacío sin hora, y su copia de IndexedDB, si la hay, se recupera al volver a ese perfil.
+const DEJAR = k => (/^entreno-prueba-/.test(k) ? '{}' : null);
 let sinEspacio = false, liberacion = null;
 // Mientras se escribe en un campo, cada tecla no reescribe todo: se guarda 300 ms después de la última (guardarPronto).
 // Marcar una serie, cambiar de pantalla, pasar al fondo o cualquier guardar() incluyen lo escrito hasta ese momento.
@@ -226,12 +244,36 @@ export function guardarPronto() {
   esperaPronto = setTimeout(guardar, 300);
 }
 /** Antes de quedarse sin espacio (app/actualizacion.js, al abrir): pasa a IndexedDB las copias que no son la activa. */
-export const liberarOtrasCopias = () => liberarEspacio(MOVIBLE);
+export const liberarOtrasCopias = () => liberarEspacio(MOVIBLE, DEJAR);
+/**
+ * Con la cuenta al día (todo lo pendiente ya subido, app/app.js), deja en el principal solo la copia de la cuenta: borra
+ * las copias locales viejas que ya están enteras en la cuenta (nucleo/copia-en-cuenta.js) y pasa las demás copias
+ * completas a IndexedDB. Devuelve cuántas copias borró.
+ */
+export async function ordenarCopias() {
+  if (!cuentaConDatos() || !alCargar.consumida || lecturaFallida || (E.pendientes || []).length) return 0;
+  const claves = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k !== CLAVE && (COPIA_LOCAL.test(k) || k === CLAVE_PERSONAL)) claves.push(k); }
+  let borradas = 0;
+  for (const k of claves) {
+    let vieja;
+    try { vieja = JSON.parse(localStorage.getItem(k) || 'null'); } catch { continue; }
+    if (!vieja || !Object.keys(vieja).some(x => x !== 'guardadoEn') || !copiaYaEnCuenta(vieja, E)) continue;
+    try { await borrarCopia(k); } catch { continue; } // sin IndexedDB no se borra nada
+    localStorage.removeItem(k);
+    const resto = DEJAR(k);
+    if (resto != null) localStorage.setItem(k, resto);
+    borradas += 1;
+  }
+  await liberarEspacio(MOVIBLE, DEJAR);
+  if (sinEspacio) guardar();
+  return borradas;
+}
 /** Guarda y, si falló por espacio, espera a que se libere y reintenta. Para lo que no puede seguir sin guardar. */
 export async function guardarConEspacio() {
   if (guardar()) return true;
   if (!sinEspacio) return false;
-  liberacion ||= liberarEspacio(MOVIBLE).then(() => guardar()).catch(() => false);
+  liberacion ||= liberarEspacio(MOVIBLE, DEJAR).then(() => guardar()).catch(() => false);
   await liberacion;
   return guardar();
 }
