@@ -6,6 +6,8 @@ import { rirEnEscala } from '../nucleo/esfuerzo.js';
 import { sesionDelServidor } from '../nucleo/sincronizacion.js';
 import { planSinPropios, sinIdPropio } from '../nucleo/propios.js';
 import { planParaCuenta } from '../nucleo/plan-cuenta.js';
+import { ponerNombres } from '../nucleo/nombres-plan.js';
+import { indice } from './comun.js';
 import { perfilPruebaActivo, claveSesionPerfilPrueba } from '../nucleo/perfiles-prueba.js';
 import { destinoCuenta, esRetornoCuenta, limpiarRetornoCuenta, perfilDelRetornoCuenta } from '../nucleo/retorno-cuenta.js';
 import { exigirPermisoSaludCuestionario } from '../nucleo/consentimiento-nube.js';
@@ -207,7 +209,7 @@ export const guardarPlan = (plan, base = null) => funcion('guardar-plan', { cuer
 export async function cargarPlan() {
   const p = ok(await supa.from('planes').select('*, plan_dias(*, plan_ejercicios(*), lugares(nombre))').eq('estado', 'activo').maybeSingle());
   if (!p) return null;
-  return {
+  return ponerNombres({
     id: p.id, inicio: p.inicio, semanas: p.semanas, semana_descarga: p.semana_descarga, objetivo: p.objetivo,
     estructura: p.estructura, generado_por: p.generado_por, justificacion: p.justificacion,
     // El bloque de la temporada: con él, un bloque siguiente armado en el chat avanza la temporada (nucleo/ciclos.js).
@@ -221,7 +223,7 @@ export async function cargarPlan() {
         rango_extendido: e.rango_extendido, ...(e.superserie ? { superserie: e.superserie } : {}),
       })),
     })),
-  };
+  }, indice);
 }
 
 // ── Día a día ───────────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 import { migrarDescansos } from '../nucleo/descansos-guardados.js';
 import { migrarProgresion } from '../nucleo/registro-progresion.js';
 import { sufijo } from '../nucleo/unidades.js';
+import { ponerNombres } from '../nucleo/nombres-plan.js';
 import { validarRespaldo } from '../nucleo/respaldo.js';
 // Estado y utilidades que comparten las vistas de la app. Todo funciona sin cuenta (en este navegador);
 // con cuenta, nube.js sincroniza con Supabase.
@@ -155,6 +156,8 @@ export function alinearPropios() {
   for (const [id, e] of indice.porId) if (e.propio) indice.porId.delete(id);
   for (let i = indice.ejercicios.length - 1; i >= 0; i--) if (indice.ejercicios[i].propio) indice.ejercicios.splice(i, 1);
   for (const e of propios) if (e?.id && !indice.porId.has(e.id)) { const ej = { ...e, propio: true }; indice.ejercicios.push(ej); indice.porId.set(ej.id, ej); }
+  // El plan que ya estaba guardado en este teléfono sin nombres, y el día pasado a medio anotar que salió de él.
+  ponerNombres(E.plan, indice); ponerNombres({ dias: [E.borradorPasado] }, indice);
 }
 export function guardar() {
   const reloj = () => globalThis.performance?.now?.() ?? Date.now();
