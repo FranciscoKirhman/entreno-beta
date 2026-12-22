@@ -36,7 +36,7 @@ import { avisoCheckin } from './checkin.js';
 import { avisoDescargaCorto } from './temporada.js';
 import { subirACuenta } from './cola.js';
 import { marcarPorCerrar } from './cierre-sesion.js';
-import { iniciarDescanso, detenerDescanso, iniciarTramos, avisoViva } from './descanso.js';
+import { iniciarDescanso, detenerDescanso, iniciarTramos, avisoViva, pausarDescanso, seguirDescanso } from './descanso.js';
 import { ejercicioDeNota } from '../nucleo/cambio-por-nota.js';
 import { dependeDeMaquina, nombreIngles, enMaquina, ultimaMaquina, nombreMaquina, calzaCon, maquinaEn } from '../nucleo/maquinas.js';
 import { abrirMaquinas, maquinas, nombresMaquinas } from './maquinas-ui.js';
@@ -80,7 +80,7 @@ import { abrirChatEjercicio, resumenHiloHtml } from './chat-ejercicio.js';
 import { mensajeNotaEjercicio, respuestaDeNota, idsConNota, pesoParaTabla } from '../nucleo/nota-al-coach.js';
 import { mensajeSesionCoach } from './resumen.js';
 import { notasDeSesionTexto, huellaNotas } from '../nucleo/revision-semanal.js';
-import { msActivos, msPausa, minutosAlGuardar, alternarPausa } from '../nucleo/duracion-sesion.js';
+import { msActivos, minutosAlGuardar, alternarPausa, inicioPara } from '../nucleo/duracion-sesion.js';
 import { editarDuracionGuardada, camposDuracionHtml, enlazarCamposDuracion, errorDuracion } from './duracion-sesion.js';
 import { mostrarMedalla } from './medalla.js';
 import { montarAnimaciones } from './animacion-ui.js';
@@ -161,6 +161,7 @@ export function vistaHoy(ir, extra) {
     ${bienestarHtml(f, b, dia)}
     ${faltaSemanaHtml(plan, f)}
     ${sesionHoy(dia)}
+    ${barraPausaHtml(f)}
   </div>`;
   aplicarTamanoTexto();
   enlazar(ir, dia);
@@ -698,14 +699,30 @@ const abiertos = new Set();
 const reloj = seg => `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}`;
 const esDesdeCero = dia => Boolean(dia?.libre) || dia?.foco === 'Sesión libre';
 const inicioDe = f => E.inicioSesion?.[f] ?? null;
-// Pausa de la sesión: { total, desde } (nucleo/duracion-sesion.js). En pausa, el reloj de la sesión se detiene.
+// Pausa de la sesión (nucleo/duracion-sesion.js): con el botón de arriba, junto a la duración. Se detienen el reloj de la
+// sesión, el descanso con su aviso y la cuenta de los ajustes en vivo, y queda guardada aunque se cierre la app. No
+// bloquea nada: todo se puede tocar, y marcar algo o partir un cronómetro la reanuda.
 const pausaDe = f => E.pausas?.[f] || null;
 const enPausa = f => Boolean(pausaDe(f)?.desde);
 function cambiarPausa(f) {
-  (E.pausas ||= {})[f] = alternarPausa(pausaDe(f), Date.now());
+  const antes = pausaDe(f), t = Date.now();
+  (E.pausas ||= {})[f] = alternarPausa(antes, t);
+  if (enPausa(f)) pausarDescanso();
+  else {
+    seguirDescanso();
+    if (E.vivaPend?.[f]?.desde) E.vivaPend[f].desde += t - antes.desde; // le quedan los mismos segundos para rechazarlo
+  }
   guardar();
-  avisar(enPausa(f) ? 'Sesión en pausa: el reloj está detenido. Marcar una serie la reanuda.' : 'Sesión reanudada.');
+  actualizarPantalla();
 }
+/** Reanuda si estaba en pausa. @returns si la reanudó */
+export function reanudarSesion(f) {
+  if (!enCurso(f) || !enPausa(f)) return false;
+  cambiarPausa(f);
+  return true;
+}
+/** La hora para lo que cuenta dentro de la sesión: en pausa, la hora en que se pausó. */
+const ahoraSesion = f => (enCurso(f) && pausaDe(f)?.desde) || Date.now();
 /** Cuándo se marcó la última serie del día (para que guardar tarde no alargue la sesión). */
 const ultimaSerieDe = f => Math.max(0, ...Object.values(E.registro[f] || {}).flatMap(l => (l || []).filter(x => x?.hecho && x.t).map(x => x.t))) || null;
 const minutosDe = f => minutosAlGuardar({ inicio: inicioDe(f), pausa: pausaDe(f), ultimaSerie: ultimaSerieDe(f), ahora: Date.now() });
@@ -768,6 +785,7 @@ function estadoPasos(pasos, tipo, f) {
   return { hechos, n, completo: pasos.length > 0 && n === pasos.length, saltado: Boolean(E.pasosSaltados?.[f]?.[tipo]), sigue: Math.max(0, sigue) };
 }
 function marcarPaso(f, tipo, p, i, valor) {
+  if (valor) reanudarSesion(f); // hacer un paso también es seguir
   if (p.clave) (((E.pasosClaves ||= {})[f] ||= {})[tipo] ||= {})[p.clave] = valor;
   else (((E.pasos ||= {})[f] ||= {})[tipo] ||= [])[i] = valor;
   // Una parte de la escalera del calentamiento (nucleo/escaleras-calentamiento.js): marcarla cuenta para subir.
@@ -969,6 +987,7 @@ function cabSesionHtml(dia) {
       ${accion}
     </div>
     <div class="cab-sesion-cifras">
+      ${corriendo ? `<button type="button" class="cab-pausa" data-pausar aria-label="${enPausa(f) ? 'Reanudar' : 'Pausar'} la sesión">${icono(enPausa(f) ? 'reproducir' : 'pausa')}</button>` : ''}
       <span${corriendo || guardada ? ` class="cab-duracion${corriendo && enPausa(f) ? ' en-pausa' : ''}" role="button" tabindex="0" data-ajustar-duracion aria-label="Duración${corriendo && enPausa(f) ? ', en pausa' : ''}: pausar o corregir la hora de inicio y los minutos"` : ''}><small>${corriendo && enPausa(f) ? 'En pausa' : 'Duración'}</small><strong class="num"${corriendo ? ` role="timer" id="solapa-tiempo" data-fecha="${f}"` : ''}>${corriendo ? transcurrido(f) : guardada ? `${E.sesiones.find(s => s.fecha === f && !s.origen)?.duracion_min ?? 0} min` : '0:00'}</strong></span>
       <span><small>Volumen</small><strong class="num">${esc(volumenTexto(a.cifras.volumen + volCal))}</strong></span>
       <span><small>Series</small><strong class="num">${a.hechas} de ${a.total}</strong></span>
@@ -977,6 +996,11 @@ function cabSesionHtml(dia) {
     <div class="avance cab-avance" id="avance" aria-hidden="true"><div class="medidor"><i style="width:${a.total ? Math.round((a.hechas / a.total) * 100) : 0}%"></i></div></div>
   </header>`;
 }
+/** Abajo, en el lugar del reloj de descanso: que se note que está en pausa y cómo seguir. */
+const barraPausaHtml = f => (enCurso(f) && enPausa(f) ? `<div id="barra-pausa" role="status">
+    <span class="barra-pausa-textos"><strong>Sesión en pausa</strong><small>Llevas ${transcurrido(f)}. También sigue al marcar una serie.</small></span>
+    <button type="button" class="boton primario" data-pausar>Reanudar</button>
+  </div>` : '');
 function transcurrido(f) {
   const seg = Math.floor(msActivos({ inicio: inicioDe(f) || Date.now(), pausa: pausaDe(f), ahora: Date.now() }) / 1000);
   const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), s = seg % 60;
@@ -1068,7 +1092,7 @@ function avance(dia) {
   // Las de calentamiento cuentan solo si se hicieron: saltarlas no deja la sesión incompleta.
   const cuentan = filas.filter(x => x.hecho || tipoDe(x) !== 'calentamiento');
   // Por lados, el volumen va con el lado más débil, como se guarda (nucleo/lados.js).
-  return { hechas: cuentan.filter(x => x.hecho).length, total: cuentan.length, cifras: cifras(filas.map(comoUnaSerie)) };
+  return { hechas: cuentan.filter(x => x.hecho).length, total: cuentan.length, cifras: cifras(filas.map(comoUnaSerie), Date.now(), pausaDe(dia.fecha)) };
 }
 const avanceHtml = ({ hechas, total, cifras: c }) => `<div class="avance" id="avance" aria-live="polite">
   <div class="fila-avance"><span class="pequeno"><strong class="num">${hechas}</strong> de ${total} series${hechas && hechas === total ? ' · ¡completa!' : ''}</span><div class="medidor" aria-hidden="true"><i style="width:${total ? Math.round((hechas / total) * 100) : 0}%"></i></div></div>
@@ -1149,7 +1173,7 @@ function propuestaTiempo(dia, f) {
   const ritmo = factorRitmo();
   // El estiramiento de cierre también ocupa tiempo: si no se cuenta, el ajuste suma pesas y no queda para estirar.
   const base = { ejercicios: structuredClone(dia.ejercicios), cardio: dia.cardio ?? null, calentamiento: dia.calentamiento, estiramiento: estiramientoPendiente(dia, f) };
-  const transcurridos = empezada ? Math.round((Date.now() - (inicioDe(f) || Date.now())) / 6e4) : 0;
+  const transcurridos = empezada ? Math.round(msActivos({ inicio: inicioDe(f), pausa: pausaDe(f), ahora: Date.now() }) / 6e4) : 0; // sin las pausas
   const quedan = Math.max(15, disponibles - transcurridos);
   const ahora = empezada ? minutosRestantes(base, hechas, cardioHecho, ritmo) : duracionReal(base, ritmo);
   if (ahora == null) return null;
@@ -1236,7 +1260,7 @@ function vivaDe(dia, f) {
     const k = p.tipo === 'ajustar' ? dia.ejercicios.findIndex(x => x.ejercicio_id === p.ejercicio_id) : -1;
     return k >= 0 && brazosHoy(f, dia.ejercicios[k], k) === 'uno' ? { ...p, accion: diciendoTotal(p.accion), hecho: diciendoTotal(p.hecho) } : p;
   });
-  if (!E.vivaPend?.[f] && nuevas.length) { (E.vivaPend ||= {})[f] = { ...nuevas[0], desde: Date.now(), ...(nuevas[0].tipo === 'tiempo' ? { huella } : {}) }; guardar(); }
+  if (!E.vivaPend?.[f] && nuevas.length) { (E.vivaPend ||= {})[f] = { ...nuevas[0], desde: ahoraSesion(f), ...(nuevas[0].tipo === 'tiempo' ? { huella } : {}) }; guardar(); }
   // Vista previa del cambio pendiente: lo que hay y lo que quedaría, siempre a la vista.
   const pend = E.vivaPend?.[f] || null;
   const previa = pend && pend.tipo !== 'tiempo' && aplicarViva(dia.ejercicios, pend, E.registro[f] || {}, (id, orden, como) => {
@@ -1258,7 +1282,7 @@ function irAlAvisoViva() {
 }
 function textoAvisoViva(o) {
   const pend = o?.pendiente;
-  if (pend && pend.tipo !== 'tiempo') return `${pend.nombre ? `${pend.nombre}: ` : ''}voy a ${pend.accion} (${restanAceptar(pend)} s). Toca para ver.`;
+  if (pend && pend.tipo !== 'tiempo') return `${pend.nombre ? `${pend.nombre}: ` : ''}voy a ${pend.accion} (${restanAceptar(pend, ahoraSesion(fechaSesionActiva(E, hoy())))} s). Toca para ver.`;
   // Lo ya aplicado se recuerda solo mientras a ese ejercicio le queden series: terminado, ya no sirve.
   const f = fechaSesionActiva(E, hoy()), dia = sesionDe(E.plan, f);
   const quedan = id => { const e = dia?.ejercicios.find(x => x.ejercicio_id === id); return e && (E.registro[f]?.[id] || []).filter(x => x?.hecho && deTrabajo(tipoDe(x))).length < (Number(e.series) || 0); };
@@ -1284,7 +1308,7 @@ const vivaHtml = (o, ejercicioId) => {
   return `${hechos.map(h => `<div class="ajuste-vivo hecho${h.t && Date.now() - h.t < RECIENTE_MS ? ' reciente' : ''}"><p><b>Ajuste en vivo:</b> ${esc(h.hecho)}, porque ${esc(h.motivo)}.</p><p class="pequeno antes-ahora">Antes: ${esc(h.antes)} · Ahora: ${esc(h.ahora)}</p>${h.tipo === 'tiempo' ? '<div class="fila-propuesta"><button type="button" class="boton chico" data-tiempo-plan>Volver a la sesión del plan</button></div>' : ''}${siempreHtml(h)}</div>`).join('')}
   ${pend ? `<div class="ajuste-vivo pendiente" data-viva-pendiente><p><b>Voy a ${esc(pend.accion)}</b>, porque ${esc(pend.motivo)}.</p>
     <p class="pequeno antes-ahora">Antes: ${esc(pend.antes)} · Quedaría: ${esc(pend.ahora)}</p>
-    <div class="fila-propuesta"><button type="button" class="boton chico primario" data-viva-si><span>Aceptar (<span data-viva-cuenta>${restanAceptar(pend)}</span>)</span></button><button type="button" class="boton chico" data-viva-no>Rechazar</button></div></div>` : ''}`;
+    <div class="fila-propuesta"><button type="button" class="boton chico primario" data-viva-si><span>Aceptar (<span data-viva-cuenta>${restanAceptar(pend, ahoraSesion(fechaSesionActiva(E, hoy())))}</span>)</span></button><button type="button" class="boton chico" data-viva-no>Rechazar</button></div></div>` : ''}`;
 };
 
 // Series anotadas hoy que no se ven: de ejercicios que quedaron fuera de la sesión cuando Sincronizar trajo otro plan a
@@ -1659,11 +1683,11 @@ function enlazar(ir, dia) {
     if (guardadaYa) return editarDuracionGuardada(guardadaYa, { volver: ev.currentTarget, alCambiar: repintar });
     const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     let inicio = inicioDe(f) || Date.now();
-    const pausado = msPausa(pausaDe(f), Date.now()); // las pausas no cuentan en los minutos
-    const minutos = t => Math.max(0, Math.round((Date.now() - t - pausado) / 6e4));
+    const minutos = t => Math.round(msActivos({ inicio: t, pausa: pausaDe(f), ahora: Date.now() }) / 6e4); // las pausas no cuentan
+    const pausado = Math.max(0, Math.round((Date.now() - inicio) / 6e4) - minutos(inicio));
     abrirHoja({
       titulo: 'Duración de la sesión', volver: ev.currentTarget,
-      nota: `Cambia la hora en que empezaste o los minutos que llevas: el otro se ajusta solo.${pausado ? ` Las pausas (${Math.round(pausado / 6e4)} min) no cuentan.` : ''}`,
+      nota: `Cambia la hora en que empezaste o los minutos que llevas: el otro se ajusta solo.${pausado ? ` Las pausas (${pausado} min) no cuentan.` : ''}`,
       contenido: `<div class="ajustar-duracion"><label>Empezaste a las<input type="time" id="duracion-inicio" value="${hhmm(inicio)}"></label>
         <label>Llevas (minutos)<input type="text" inputmode="numeric" id="duracion-minutos" value="${minutos(inicio)}" autocomplete="off"></label></div>`,
       opciones: [{ valor: 'guardar', icono: icono('visto'), clase: 'confirmar', nombre: 'Guardar' },
@@ -1683,10 +1707,11 @@ function enlazar(ir, dia) {
       if (d.getTime() > Date.now()) d.setDate(d.getDate() - 1); // 23:30 escrito a las 00:20 es de ayer
       inicio = d.getTime(); mins.value = minutos(inicio);
     };
-    mins.oninput = () => { const n = numero(mins.value); if (n == null || n < 0 || n > 720) return; inicio = Date.now() - n * 6e4 - pausado; hora.value = hhmm(inicio); };
+    mins.oninput = () => { const n = numero(mins.value); if (n == null || n < 0 || n > 720) return; inicio = inicioPara({ ms: n * 6e4, pausa: pausaDe(f), ahora: Date.now() }); hora.value = hhmm(inicio); };
   };
   raiz.querySelector('[data-ajustar-duracion]')?.addEventListener('click', ajustarDuracion);
   raiz.querySelector('[data-ajustar-duracion]')?.addEventListener('keydown', ajustarDuracion);
+  raiz.querySelectorAll('[data-pausar]').forEach(b => b.addEventListener('click', () => { cambiarPausa(f); repintar(); }));
   raiz.querySelector('[data-menu-sesion]')?.addEventListener('click', ev => {
     const b = ev.currentTarget, corriendo = enCurso(f);
     abrirHoja({
@@ -1742,6 +1767,8 @@ function enlazar(ir, dia) {
     ofrecerSiempreAsi(f, repintar);
   });
   const repintar = () => vistaHoyMantener(ir);
+  // Partir un cronómetro en pausa reanuda la sesión: sin eso, la barra de la pausa lo taparía.
+  const conReloj = partir => { const seguia = reanudarSesion(f); partir(); if (seguia) repintar(); };
   raiz.querySelector('[data-mi-semana]')?.addEventListener('click', ev => elegirSesionDeMiSemana({ volver: ev.currentTarget, alCambiar: repintar }));
   raiz.querySelector('[data-rescatar-series]')?.addEventListener('click', async () => {
     const r = rescatarSeriesFuera(E, f, indice.porId);
@@ -1775,6 +1802,7 @@ function enlazar(ir, dia) {
       if ((escalera ? m.pisos == null : m.distancia_km == null) && Math.abs((m.minutos || 0) * 60 - Number(dist?.dataset.seg || 0)) <= 60) { const v = numero(dist?.placeholder || ''); if (v != null) { if (escalera) m.pisos = v; else m.distancia_km = v; } }
     }
     m.hecho = !m.hecho;
+    if (m.hecho) reanudarSesion(f);
     guardar(); repintar();
     // Cada cardio se celebra: los minutos de la semana, la racha y los hitos nuevos (app/premios-ui.js).
     if (!m.hecho) return;
@@ -2101,7 +2129,7 @@ function enlazar(ir, dia) {
         ...(ajustable ? [{ valor: 'ajustar', icono: icono('ajustes'), nombre: 'Ajustar tiempo de la sesión', detalle: etiquetaTiempo(dia) }] : []),
         ...[30, 60, 90, 120, 180, 300].map(x => ({ valor: String(x), icono: icono('reloj'), nombre: `Temporizador de ${largo(x)}` })),
       ],
-      alElegir: x => (x === 'ajustar' ? abrirTiempo({ volver, alCambiar: repintar, cambiar: reemplazarId }) : iniciarDescanso(Number(x), 'Temporizador')),
+      alElegir: x => (x === 'ajustar' ? abrirTiempo({ volver, alCambiar: repintar, cambiar: reemplazarId }) : conReloj(() => iniciarDescanso(Number(x), 'Temporizador'))),
     });
   });
   // La línea "Descanso" de cada ejercicio abre su selector, como en Hevy.
@@ -2189,7 +2217,7 @@ function enlazar(ir, dia) {
     });
   }
   raiz.querySelector('[data-siguiente-serie]')?.addEventListener('click', irAlEjercicioEnCurso);
-  raiz.querySelectorAll('.reloj-paso').forEach(b => b.onclick = () => iniciarTramos(JSON.parse(b.dataset.tramos), b.dataset.final || '¡Listo!'));
+  raiz.querySelectorAll('.reloj-paso').forEach(b => b.onclick = () => conReloj(() => iniciarTramos(JSON.parse(b.dataset.tramos), b.dataset.final || '¡Listo!')));
   // Series por tiempo, como en Hevy: cuenta hacia atrás desde lo escrito o lo del plan y, al terminar (o al tocar
   // Listo antes), anota los segundos hechos y marca la serie, que parte el descanso.
   raiz.querySelectorAll('[data-crono]').forEach(b => b.onclick = () => {
@@ -2203,7 +2231,7 @@ function enlazar(ir, dia) {
     const tramos = lados
       ? [{ seg: meta, texto: `Serie ${i + 1} · lado 1` }, { seg: CAMBIO_DE_LADO_SEG, texto: 'Cambia de lado', cambio: true }, { seg: meta, texto: `Serie ${i + 1} · lado 2` }]
       : [{ seg: meta, texto: `${nombreEj}, serie ${i + 1}` }];
-    iniciarTramos(tramos, '¡Listo!', { alTerminar: segundos => {
+    conReloj(() => iniciarTramos(tramos, '¡Listo!', { alTerminar: segundos => {
       if (segundos < 3) return; // un toque por error no anota nada
       if (E !== estado || f !== fechaSesionActiva(E, hoy())) return;
       const { lista: actual } = materializar(f, e, k);
@@ -2212,7 +2240,7 @@ function enlazar(ir, dia) {
       actual[i] = { ...actual[i], ...dosLados };
       guardar();
       if (!actual[i].hecho) marcarSerie(id, i); else repintar();
-    } });
+    } }));
   });
 
   // Marcar una serie: si no escribió nada, toma lo de la serie anterior de hoy, lo de la vez anterior o lo del plan.
@@ -2257,7 +2285,7 @@ function enlazar(ir, dia) {
     // Por lados, el lado 2 sin escribir es igual al lado 1 (se supone parejo mientras no se diga otra cosa).
     if (!r.hecho && deTrabajo(t) && r.reps != null && r.reps2 == null && porLados(indice.porId.get(e.ejercicio_id), { brazos: brazosHoy(f, e, k) })) r.reps2 = r.reps;
     if (!r.hecho) { r.t ||= Date.now(); empezarSesion(f); } // marcar la primera serie también empieza la sesión
-    if (!r.hecho && enPausa(f)) (E.pausas ||= {})[f] = alternarPausa(pausaDe(f), Date.now()); // marcar una serie reanuda
+    if (!r.hecho) reanudarSesion(f); // marcar una serie reanuda
     r.hecho = !r.hecho;
     r.consejo = r.hecho && !cardio ? consejo(e, r, lista, i) : null;
     // Con la predicción anotada, la serie de comprobación da la puntería (nucleo/comprobacion-rir.js).
@@ -2674,7 +2702,7 @@ function enlazar(ir, dia) {
     if (p.tipo === 'reemplazar') voltearEjercicio(tarjeta, indice.porId.get(p.ejercicio_id)?.nombre || '');
   };
   clearInterval(relojViva); relojViva = null;
-  if (E.vivaPend?.[f]) {
+  if (E.vivaPend?.[f] && !enPausa(f)) { // en pausa nada se aplica solo
     if (restanAceptar(E.vivaPend[f]) <= 0) aceptarViva();
     else relojViva = setInterval(() => {
       const p = E.vivaPend?.[f], el = document.querySelector('[data-viva-cuenta]');
@@ -2812,7 +2840,7 @@ function enlazar(ir, dia) {
     if (sensacion || anteriorGuardada) datoCambiado('sensaciones');
     // Los descansos reales (nucleo/descansos.js), desde la hora de cada serie marcada: aparte, como la sensación, porque
     // la tabla series no guarda la hora. Se recalculan si se guarda de nuevo; quedan los de las últimas 40 sesiones.
-    const descansos = descansosParaGuardar(descansosDeSesion({ ejercicios: dia.ejercicios.map((e, k) => ({ ...e, brazos: brazosHoy(f, e, k) })), filas: dia.ejercicios.map((e, k) => filasDe(f, e, k)), tipoDe, porId: indice.porId }), f);
+    const descansos = descansosParaGuardar(descansosDeSesion({ ejercicios: dia.ejercicios.map((e, k) => ({ ...e, brazos: brazosHoy(f, e, k) })), filas: dia.ejercicios.map((e, k) => filasDe(f, e, k)), tipoDe, porId: indice.porId, pausa: pausaDe(f) }), f);
     if (descansos || E.descansosMedidos?.[id]) {
       const resto = Object.entries(E.descansosMedidos || {}).filter(([k]) => k !== id).sort((a, b) => (a[1]?.fecha < b[1]?.fecha ? 1 : -1)).slice(0, 39);
       E.descansosMedidos = Object.fromEntries(descansos ? [[id, descansos], ...resto] : resto);
@@ -2950,6 +2978,8 @@ export function empezarHoy() {
 }
 /** El peso que la sesión de hoy muestra en gris para un ejercicio, en kg. Lo usa la pantalla antes de empezar. */
 export const pesoDeHoy = (e, dia) => cargaPlanDe(e, dia, dia.fecha);
+/** Si lo levantado en esa sesión se compara con el peso de hoy: mismo lugar y misma máquina (app/antes-de-entrenar.js). */
+export const comparableHoy = (sesion, e, dia) => comparables(seriesAnotadas([sesion]), e.ejercicio_id, dia).some(s => s.ejercicio_id === e.ejercicio_id);
 export { transcurrido, enPausa };
 
 /** Vuelve a dibujar Hoy sin mover la pantalla ni perder el campo o el botón donde estaba el foco. */

@@ -742,7 +742,22 @@ body.en-sesion main:has(#vista-rutina){padding-bottom:calc(env(safe-area-inset-b
 .grafico-semanas .gh-pie{display:flex;align-items:center;gap:8px;margin:22px 0 0}
 .grafico-semanas .gh-pie-linea{width:18px;border-top:1.6px dashed var(--ink-muted)}
 .gh-par{white-space:nowrap}
-/* Sesión en pausa: la duración se ve detenida (app/hoy.js) */
+/* Pausar la sesión: el botón junto a la duración y, en pausa, la barra de abajo en el lugar del descanso (app/hoy.js) */
+.cab-sesion-cifras:has(.cab-pausa){grid-template-columns:44px minmax(0,1fr) minmax(0,1.25fr) minmax(0,1.05fr) auto;gap:6px;align-items:center} /* cabe 12.450 kg a 375 px */
+.cab-pausa{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--accent-soft);color:var(--accent);cursor:pointer}
+.cab-pausa .icono{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.cab-pausa .lleno,#barra-pausa .lleno{fill:currentColor}
+.cab-pausa:active{opacity:.7}
+.cab-pausa:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cab-duracion strong{color:var(--accent)}.cab-duracion small{white-space:nowrap}
+#barra-pausa{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;align-items:center;gap:12px;padding:14px 16px calc(env(safe-area-inset-bottom,0px) + 14px);background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);box-shadow:0 -.5px 0 var(--border)}
+.barra-pausa-textos{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.barra-pausa-textos strong{font-size:17px}
+.barra-pausa-textos small{font-size:13px;line-height:1.3;color:var(--ink-muted)}
+#barra-pausa .boton{flex:none;min-height:48px;padding:0 20px}
+body:has(#barra-pausa) #descanso{display:none!important}
+body:has(#barra-pausa) #vista-hoy{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 96px)}
+/* En pausa, la duración se ve detenida */
 .cab-duracion.en-pausa strong{color:var(--ink-muted)!important}
 .cab-duracion.en-pausa small{color:var(--accent);font-weight:600}
 

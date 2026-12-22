@@ -7,7 +7,7 @@
   padding:max(10px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));
   color:#fff;background-color:var(--hist-fondo);
   background-image:radial-gradient(130% 70% at 90% -10%,rgba(255,255,255,.16),transparent 60%);
-  font-family:var(--f-titulo);transition:background-color .45s ease;touch-action:none;user-select:none;-webkit-user-select:none;outline:none
+  font-family:var(--f-titulo);transition:background-color .45s ease;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:none
 }
 .historias[data-tema="naranjo"]{--hist-fondo:#B4441C}
 .historias[data-tema="azul"]{--hist-fondo:#2F4FA2}

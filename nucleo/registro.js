@@ -2,6 +2,8 @@
 // numeración, cuántas filas tiene cada ejercicio, lo que se hizo la vez anterior y las cifras de la sesión.
 // Lo usa la vista Hoy; el check-in semanal y el historial usan esDeTrabajo para no contar lo que no corresponde.
 
+import { msPausaEntre } from './duracion-sesion.js';
+
 export const TIPOS_SERIE = {
   calentamiento: {
     letra: 'C', nombre: 'Calentamiento',
@@ -89,13 +91,14 @@ export function anterior(series, ejercicioId, fecha, { saltarLivianas = true } =
 
 /**
  * Cifras de la sesión en curso: series de trabajo hechas, volumen (kilos × repeticiones) y minutos desde la
- * primera serie marcada.
+ * primera serie marcada, sin las pausas de la sesión.
  * @param filas todas las filas del día [{kg, reps, hecho, tipo, t}]
+ * @param pausa la pausa de la sesión (nucleo/duracion-sesion.js)
  */
-export function cifras(filas, ahoraMs = Date.now()) {
+export function cifras(filas, ahoraMs = Date.now(), pausa = null) {
   const hechas = filas.filter(s => s?.hecho);
   const trabajo = hechas.filter(esDeTrabajo);
   const volumen = hechas.filter(s => tipoDe(s) !== 'calentamiento').reduce((a, s) => a + (Number(s.kg) || 0) * (Number(s.reps) || 0), 0);
   const inicio = Math.min(...hechas.map(s => s.t).filter(Boolean));
-  return { series: trabajo.length, volumen: Math.round(volumen), minutos: Number.isFinite(inicio) ? Math.max(0, Math.round((ahoraMs - inicio) / 6e4)) : null };
+  return { series: trabajo.length, volumen: Math.round(volumen), minutos: Number.isFinite(inicio) ? Math.max(0, Math.round((ahoraMs - inicio - msPausaEntre(pausa, inicio, ahoraMs)) / 6e4)) : null };
 }

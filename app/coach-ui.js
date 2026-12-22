@@ -24,6 +24,7 @@ import { nombreAsistente, imagenAsistente, asistenteActual, elegirAsistente } fr
 import { abrirHerramientas } from './herramientas-coach.js';
 import { abrirHoja } from './hoja.js';
 import { minutosDe } from './ritmo.js';
+import { msActivos } from '../nucleo/duracion-sesion.js';
 import { senalesSobrecarga, propuestaSobrecarga } from '../nucleo/sobrecarga.js';
 import { semanaAMedias } from '../nucleo/semana-a-medias.js';
 import { ofertaDeTiempo } from '../nucleo/tiempo-sesion.js';
@@ -1084,7 +1085,7 @@ function sesionParaChat(modo) {
   try {
     if (modo !== 'chat' || !sesionEnCurso()) return '';
     const f = fechaSesionActiva(E, hoy()), dia = sesionDe(E.plan, f);
-    const inicio = E.inicioSesion?.[f], minutos = inicio ? (Date.now() - new Date(inicio).getTime()) / 6e4 : null;
+    const inicio = E.inicioSesion?.[f], minutos = inicio ? msActivos({ inicio: new Date(inicio).getTime(), pausa: E.pausas?.[f] || null, ahora: Date.now() }) / 6e4 : null;
     return resumenSesionEnCurso(dia, E.registro[f] || {}, { nombreDe: e => e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || 'Ejercicio', minutos: minutos > 0 && minutos < 600 ? minutos : null });
   } catch { return ''; }
 }

@@ -28,7 +28,8 @@ async function pedir() {
 
 /** Pide o suelta la pantalla encendida según la preferencia (Perfil → Pantalla) y si hay una sesión en curso. */
 export function actualizarPantalla() {
-  querer = E.pantallaEncendida !== false && sesionEnCurso();
+  // En pausa no hace falta: la persona salió un rato y el teléfono puede apagarse solo.
+  querer = E.pantallaEncendida !== false && sesionEnCurso() && !E.pausas?.[fechaSesionActiva(E, hoy())]?.desde;
   if (querer) pedir();
   else if (bloqueo) { const b = bloqueo; bloqueo = null; b.release().catch(() => {}); }
 }

@@ -22,6 +22,8 @@ const ANILLO = 2 * Math.PI * 22;
 // El ajuste en vivo, arriba del reloj (avisoViva): mientras se descansa lo que se ve es esta barra, no la tarjeta del
 // ejercicio, y el aviso tiene que llegar antes de que la persona deje la máquina (1 de diciembre de 2026).
 let avisoTexto = '', avisoTocar = null;
+// Con la sesión en pausa el reloj queda congelado; aquí va desde cuándo (pausarDescanso y seguirDescanso).
+let congelado = 0;
 const hechos = () => Math.round((Date.now() - inicio) / 1000);
 const formato = seg => `${String(Math.floor(seg / 60)).padStart(2, '0')}:${String(seg % 60).padStart(2, '0')}`; // 02:29, como Hevy
 
@@ -174,7 +176,7 @@ function terminar() {
     pintarExtra();
     return;
   }
-  setTimeout(() => { if (!reloj) detenerDescanso(); }, 5000);
+  setTimeout(() => { if (!reloj && !congelado) detenerDescanso(); }, 5000);
 }
 
 /** Parte el descanso. Hay que llamarla desde un toque: en iPhone el sonido solo se habilita así. */
@@ -188,7 +190,7 @@ export function iniciarDescanso(segundos, texto = 'Descanso') {
  *  alTerminar(segundos): para una serie por tiempo, recibe los segundos hechos al terminar o al tocar Listo antes. */
 export function iniciarTramos(tramos, final = '¡Listo!', { alTerminar = null } = {}) {
   if (!tramos?.length) return;
-  entreSeries = false;
+  entreSeries = false; congelado = 0;
   alFin = alTerminar; inicio = Date.now();
   try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { audio = null; }
   variosTramos = tramos.filter(t => !t.cambio).length > 1;
@@ -204,11 +206,41 @@ export function iniciarTramos(tramos, final = '¡Listo!', { alTerminar = null } 
   pintar();
 }
 
+/** La sesión se pausó: lo que esté contando se congela y el aviso con la app cerrada se cancela. Un descanso ya cumplido
+ *  se cierra. Lo llama app/hoy.js. Mientras dura la pausa el reloj no se ve en ninguna pantalla: quieto y con sus botones
+ *  parecía pegado, y +15 lo echaba a andar en plena pausa. */
+export function pausarDescanso() {
+  if (congelado) return;
+  if (!reloj) { detenerDescanso(); return; }
+  cancelarAvisoDescanso();
+  clearInterval(reloj);
+  reloj = null;
+  congelado = Date.now();
+  caja().classList.remove('visible');
+  document.body.classList.remove('con-descanso', 'con-aviso-viva');
+}
+
+/** La sesión siguió: el reloj continúa donde quedó. El descanso entre series no: si la pausa duró más que lo que
+ *  faltaba, ya se descansó. Un temporizador suelto, un tramo o una serie por tiempo siempre siguen. */
+export function seguirDescanso() {
+  if (!congelado) return;
+  const pausa = Date.now() - congelado, faltaba = fin - congelado;
+  if (entreSeries && !etiqueta.startsWith('Temporizador') && pausa >= faltaba) { detenerDescanso(); return; }
+  congelado = 0;
+  fin += pausa; inicio += pausa; inicioTramo += pausa;
+  audio?.resume?.();
+  caja().classList.add('visible');
+  document.body.classList.add('con-descanso');
+  correr();
+  pintar();
+  if (entreSeries) reprogramar();
+}
+
 export function detenerDescanso() {
   cancelarAvisoDescanso();
   const corriendo = Boolean(reloj), f = alFin;
   quitarExtra();
-  entreSeries = false;
+  entreSeries = false; congelado = 0;
   clearInterval(reloj);
   reloj = null;
   siguientes = [];

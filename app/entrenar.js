@@ -8,7 +8,7 @@ import { avisoCheckin } from './checkin.js';
 import { avisoPausa, enlazarPausa } from './esta-semana.js';
 import { avisoDescargaCorto } from './temporada.js';
 import { descansoHtml, planPorPartir } from './estados-visuales.js';
-import { estadoHoy, empezarHoy, descartarSesion } from './hoy.js';
+import { estadoHoy, empezarHoy, descartarSesion, enPausa, reanudarSesion } from './hoy.js';
 import { novedadesDeHoy, mostrarAntes } from './antes-de-entrenar.js';
 import { volarAlDestino, plegarCarpeta } from './movimiento.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
@@ -80,7 +80,8 @@ function hoyHtml(s) {
   if (s.hechaEnHevy) return `${s.registradoHtml}<button type="button" class="boton primario grande" data-ir-sesion>Ver la sesión del plan</button>`;
   // Hoy en solo cardio (Ajustar tiempo, sin pesas): se ve el cardio y se puede volver a ajustar.
   const a = s.avance, hay = d.ejercicios.length > 0, soloCardio = soloCardioHoy(d);
-  const estado = s.enCurso ? `En curso · ${a.hechas} de ${a.total} series` : s.guardada ? `Guardada hoy · ${a.hechas} de ${a.total} series` : soloCardio ? 'Hoy solo cardio' : `${d.ejercicios.length} ejercicio${d.ejercicios.length === 1 ? '' : 's'}`;
+  const pausada = s.enCurso && enPausa(s.f);
+  const estado = s.enCurso ? `${pausada ? 'En pausa' : 'En curso'} · ${a.hechas} de ${a.total} series` : s.guardada ? `Guardada hoy · ${a.hechas} de ${a.total} series` : soloCardio ? 'Hoy solo cardio' : `${d.ejercicios.length} ejercicio${d.ejercicios.length === 1 ? '' : 's'}`;
   const cambio = ultimoCambioDeHoy();
   return `<section class="tarjeta hoy-entrenar">
     <div class="hoy-entrenar-cab">
@@ -88,7 +89,7 @@ function hoyHtml(s) {
       <p class="pequeno suave">${esc(estado)}</p>
     </div>
     ${cambio ? `<p class="hoy-entrenar-cambio pequeno" role="status">${esc(cambio)} <button type="button" class="enlace" id="hoy-deshacer">Deshacer</button></p>` : ''}
-    ${s.enCurso ? '<button type="button" class="boton primario grande" data-ir-sesion>Seguir la sesión</button>'
+    ${s.enCurso ? `<button type="button" class="boton primario grande" data-ir-sesion${pausada ? ' data-reanudar' : ''}>${pausada ? 'Reanudar' : 'Seguir'} la sesión</button>`
       : s.guardada ? '<button type="button" class="boton primario grande" data-ir-sesion>Ver la sesión</button>'
       : '<button type="button" class="boton primario grande" data-empezar-hoy>Empezar</button>'}
     ${s.enCurso ? '<button type="button" class="enlace" id="descartar-en-entrenar">Descartar sesión</button>' : ''}
@@ -216,7 +217,7 @@ export function vistaEntrenar(ir, { armarPlan = null } = {}) {
   $('descartar-en-entrenar')?.addEventListener('click', ev => descartarSesion({ volver: ev.currentTarget, alDescartar: () => vistaEntrenar(ir) }));
   enlazarPropuestas(raiz, () => vistaEntrenar(ir));
   enlazarFeed(raiz, ir, () => vistaEntrenar(ir), feed);
-  raiz.querySelectorAll('[data-ir-sesion]').forEach(b => b.onclick = () => ir('hoy', { sesion: true, ...(b.dataset.irSesion ? { ej: b.dataset.irSesion } : {}) }));
+  raiz.querySelectorAll('[data-ir-sesion]').forEach(b => b.onclick = () => { if (b.hasAttribute('data-reanudar')) reanudarSesion(s.f); ir('hoy', { sesion: true, ...(b.dataset.irSesion ? { ej: b.dataset.irSesion } : {}) }); });
   // "Cambiar" en la lista de ejercicios lleva al banco para reemplazarlo (máquina ocupada), como ⋯ Reemplazar.
   $('hoy-ajustar-tiempo')?.addEventListener('click', ev => abrirTiempo({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir),
     cambiar: id => ir('banco', { desde: 'hoy', despues: null, reemplazar: { id, fecha: hoy() } }) }));

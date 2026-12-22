@@ -384,6 +384,9 @@ function enlazar(a) {
   // Mantener apretado pausa; deslizar hacia abajo cierra. Los botones de arriba y los de la pantalla funcionan solos.
   let inicio = null, espera = null;
   raiz.addEventListener('pointerdown', ev => {
+    // Un toque nuevo parte de cero: en el iPhone, soltar después de mantener apretado a veces no trae clic, y el toque
+    // siguiente se perdía (22 de diciembre de 2026).
+    a.tragarClic = false; clearTimeout(espera);
     if (ev.target.closest('.hist-cab button, .hist-escena button, .hist-escena textarea, .guiada .hist-contenido')) return;
     inicio = { x: ev.clientX, y: ev.clientY, arrastre: false };
     espera = setTimeout(() => { a.manteniendo = true; pausar(true); }, 220);
@@ -408,6 +411,7 @@ function enlazar(a) {
   };
   raiz.addEventListener('pointerup', soltar);
   raiz.addEventListener('pointercancel', soltar);
+  raiz.addEventListener('contextmenu', ev => { if (!ev.target.closest('textarea')) ev.preventDefault(); });
 }
 
 /** La imagen para compartir (app/imagen-sesion.js): cifras, favoritos y récords; nunca datos de salud. */

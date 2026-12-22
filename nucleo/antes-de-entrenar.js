@@ -47,32 +47,42 @@ function ultimaVez(id, { sesiones, dia, tope }) {
 /**
  * @param cargaDe (ejercicio) => kg de hoy que muestra la sesión, o null
  * @param pesoTexto (kg) => "42,5 kg", en la unidad de la persona
- * @returns {{ titulo, principal, lineas: [{tipo, titulo, texto, cambiar?}] }} lineas vacío: no hay nada que contar
+ * @param nombreDe (ejercicio) => su nombre en el catálogo. El plan que viene de la cuenta trae solo el id: sin esto la
+ *   pantalla decía "undefined, de 40 kg a 42,5 kg" (22 de diciembre de 2026)
+ * @param comparable (sesión, ejercicio) => si ese peso se puede comparar con el de hoy (mismo lugar y misma máquina)
+ * @returns {{ titulo, principal, lineas: [{tipo, titulo, texto, pesos?: [{nombre, cambio}], cambiar?}] }} lineas vacío: no
+ *   hay nada que contar
  */
-export function antesDeEntrenar({ plan, dia, sesiones = [], derivados = {}, cargaDe = e => e.carga_kg ?? null, pesoTexto = kg => `${coma(kg)} kg` }) {
+export function antesDeEntrenar({ plan, dia, sesiones = [], derivados = {}, cargaDe = e => e.carga_kg ?? null, pesoTexto = kg => `${coma(kg)} kg`,
+  nombreDe = () => null, comparable = () => true }) {
+  const nombre = e => e.nombre || nombreDe(e) || 'Ejercicio';
   const ejercicios = (dia?.ejercicios || []).filter(e => e.ejercicio_id);
-  const principal = enLista(ejercicios.filter(e => e.prioridad === 1).slice(0, 2).map(e => e.nombre));
+  const principal = enLista(ejercicios.filter(e => e.prioridad === 1).slice(0, 2).map(nombre));
   const base = { titulo: dia?.foco || 'Sesión de hoy', principal, lineas: [] };
   if (!plan?.dias?.length || !ejercicios.length || plan.libre || dia.libre) return base;
   const descarga = dia.semana === plan.semana_descarga;
   const suben = [], bajan = [], nuevos = [];
   const hayHistorial = sesiones.some(s => s.fecha < dia.fecha && (s.series || []).length);
   for (const e of ejercicios) {
-    const antes = ultimaVez(e.ejercicio_id, { sesiones, dia, tope: e.reps_max });
-    if (!antes) { if (hayHistorial) nuevos.push(e.nombre); continue; }
+    if (!ultimaVez(e.ejercicio_id, { sesiones, dia })) { if (hayHistorial) nuevos.push(nombre(e)); continue; }
+    // El peso de otra máquina o de otro gimnasio no dice si hoy sube o baja.
+    const antes = ultimaVez(e.ejercicio_id, { sesiones: sesiones.filter(s => comparable(s, e)), dia, tope: e.reps_max });
     const kg = Number(cargaDe(e));
-    if (!(kg > 0) || !(antes.kg > 0)) continue;
+    // Si en pantalla se leen iguales (por ejemplo, al redondear a libras), no hay cambio que contar.
+    if (!antes || !(kg > 0) || !(antes.kg > 0) || pesoTexto(kg) === pesoTexto(antes.kg)) continue;
     if (kg > antes.kg) suben.push({ e, kg, antes });
     else if (kg < antes.kg) bajan.push({ e, kg, antes });
   }
+  // Cada ejercicio en su renglón: de corrido, dos nombres largos con sus pesos no se alcanzaban a leer en cinco segundos.
   const pesos = (xs, titulo, porque) => (xs.length ? { tipo: titulo === 'Hoy subes' ? 'sube' : 'baja', titulo,
-    texto: `${enLista(xs.slice(0, 2).map(x => `${x.e.nombre}, de ${pesoTexto(x.antes.kg)} a ${pesoTexto(x.kg)}`))}${xs.length > 2 ? `, y ${xs.length - 2} más` : ''}.${porque}` } : null);
+    pesos: xs.slice(0, 2).map(x => ({ nombre: nombre(x.e), cambio: `De ${pesoTexto(x.antes.kg)} a ${pesoTexto(x.kg)}` })),
+    texto: [xs.length > 2 ? `Y ${xs.length - 2} más.` : '', porque].filter(Boolean).join(' ') } : null);
   const lineas = [
     cambioDeSemana({ plan, dia, sesiones }),
     tipoDeSemana({ plan, dia, derivados }),
-    pesos(suben, 'Hoy subes', suben.length && suben.slice(0, 2).every(x => x.antes.alTope) ? ' La última vez llegaste al tope de repeticiones.' : ''),
+    pesos(suben, 'Hoy subes', suben.length && suben.slice(0, 2).every(x => x.antes.alTope) ? 'La última vez llegaste al tope de repeticiones.' : ''),
     // En la descarga el peso baja por la semana, que ya lo dice.
-    descarga ? null : pesos(bajan, 'Hoy bajas', ' Si te sobra, sube en la sesión.'),
+    descarga ? null : pesos(bajan, 'Hoy bajas', 'Si te sobra, sube en la sesión.'),
     nuevos.length ? { tipo: 'nuevo', titulo: nuevos.length === 1 ? 'Ejercicio nuevo' : `${nuevos.length} ejercicios nuevos`, texto: `${enLista(nuevos.slice(0, 3))}${nuevos.length > 3 ? ` y ${nuevos.length - 3} más` : ''}. No los tienes registrados antes: parte liviano y anota lo que hagas.` } : null,
   ].filter(Boolean).slice(0, MAX_LINEAS);
   if (nuevos.length === 1) { const l = lineas.find(x => x.tipo === 'nuevo'); if (l) l.texto = `${nuevos[0]}. No lo tienes registrado antes: parte liviano y anota lo que hagas.`; }

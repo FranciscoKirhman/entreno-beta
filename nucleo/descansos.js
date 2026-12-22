@@ -18,6 +18,7 @@ import { porLados } from './lados.js';
 // la siguiente); el paso de un ejercicio a otro dentro de la vuelta no es descanso.
 
 import { descansoDelPlan } from './descanso-ejercicio.js';
+import { msPausaEntre } from './duracion-sesion.js';
 
 export const DESCANSOS = { minimo: 15, maximo: 480, cambioModelo: 60, segPorRep: 4, segPorRepBasico: 5, preparacion: 20, minimoMedidos: 4 };
 
@@ -57,11 +58,12 @@ export function duracionSerie(e, fila, ej = null) {
  * @param filas      las filas del registro de cada ejercicio, en el mismo orden: [{hecho, t, reps, ...}]
  * @param tipoDe     (fila) => 'normal' | 'fallo' | 'calentamiento' | 'drop' (nucleo/registro.js)
  * @param porId      catálogo por id: separa básicos (compuestos) de accesorios
+ * @param pausa      la pausa de la sesión (nucleo/duracion-sesion.js): ese tiempo no es descanso
  * @returns {null | {basicos, accesorios, cambios, porEjercicio, extraMin, largas, medidos}}
  *   basicos y accesorios: {real, pedido, n} (medianas en segundos); cambios: {real, n} (de un ejercicio al siguiente);
  *   extraMin: minutos sobre el modelo (descansos más largos y cambios más lentos); largas: intervalos de más de 8 minutos
  */
-export function descansosDeSesion({ ejercicios = [], filas = [], tipoDe, porId }) {
+export function descansosDeSesion({ ejercicios = [], filas = [], tipoDe, porId, pausa = null }) {
   // Las series de trabajo marcadas, con su hora, en el orden en que se hicieron.
   const hechas = [];
   ejercicios.forEach((e, k) => {
@@ -80,7 +82,7 @@ export function descansosDeSesion({ ejercicios = [], filas = [], tipoDe, porId }
   let extra = 0, largas = 0;
   for (let i = 1; i < hechas.length; i++) {
     const a = hechas[i - 1], b = hechas[i];
-    const intervalo = (b.t - a.t) / 1000;
+    const intervalo = (b.t - a.t - msPausaEntre(pausa, a.t, b.t)) / 1000;
     if (intervalo < DESCANSOS.minimo) continue;
     if (intervalo > DESCANSOS.maximo) { largas++; continue; }
     const real = Math.max(0, intervalo - duracionSerie(b.e, b.fila, porId.get(b.e.ejercicio_id)));
