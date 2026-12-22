@@ -324,6 +324,22 @@ export function respuestaCiclo(r, { bloque, fecha, musculos = null, sensacion = 
   return { cambios, feedback };
 }
 
+/** Músculos con 4 o más series planificadas que van bajo el 70 % de lo planificado, el que va más atrás primero. */
+const bajoLoPlanificado = (hechasM, planM) => Object.keys(planM).filter(m => planM[m] >= 4 && (hechasM[m] || 0) < planM[m] * 0.7)
+  .sort((a, b) => (hechasM[a] || 0) / planM[a] - (hechasM[b] || 0) / planM[b]);
+
+/**
+ * Los músculos que van más atrás en el bloque de ahora, del inicio a hoy (hasta 3). El editor de músculos primero los
+ * marca con un punto (alternativa 56, 18 de diciembre de 2026); es la misma cuenta que la historia del bloque.
+ */
+export function musculosAtras({ sesiones = [], plan = null, indice, hoy, asistidos = new Set() }) {
+  const dias = (plan?.dias || []).filter(d => d.ejercicios?.length && d.tipo !== 'descanso');
+  if (!plan?.inicio || !dias.length || hoy < plan.inicio) return [];
+  const desde = plan.inicio, fin = dias.map(d => d.fecha).sort().at(-1), hasta = hoy < fin ? hoy : fin;
+  const c = cifrasDe(sesiones, desde, hasta, { asistidos, records: recordsPorSesion(sesiones, { asistidos }) });
+  return bajoLoPlanificado(hechasPorMusculo(c.trabajo, indice, desde, hasta), planeadasPorMusculo(plan, indice, desde, hasta)).slice(0, 3);
+}
+
 /**
  * La historia del bloque que termina (Francisco, 4 de noviembre de 2026: "cada un mes, en Entrenar, una historia que
  * permita modificar los músculos prioritarios del mesociclo y un feedback"). Cuánto se cumplió, la fuerza del bloque,
@@ -360,7 +376,7 @@ export function historiaCiclo({ sesiones = [], plan = null, indice, hoy, asistid
   const barras = barrasMusculos(hechasM, planM);
   if (barras.length) pantallas.push({ id: 'musculos', forma: 'barras', tema: 'verde', pose: 'explica', etiqueta: 'Tus músculos', titulo: 'Series del bloque', referencia: 'plan', leyenda: 'La marca es lo planificado.', barras, frase: 'Lo que más quedó bajo la marca puede ser tu prioridad del próximo bloque.' });
   const borrador = respuestas?.ciclo_siguiente?.musculos_prioridad;
-  const bajo = Object.keys(planM).filter(m => planM[m] >= 4 && (hechasM[m] || 0) < planM[m] * 0.7).sort((a, b) => (hechasM[a] || 0) / planM[a] - (hechasM[b] || 0) / planM[b]);
+  const bajo = bajoLoPlanificado(hechasM, planM);
   pantallas.push({ id: 'prioridades', forma: 'prioridades', tema: 'azul', pose: 'pregunta', etiqueta: 'Tu próximo bloque', titulo: '¿Qué quieres priorizar?',
     elegidos: [...(borrador || respuestas?.musculos_prioridad || [])], actuales: [...(respuestas?.musculos_prioridad || [])], sugeridos: bajo.slice(0, 3), parte: siguiente,
     frase: 'Hasta 3: reciben más series. El bloque de ahora sigue igual.' });

@@ -1,5 +1,6 @@
 // Hoja que sube desde abajo con opciones, como el "tipo de serie" de Hevy. Cada opción puede traer un botón "?" que
 // despliega su explicación sin elegirla. Se cierra tocando afuera, con Escape, al elegir o arrastrándola hacia abajo.
+import { notaEnUnaLinea } from '../nucleo/nota-corta.js';
 import { esc } from './comun.js';
 import { icono } from './iconos.js';
 // El sello verde de una opción (o.sello: "Última vez: 3 dic"), como en el banco (app/sello-datos.js).
@@ -76,11 +77,15 @@ function arrastrarParaCerrar(fondo) {
 }
 
 /** Lo de adentro de la hoja: título, nota, contenido y opciones. Un paso nuevo (pasoHoja) lo reemplaza sin cerrarla. */
-function htmlHoja({ titulo, nota = '', notaOculta = false, contenido = '', opciones = [], atras = null }) {
+function htmlHoja({ titulo, nota = '', notaOculta = false, notaEntera = false, contenido = '', opciones = [], atras = null, cerrar = 'Cancelar' }) {
+  const corta = notaOculta || notaEntera ? null : notaEnUnaLinea(nota);
+  // La salida siempre a la vista (lineamiento L3): así ninguna hoja necesita una opción «Dejar como está» (43).
   return `<div class="asa" aria-hidden="true"></div>
     ${atras ? '<button type="button" class="hoja-atras" data-atras><span aria-hidden="true">‹</span> Atrás</button>' : ''}
+    ${cerrar ? `<button type="button" class="hoja-cancelar" data-cancelar>${esc(cerrar)}</button>` : ''}
     <h3 id="hoja-titulo">${esc(titulo)}${nota && notaOculta ? ' <button type="button" class="ayuda ayuda-titulo" data-ayuda-titulo aria-expanded="false" aria-label="¿Qué es?">?</button>' : ''}</h3>
-    ${nota ? `<p class="nota-hoja pequeno${nota.length > 90 && !notaOculta ? ' larga' : ' suave'}"${notaOculta ? ' hidden' : ''}>${esc(nota)}</p>` : ''}
+    ${nota ? (corta ? `<p class="nota-hoja pequeno suave">${esc(corta.primera)} <button type="button" class="ayuda ayuda-nota" data-mas-nota aria-expanded="false" aria-label="Leer más">?</button></p><p class="nota-hoja-resto pequeno suave" hidden>${esc(corta.resto)}</p>`
+      : `<p class="nota-hoja pequeno${nota.length > 90 && !notaOculta ? ' larga' : ' suave'}"${notaOculta ? ' hidden' : ''}>${esc(nota)}</p>`) : ''}
     ${contenido}
     <ul class="opciones-hoja">${opciones.map((o, i) => `<li${i && o.grupo !== opciones[i - 1].grupo ? ' class="grupo-nuevo"' : ''}>
       <div class="opcion-hoja">
@@ -98,10 +103,12 @@ let pasoActual = null;
  * @param titulo   texto de arriba
  * @param nota     explicación corta bajo el título (opcional)
  * @param notaOculta la explicación queda detrás de un "?" junto al título
+ * @param notaEntera no acortar la nota (por omisión, una larga queda en su primera frase y un "?")
  * @param contenido HTML ya escapado que va entre la nota y las opciones (por ejemplo, el dibujo de los discos)
  * @param opciones [{ valor, letra, imagen o icono (svg de iconos.js), clase, nombre, detalle?, ayuda?, peligro? }]
  * @param alElegir (valor) => void
  * @param atras    () => void: muestra "‹ Atrás" arriba (para el paso 2 de una hoja en pasos)
+ * @param cerrar   texto del botón de arriba a la derecha que cierra sin elegir (por omisión «Cancelar»; '' lo quita)
  * @param alPintar (hoja) => void: después de dibujar, para enlazar controles del contenido
  * @param volver   foco a devolver al cerrar
  */
@@ -125,6 +132,14 @@ export function abrirHoja(cfg) {
     if (fondo.classList.contains('cerrando')) return; // ya se eligió: un segundo toque no confirma de nuevo
     if (ev.target === fondo) return cerrarHoja();
     if (ev.target.closest('[data-atras]')) return pasoActual.atras?.();
+    if (ev.target.closest('[data-cancelar]')) return cerrarHoja();
+    const masNota = ev.target.closest('[data-mas-nota]');
+    if (masNota) {
+      const p = fondo.querySelector('.nota-hoja-resto');
+      p.hidden = !p.hidden;
+      masNota.setAttribute('aria-expanded', String(!p.hidden));
+      return;
+    }
     const ayudaTitulo = ev.target.closest('[data-ayuda-titulo]');
     if (ayudaTitulo) {
       const p = fondo.querySelector('.nota-hoja');
@@ -168,8 +183,9 @@ export function pasoHoja(cfg) {
   hoja.innerHTML = htmlHoja(cfg);
   hoja.scrollTop = 0;
   hoja.classList.remove('paso-nuevo'); void hoja.offsetWidth; hoja.classList.add('paso-nuevo');
-  cfg.alPintar?.(hoja);
+  // El foco va primero: así un paso con un campo para escribir (Otra actividad) puede quedarse con él y abrir el teclado.
   hoja.focus({ preventScroll: true });
+  cfg.alPintar?.(hoja);
 }
 
 // ── Menú flotante ──

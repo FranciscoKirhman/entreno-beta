@@ -1,11 +1,14 @@
 // Cambios a un plan pedidos desde afuera: la IA de la persona (ChatGPT, Claude o Gemini, por conector
 // o copiando y pegando) o el coach Pro. Siempre se aplican sobre una copia y después pasa el validador.
-import { cargaSugerida, registrosParaCarga, seriesDescarga } from './motor-plan.js';
+import { cargaSugerida, incrementoPara, registrosParaCarga, seriesDescarga } from './motor-plan.js';
 import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
 import { esLumbarAislado, reservaAlCambiar } from './reserva-minima.js';
 import { coreAlFinal } from './orden-sesion.js';
+import { enOrden } from './orden-fijo.js';
+import { cargasAlReordenar } from './fatiga-sesion.js';
+import { esAsistido } from './catalogo.js';
 
-export const TIPOS = ['reemplazar_ejercicio', 'cambiar_prescripcion', 'agregar_ejercicio', 'quitar_ejercicio', 'mover_dia'];
+export const TIPOS = ['reemplazar_ejercicio', 'cambiar_prescripcion', 'agregar_ejercicio', 'quitar_ejercicio', 'mover_dia', 'ordenar_ejercicios'];
 
 // Esquema JSON de un cambio: lo usan el conector MCP y las instrucciones para copiar y pegar.
 export const ESQUEMA_CAMBIOS = {
@@ -29,6 +32,7 @@ export const ESQUEMA_CAMBIOS = {
           rir: { type: 'integer', minimum: 0, maximum: 5, description: 'Repeticiones de reserva.' },
           carga_kg: { type: 'number', minimum: 0 },
           prioridad: { type: 'integer', minimum: 1, maximum: 4, description: '1 = principal. Si falta tiempo se salta primero el 4.' },
+          orden: { type: 'array', maxItems: 20, items: { type: 'string' }, description: 'ordenar_ejercicios: ids de los ejercicios de ese día en el orden pedido. Los que no pongas se quedan en su lugar.' },
           motivo: { type: 'string', description: 'Por qué, en una frase. Se le muestra a la persona.' },
         },
         required: ['tipo', 'motivo'],
@@ -71,6 +75,20 @@ export function aplicarCambios(plan, cambios, indice, { historial = [], lugares 
     }
     const dias = diasDe(nuevo, c.dia, c.desde);
     if (!dias.length) { rechazar(c, `No hay días que calcen con "${c.dia}"${esFecha(c.desde) ? ` desde el ${c.desde}` : ''}.`); continue; }
+    if (c.tipo === 'ordenar_ejercicios') {
+      const ids = (Array.isArray(c.orden) ? c.orden : []).filter(id => typeof id === 'string');
+      const con = dias.filter(d => ids.filter(id => d.ejercicios.some(e => e.ejercicio_id === id)).length > 1);
+      if (!con.length) { rechazar(c, `Para ordenar "${c.dia}" indica en orden al menos dos ejercicios que estén en ese día.`); continue; }
+      for (const d of con) {
+        const lista = enOrden(d.ejercicios, ids);
+        if (lista === d.ejercicios) continue;
+        // Cada carga va a su lugar nuevo, igual que al arrastrar en la sesión (nucleo/editar-sesion.js).
+        d.ejercicios = cargasAlReordenar(d.ejercicios, lista, indice.porId, ej => incrementoPara(ej, lugarDe(d)), esAsistido);
+        d.ejercicios.forEach((e, i) => { e.orden = i; });
+      }
+      aplicados.push(c);
+      continue;
+    }
     const idNuevo = c.tipo === 'reemplazar_ejercicio' ? c.a : c.ejercicio;
     if (c.tipo !== 'quitar_ejercicio' && !indice.porId.has(idNuevo)) { rechazar(c, `"${idNuevo}" no está en el catálogo.`); continue; }
     let tocados = 0;
@@ -120,6 +138,7 @@ export function describirCambio(c, plan, indice) {
     case 'reemplazar_ejercicio': texto = `Cambia ${nombre(c.de)} por ${nombre(c.a)} ${cuando}`; break;
     case 'agregar_ejercicio': texto = `Agrega ${nombre(c.ejercicio)} ${cuando}${c.series ? `: ${c.series} series de ${c.reps_min ?? 8} a ${c.reps_max ?? 12}` : ''}`; break;
     case 'quitar_ejercicio': texto = `Quita ${nombre(c.ejercicio)} ${cuando}`; break;
+    case 'ordenar_ejercicios': texto = `Ordena los ejercicios ${cuando}: ${(c.orden || []).map(nombre).join(', ')}`; break;
     case 'mover_dia': texto = `Mueve la sesión del ${fecha(c.de)} al ${fecha(c.a)}`; break;
     case 'cambiar_prescripcion': {
       const partes = [c.series != null && `${c.series} series`, c.reps_min != null && c.reps_max != null && `${c.reps_min} a ${c.reps_max} repeticiones`,

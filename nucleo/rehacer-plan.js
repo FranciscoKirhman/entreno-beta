@@ -10,6 +10,7 @@ import { rehacerDesde, repartirDesde, cambianLosDias, cambianLosDiasDeLaSemana, 
 import { pausaDe, planTrasPausa, cargasTrasPausa } from './pausas.js';
 import { bloquePorEmpezar, bloqueSiguienteDisponible, conDiasQueQuedan, lunesDesde } from './bloque-siguiente.js';
 import { sumarDias } from './agenda.js';
+import { semanaConReglaVieja } from './division.js';
 
 /**
  * Si el bloque del plan se puede elegir de nuevo en sus mismas fechas: mientras no parte (bloquePorEmpezar) y también el
@@ -90,9 +91,13 @@ export function rehacerPlan({ anterior, macro, respuestas, derivados, indice, ho
   }
   const bloque = semanaDe(anterior, hoy) && macro?.bloques.find(b => b.n === macro.actual);
   if (!bloque) return nuevo(); // sin bloque en curso no hay temporada que perder
-  const lunes = lunesDesde(sumarDias(hoy, 1));
+  // Un bloque armado con la regla vieja de días opcionales (nucleo/division.js, semanaConReglaVieja) se arregla desde hoy
+  // si todavía no entrenó, o desde mañana, y no recién el lunes: el reparto de esta semana también estaba mal (21 de
+  // diciembre de 2026, el bloque partió ese lunes con empuje y tirón juntos).
+  const vieja = semanaConReglaVieja(anterior, hoy);
+  const lunes = vieja ? (yaEntreno ? sumarDias(hoy, 1) : hoy) : lunesDesde(sumarDias(hoy, 1));
   // Nada hecho en el bloque: el mismo bloque, desde la semana 1. Lo que queda de esta semana se conserva.
-  if (entrenadas && !cambiaObjetivo && !entrenadas.some(f => f >= anterior.inicio && f <= hoy)) {
+  if (!vieja && entrenadas && !cambiaObjetivo && !entrenadas.some(f => f >= anterior.inicio && f <= hoy)) {
     const r = armarBloque({ ...comun, rehacer: true, desde: lunes });
     if (!r.bloqueado) return { camino: 'elegir', ...r, plan: { ...r.plan, bloque: bloque.n }, sinSesiones: true, cambio: r.plan.cambio_reparto || null };
   }
@@ -102,7 +107,7 @@ export function rehacerPlan({ anterior, macro, respuestas, derivados, indice, ho
     if (r && !r.bloqueado) return { camino: 'siguiente', ...r, cambio: r.plan.cambio_reparto || null };
     return nuevo({ reinicia: true });
   }
-  const base = generarPlan({ derivados, respuestas, indice, hoy: lunes, ritmo, historial, previo: anterior });
+  const base = generarPlan({ derivados, respuestas, indice, hoy: vieja ? lunesDesde(sumarDias(lunes, -6)) : lunes, ritmo, historial, previo: anterior });
   if (base.bloqueado) return nuevo();
   const conFase = aplicarFase(base, bloque, { minutos: derivados.duracion_min, ritmo });
   // Otros días de la semana con la misma cantidad también se reparten de nuevo: antes quedaban las fechas de antes.

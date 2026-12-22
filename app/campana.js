@@ -125,7 +125,7 @@ export function pedirSincronizar(motivo) {
   const estado = E;
   abrirHoja({
     titulo: 'Falta sincronizar', contenido: `<p class="aviso ojo campana-cola">${esc(motivo)}</p><button type="button" class="boton primario grande campana-ahora" data-elegir="sincronizar">Sincronizar ahora</button>`,
-    opciones: [{ valor: 'no', letra: '×', nombre: 'Ahora no' }],
+    opciones: [], cerrar: 'Ahora no', // la salida arriba a la derecha (43)
     alElegir: async valor => {
       if (valor !== 'sincronizar') return;
       const desde = Date.now();

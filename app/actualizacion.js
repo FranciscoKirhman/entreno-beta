@@ -6,7 +6,7 @@
 // También al abrir o recargar: si en los primeros segundos aparece una versión esperando y no hay sesión en curso, se
 // aplica ahí (prueba de usuario nuevo, 6 de diciembre de 2026: recargar seguía mostrando la versión del día anterior).
 import { CONFIG } from './config.js';
-import { E, IMAGENES, indice, estadoAlmacenamiento, liberarOtrasCopias } from './comun.js';
+import { E, IMAGENES, indice, estadoAlmacenamiento, liberarOtrasCopias, cuentaAlDia } from './comun.js';
 import { sesionEnCurso } from './pantalla.js';
 import { anotarSinc } from './campana.js';
 import { dibujoEjercicio, srcMiniatura, maquinaDe } from './imagenes.js';
@@ -56,7 +56,9 @@ export function revisarEspacio() {
     try {
       if (estadoAlmacenamiento().total < CUOTA * 0.7) return;
       await liberarOtrasCopias();
-      if (estadoAlmacenamiento().total >= CUOTA * 0.85) anotarSinc('Se está llenando el espacio que Safari le da a Entreno en este teléfono. Descarga un respaldo desde Perfil, Respaldo.', { problema: true });
+      // Con la cuenta al día no hay nada que respaldar: el aviso pedía un trabajo que la nube ya hizo (Francisco, 21 de
+      // diciembre de 2026: "mi teléfono siempre dice que me falta storage, y todo debería estar en la nube").
+      if (estadoAlmacenamiento().total >= CUOTA * 0.85 && !cuentaAlDia()) anotarSinc('Se está llenando el espacio que Safari le da a Entreno en este teléfono. Descarga un respaldo desde Perfil, Respaldo.', { problema: true });
     } catch { /* sin almacenamiento: guardar() ya avisa */ }
   }, 4000);
 }

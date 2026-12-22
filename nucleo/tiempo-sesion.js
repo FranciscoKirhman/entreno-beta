@@ -1,3 +1,4 @@
+import { cardioDeSerie } from './actividades-cardio.js';
 import { unir, deshacer, soltar, vueltas } from './superseries.js';
 import { pesasReales } from './modelo-tiempo.js';
 import { tendenciaDescansos } from './descansos.js';
@@ -93,6 +94,8 @@ export function ritmoPersonal({ sesiones = [], plan = null, porId, descansos = {
     const porEj = new Map();
     for (const x of s.series || []) {
       const ej = porId.get(x.ejercicio_id);
+      // La bicicleta, el baile y las demás sin id también son cardio: si no, su tiempo se leía como pesas lentas.
+      if (!ej && cardioDeSerie(x)) { cardioSeg += Number(x.duracion_seg) || 0; continue; }
       if (!ej || ej.tipo === 'movilidad') continue;
       if (ej.tipo === 'cardio') { cardioSeg += Number(x.duracion_seg) || 0; continue; }
       if (['calentamiento', 'aproximacion'].includes(x.tipo)) { aprox++; continue; }

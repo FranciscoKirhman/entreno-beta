@@ -2,26 +2,10 @@ import { articulacionesBloqueadas, cargaZonaBloqueada } from './catalogo.js';
 import { duracionSesion, minutosCardio } from './motor-plan.js';
 import { validarPlan } from './validador.js';
 import { tramosDeCardio } from './calentamiento.js';
+import { CARDIOS, esEscalera, cardioDeTexto, cardioPorId, cardioDeSerie, esDeCardio, serieDeCardio, actividadPropia } from './actividades-cardio.js';
 
-// Usa las ilustraciones existentes del ejercicio o del equipo correspondiente.
-export const CARDIOS = [
-  { id: 'caminata', nombre: 'Caminata', equipamiento: [], carga_articular: ['cadera', 'rodilla', 'tobillo'], imagen: 'img/ejercicios/mini/caminata.webp' },
-  { id: 'caminata_inclinada', nombre: 'Caminata inclinada', equipamiento: ['trotadora'], carga_articular: ['cadera', 'rodilla', 'tobillo'], imagen: 'img/ejercicios/mini/caminata_inclinada.webp' },
-  { id: 'trotadora', nombre: 'Trotadora', equipamiento: ['trotadora'], carga_articular: ['cadera', 'rodilla', 'tobillo'], imagen: 'img/ejercicios/mini/trotadora.webp' },
-  { id: 'trote', nombre: 'Trote al aire libre', equipamiento: [], carga_articular: ['cadera', 'rodilla', 'tobillo'], imagen: 'img/ejercicios/mini/trote.webp' },
-  { id: 'bicicleta', nombre: 'Bicicleta estática', equipamiento: ['bicicleta'], carga_articular: ['cadera', 'rodilla'], imagen: 'img/equipos/bicicleta.webp' },
-  { id: 'remoergometro', nombre: 'Remo ergómetro', equipamiento: ['remoergometro'], carga_articular: ['lumbar', 'hombro', 'codo', 'rodilla'], imagen: 'img/equipos/remoergometro.webp' },
-  { id: 'escaladora', nombre: 'Escaladora', equipamiento: ['escaladora'], carga_articular: ['cadera', 'rodilla', 'tobillo'], imagen: 'img/ejercicios/mini/escaladora.webp' },
-  { id: 'saltos_tijera', nombre: 'Saltos de tijera', equipamiento: [], carga_articular: ['hombro', 'rodilla', 'tobillo'], imagen: 'img/ejercicios/mini/saltos_tijera.webp' },
-  { id: 'patinador', nombre: 'Saltos de patinador', equipamiento: [], carga_articular: ['cadera', 'rodilla', 'tobillo'], imagen: 'img/ejercicios/mini/patinador.webp' },
-];
+export { CARDIOS, esEscalera, cardioDeTexto, cardioPorId, cardioDeSerie, esDeCardio, actividadPropia };
 
-/** La escaladora se nombra de muchas formas: "Escaleras 15 minutos", "Escalera", "Stair Machine". */
-export const esEscalera = texto => /escal(era|eras|adora)|stair/i.test(String(texto || ''));
-export function cardioDeTexto(texto) {
-  if (esEscalera(texto)) return CARDIOS.find(c => c.id === 'escaladora');
-  return [...CARDIOS].sort((a, b) => b.nombre.length - a.nombre.length).find(c => String(texto || '').toLowerCase().startsWith(c.nombre.toLowerCase().replace(/ estática| al aire libre/g, ''))) || null;
-}
 /** El cardio marcado como hecho → una serie para guardar. La marca puede traer los minutos reales y la distancia
  *  (opcionales, como el cardio por distancia y tiempo de Hevy); si no, cuentan los minutos del plan. */
 export function registroCardio(texto, marca) {
@@ -30,10 +14,9 @@ export function registroCardio(texto, marca) {
   const seg = minutos > 0 ? Math.round(minutos * 60) : tramosDeCardio(texto).reduce((n, t) => n + t.seg, 0);
   if (!seg) return null;
   const c = cardioDeTexto(texto);
-  return { ejercicio_id: ['bicicleta', 'remoergometro'].includes(c?.id) ? null : c?.id || null,
-    ejercicio_nombre: c?.nombre || 'Cardio', tipo: 'efectiva', carga_kg: null, reps: null, duracion_seg: seg, rir: null, rpe: null,
+  return { ...serieDeCardio(c), tipo: 'efectiva', carga_kg: null, reps: null, duracion_seg: seg, rir: null, rpe: null,
     // Los pisos van en reps, igual que "Stair Machine (Floors)" de Hevy; la escaladora no lleva distancia.
-    ...(c?.id === 'escaladora' ? { reps: Number(marca.pisos) > 0 ? Math.round(Number(marca.pisos)) : null } : km > 0 ? { distancia_m: Math.round(km * 1000) } : {}) };
+    ...(c?.id === 'escaladora' ? { reps: Number(marca.pisos) > 0 ? Math.round(Number(marca.pisos)) : null } : km > 0 && (!c || c.mide === 'km') ? { distancia_m: Math.round(km * 1000) } : {}) };
 }
 
 /** El cardio que vale hoy: lo que la persona marcó como hecho manda sobre lo que diga el plan, que puede cambiar después
@@ -45,16 +28,15 @@ export const cardioDelDia = (texto, marca) => (marca?.hecho && marca.texto) || t
  *  con los minutos nuevos, y los km o pisos solo quedan si es la misma actividad. Quitarlo borra la marca. */
 export function marcaAlCambiar(marca, { id, minutos }) {
   if (!marca?.hecho) return marca ?? null;
-  const c = CARDIOS.find(x => x.id === id);
+  const c = cardioPorId(id);
   if (!c) return null;
   return { ...(cardioDeTexto(marca.texto)?.id === id ? marca : {}), texto: textoCardio(c, minutos), hecho: true, minutos };
 }
 
 /** El cardio que quedó guardado en una sesión, en simple: "Caminata inclinada 10 min, 0,68 km". '' si no hay. */
 export function cardioGuardado(sesion) {
-  const cual = s => CARDIOS.find(c => (s.ejercicio_id ? c.id === s.ejercicio_id : c.nombre === s.ejercicio_nombre));
-  return (sesion?.series || []).filter(s => Number(s.duracion_seg) > 0 && cual(s)).map(s => {
-    const c = cual(s), km = Number(s.distancia_m) / 1000;
+  return (sesion?.series || []).filter(s => Number(s.duracion_seg) > 0 && cardioDeSerie(s)).map(s => {
+    const c = cardioDeSerie(s), km = Number(s.distancia_m) / 1000;
     const cuanto = c.id === 'escaladora' ? (s.reps ? `, ${s.reps} pisos` : '') : km > 0 ? `, ${km.toLocaleString('es-CL', { maximumFractionDigits: 2 })} km` : '';
     return `${c.nombre} ${Math.max(1, Math.round(s.duracion_seg / 60))} min${cuanto}`;
   }).join(' · ');
@@ -88,7 +70,7 @@ export const CARDIO_MAX_MINUTOS = 600; // sin tope en la práctica (Francisco, 5
  */
 export function editarCardio({ id, minutos, alcance = 'hoy' }, ctx) {
   if (!ctx.plan?.dias?.length || ctx.plan.bloqueado) return { error: 'Primero arma tu plan.' };
-  const cardio = CARDIOS.find(c => c.id === id);
+  const cardio = cardioPorId(id);
   if (id !== null) {
     const motivo = motivoNoCardio(cardio, ctx);
     if (motivo) return { error: motivo };
@@ -126,7 +108,7 @@ export function editarCardio({ id, minutos, alcance = 'hoy' }, ctx) {
  */
 export function cardioEnFechas({ id, minutos, fechas }, ctx) {
   if (!ctx.plan?.dias?.length || ctx.plan.bloqueado) return { error: 'Primero arma tu plan.' };
-  const cardio = CARDIOS.find(c => c.id === id), motivo = id === null ? null : motivoNoCardio(cardio, ctx);
+  const cardio = cardioPorId(id), motivo = id === null ? null : motivoNoCardio(cardio, ctx);
   if (motivo) return { error: motivo };
   const texto = id === null ? null : textoCardio(cardio, Math.min(CARDIO_MAX_MINUTOS, minutos));
   const plan = structuredClone(ctx.plan), dias = plan.dias.filter(d => fechas.includes(d.fecha) && (d.cardio || null) !== texto);
@@ -150,16 +132,16 @@ export function cardioHabitual(sesiones = [], hoy, { disponible = () => true } =
   for (const s of [...sesiones].filter(x => x?.fecha >= inicio && x.fecha <= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha))) {
     const seg = new Map();
     for (const x of s.series || []) {
-      const c = CARDIOS.find(k => k.id === x.ejercicio_id);
+      const c = cardioDeSerie(x);
       const d = Number(x.duracion_seg) || 0;
       if (c && d > 0 && d <= 4 * 3600) seg.set(c.id, (seg.get(c.id) || 0) + d);
     }
     for (const [id, d] of seg) { const v = por.get(id) || { id, veces: 0, ultima: '', minutos: 0 }; v.veces++; v.ultima = s.fecha; v.minutos = d / 60; por.set(id, v); }
   }
-  const mejor = [...por.values()].filter(v => disponible(CARDIOS.find(c => c.id === v.id))).sort((a, b) => b.ultima.localeCompare(a.ultima) || b.veces - a.veces)[0];
+  const mejor = [...por.values()].filter(v => disponible(cardioPorId(v.id))).sort((a, b) => b.ultima.localeCompare(a.ultima) || b.veces - a.veces)[0];
   if (!mejor) return null;
   const minutos = Math.min(60, Math.max(10, Math.round(mejor.minutos / 5) * 5));
-  return { id: mejor.id, nombre: CARDIOS.find(c => c.id === mejor.id).nombre, minutos, texto: textoCardio(CARDIOS.find(c => c.id === mejor.id), minutos) };
+  return { id: mejor.id, nombre: cardioPorId(mejor.id).nombre, minutos, texto: textoCardio(cardioPorId(mejor.id), minutos) };
 }
 
 /**
@@ -170,10 +152,10 @@ export function cardioHabitual(sesiones = [], hoy, { disponible = () => true } =
  */
 export function minutosAlElegir(id, { sesiones = [], hoy, textoPlan = null } = {}) {
   const desde = new Date(`${hoy}T12:00:00Z`); desde.setUTCDate(desde.getUTCDate() - 60);
-  const inicio = desde.toISOString().slice(0, 10);
-  const ultima = [...sesiones].filter(s => s?.fecha >= inicio && s.fecha <= hoy && (s.series || []).some(x => x.ejercicio_id === id && Number(x.duracion_seg) > 0))
+  const inicio = desde.toISOString().slice(0, 10), cardio = cardioPorId(id);
+  const ultima = [...sesiones].filter(s => s?.fecha >= inicio && s.fecha <= hoy && (s.series || []).some(x => esDeCardio(x, cardio) && Number(x.duracion_seg) > 0))
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.hora || '').localeCompare(a.hora || ''))[0];
-  const seg = ultima ? ultima.series.filter(x => x.ejercicio_id === id).reduce((a, x) => a + (Number(x.duracion_seg) || 0), 0) : 0;
+  const seg = ultima ? ultima.series.filter(x => esDeCardio(x, cardio)).reduce((a, x) => a + (Number(x.duracion_seg) || 0), 0) : 0;
   const bruto = seg > 0 && seg <= 4 * 3600 ? seg / 60 : minutosCardio(textoPlan) || 20;
   return Math.min(90, Math.max(5, Math.round(bruto / 5) * 5));
 }

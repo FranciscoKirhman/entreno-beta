@@ -244,3 +244,43 @@ html.con-historias,html.con-historias body{overflow:hidden}
 .hist-escena.entra .arm-columna i{animation:arm-crece .6s calc(.2s + var(--i,0) * 90ms) cubic-bezier(.2,.7,.3,1) both}
 @keyframes arm-crece{from{transform:scaleY(0)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.hist-escena.entra .arm-opcion,.hist-escena.entra .arm-columna i{animation:none}}
+
+/* Próximo bloque en una sola pantalla (alternativa 53, 18 de diciembre de 2026): filas que se abren ahí mismo. */
+.arm-arriba{padding-bottom:8px}
+.arm-arriba .hist-titulo{margin-top:6px}
+.arm-filas{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}
+.arm-fila-b{border-radius:16px;background:var(--hist-tarjeta)}
+.arm-fila-boton{width:100%;min-height:64px;display:flex;align-items:center;gap:12px;padding:10px 14px;border:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer}
+.arm-fila-texto{flex:1;min-width:0;display:grid;gap:2px}
+.arm-fila-texto strong{font:700 17px/1.25 var(--f-titulo)}
+.arm-fila-texto small{font-size:13px;font-weight:600;opacity:.85}
+.arm-cambia,.arm-nuevo{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;background:#fff;color:var(--hist-fondo);font:700 12px/1.5 var(--f-texto);font-style:normal;vertical-align:2px}
+.arm-chevron .icono{width:18px;height:18px;transform:rotate(-90deg);transition:transform .2s ease-out}
+.arm-fila-boton[aria-expanded="true"] .arm-chevron .icono{transform:rotate(90deg)}
+.arm-dentro{padding:0 14px 14px}
+.arm-dentro .arm-opciones{margin-top:4px}
+.arm-efecto{margin:12px 0 0;font-size:15px;font-weight:600}
+.arm-fila-boton:focus-visible{outline:3px solid #fff;outline-offset:2px;border-radius:16px}
+.arm-pie-nota{margin:6px 0 0;text-align:center;font-size:13px;font-weight:600;opacity:.85}
+/* Las piezas de músculos primero sobre el fondo de color. */
+.guiada .mpr-zona,.guiada .mpr-leyenda,.guiada .mpr-contador,.guiada .mpr-nota,.guiada .mpr-vacio{color:#fff;opacity:.9}
+.guiada .mpr-zona{margin:12px 0 6px;font-size:13px;font-weight:700}
+.guiada .mpr-chips{display:flex;flex-wrap:wrap;gap:8px}
+.guiada .mpr-h{position:relative;flex-direction:row}
+.guiada .mpr-h[aria-pressed="true"]{color:var(--hist-fondo)}
+.guiada .mpr-h[aria-pressed="true"]::before{content:"✓ "}
+.guiada .mpr-atras::after,.guiada .mpr-leyenda i{content:"";display:inline-block;width:7px;height:7px;margin-left:6px;border-radius:50%;background:#FFD27A;box-shadow:0 0 0 1.5px rgba(0,0,0,.25);vertical-align:2px}
+.guiada .mpr-leyenda{margin:8px 0 0;font-size:13px}
+.guiada .mpr-leyenda i{margin:0 6px 0 0}
+.guiada .mpr-contador{margin:10px 0 0;font-size:14px}
+.guiada .mpr-contador b{color:#fff;font-size:16px}
+.guiada .mpr-mucho{margin:4px 0 0;font-size:14px;font-weight:600;color:#FFD27A}
+.guiada .mpr-barras{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.guiada .mpr-barras li{display:grid;grid-template-columns:minmax(76px,auto) 1fr auto;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.guiada .mpr-pista{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.25)}
+.guiada .mpr-pista b{position:absolute;inset:0 auto 0 0;border-radius:4px;background:#fff}
+.guiada .mpr-pista s{position:absolute;top:-3px;width:2px;height:14px;margin-left:-1px;background:#FFD27A}
+.guiada .mpr-barras em{font-style:normal;font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+.guiada .mpr-barras em.sube,.guiada .mpr-barras em.baja{font-weight:700}
+.guiada .mpr-nota{margin:6px 0 0;font-size:12px}
+@media (prefers-reduced-motion:reduce){.arm-chevron .icono{transition:none}}

@@ -1,7 +1,7 @@
 import { E, R, esc, ctxNucleo, cambiarPlan, avisar, recordarCardioFijo, hoy, guardar } from './comun.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { minutosDe } from './ritmo.js';
-import { CARDIOS, motivoNoCardio, avisoCardio, editarCardio, cardioHabitual, marcaAlCambiar, minutosAlElegir } from '../nucleo/cardio.js';
+import { CARDIOS, cardioPorId, actividadPropia, esDeCardio, cardioDeSerie, motivoNoCardio, avisoCardio, editarCardio, cardioHabitual, marcaAlCambiar, minutosAlElegir } from '../nucleo/cardio.js';
 import { abrirHoja, pasoHoja } from './hoja.js';
 import { hayImagen } from './imagenes.js';
 import { icono } from './iconos.js';
@@ -24,24 +24,40 @@ export function elegirCardio({ volver, alCambiar }) {
   };
   const paso1 = () => {
     // Primero los que la persona más hace.
-    const veces = id => (E.sesiones || []).reduce((a, s) => a + (s.series || []).some(x => x.ejercicio_id === id), 0);
-    const opciones = [...CARDIOS].map((c, i) => ({ c, i, n: veces(c.id) })).sort((a, b) => b.n - a.n || a.i - b.i).map(({ c }) => c).map(c => {
+    const veces = c => (E.sesiones || []).reduce((a, s) => a + (s.series || []).some(x => esDeCardio(x, c)), 0);
+    // Las que escribió antes también quedan en la lista, para no escribirlas de nuevo.
+    const propias = new Map((E.sesiones || []).flatMap(s => s.series || []).map(cardioDeSerie).filter(c => c?.propio).map(c => [c.id, c]));
+    const opciones = [...CARDIOS, ...propias.values()].map((c, i) => ({ c, i, n: veces(c) })).sort((a, b) => b.n - a.n || a.i - b.i).map(({ c }) => c).map(c => {
       const motivo = motivoNoCardio(c, ctxNucleo()), aviso = avisoCardio(c, ctxNucleo());
-      return { valor: c.id, imagen: hayImagen(c.imagen) ? c.imagen : null, nombre: `${c.nombre}${motivo ? ' · No disponible' : ''}`,
+      return { valor: c.id, imagen: hayImagen(c.imagen) ? c.imagen : null, icono: icono('corazon'), nombre: `${c.nombre}${motivo ? ' · No disponible' : ''}`,
         ...(motivo || aviso ? { ayuda: motivo || aviso.texto } : {}) };
     });
     const dia = E.plan?.dias.find(d => d.fecha === ctxNucleo().hoy);
     return { titulo: dia?.cardio ? 'Cambiar cardio' : 'Elegir cardio', volver,
-      opciones: [...opciones, ...(dia?.cardio ? [{ valor: 'quitar', nombre: 'Quitar el cardio de hoy', icono: icono('cerrar'), peligro: true, grupo: 'quitar' }] : []),
+      opciones: [{ valor: 'otra', nombre: 'Otra actividad', detalle: 'Escribe la que hiciste', imagen: hayImagen('img/cardio/otra.webp') ? 'img/cardio/otra.webp' : null, icono: icono('mas') }, ...opciones, ...(dia?.cardio ? [{ valor: 'quitar', nombre: 'Quitar el cardio de hoy', icono: icono('cerrar'), peligro: true, grupo: 'quitar' }] : []),
         ...(R()?.cardio_fijo ? [{ valor: 'quitar_fijo', nombre: 'Quitar el cardio desde hoy, siempre', detalle: 'Hoy, los días que vienen y tus planes nuevos', icono: icono('cerrar'), peligro: true, grupo: 'quitar' }] : [])],
       sigue: () => true,
-      alElegir: v => pasoHoja(paso2(v === 'quitar' ? { id: null } : v === 'quitar_fijo' ? { id: null, alcance: 'adelante' }
+      alElegir: v => v === 'otra' ? pasoHoja(pasoOtra()) : pasoHoja(paso2(v === 'quitar' ? { id: null } : v === 'quitar_fijo' ? { id: null, alcance: 'adelante' }
         : { id: v, minutos: minutosPara(v) })) };
   };
   const atras = () => pasoHoja(paso1());
+  /** Cualquier otra cosa que cuente como cardio, con el nombre que le ponga la persona. */
+  const pasoOtra = () => ({ titulo: 'Otra actividad', atras,
+    contenido: `<label class="cardio-otra"><span class="pequeno suave">¿Qué hiciste?</span><input type="text" id="cardio-otra" maxlength="40" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Por ejemplo, zumba"></label>`,
+    opciones: [{ valor: 'seguir', nombre: 'Seguir', icono: icono('flecha') }], sigue: () => true,
+    alPintar: hoja => {
+      const campo = hoja.querySelector('#cardio-otra');
+      campo?.focus();
+      campo?.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); hoja.querySelector('[data-elegir="seguir"]')?.click(); } });
+    },
+    alElegir: () => {
+      const c = actividadPropia(document.getElementById('cardio-otra')?.value);
+      if (!c) { avisar('Escribe el nombre de la actividad.'); document.getElementById('cardio-otra')?.focus(); return; }
+      pasoHoja(paso2({ id: c.id, minutos: minutosPara(c.id) }));
+    } });
   const paso2 = accion => {
     const r = editarCardio(accion, ctxNucleo());
-    const c = CARDIOS.find(x => x.id === accion.id);
+    const c = cardioPorId(accion.id);
     if (r.error) return { titulo: c?.nombre || 'Revisar el cardio', nota: r.error.replace(/[–—]/g, ' a '), atras,
       opciones: [{ valor: 'otro', nombre: 'Elegir otro cardio', icono: icono('flecha') }], sigue: () => true, alElegir: atras };
     const quitarFijo = accion.id === null && accion.alcance === 'adelante';

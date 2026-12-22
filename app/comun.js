@@ -22,6 +22,7 @@ import { compactarChat } from '../nucleo/compactar-chat.js';
 import { retiradosAlCambiar } from '../nucleo/series-retiradas.js';
 import { baseParaGuardar } from '../nucleo/base-plan.js';
 import { anotarReemplazo } from '../nucleo/reemplazos-fijos.js';
+import { anotarOrden } from '../nucleo/orden-fijo.js';
 import { tocaAvisoGuardado, textoAvisoGuardado, ESPERA_AVISO_GUARDADO_MS } from '../nucleo/aviso-guardado.js';
 
 // La portada de la versión de prueba ya pidió estos archivos (herramientas/beta.mjs, precargas): se usa esa respuesta.
@@ -592,4 +593,16 @@ export function escala(nombre, min, max, v, extremos, attrs = '') {
 }
 export function opcionesRadio(nombre, opciones, v, attrs = '') {
   return `<div class="chips">${opciones.map(([val, t]) => `<label><input type="radio" name="${nombre}" ${attrs} value="${esc(val)}"${chk(String(v) === String(val))}>${esc(t)}</label>`).join('')}</div>`;
+}
+
+/** Todo lo de este teléfono ya está en la cuenta: no hay nada que la persona tenga que respaldar. */
+export const cuentaAlDia = () => cuentaConDatos() && !(E.pendientes || []).length && !errorGuardado;
+
+/** El orden "siempre así" de un día queda en las respuestas (nucleo/orden-fijo.js) y en la cuenta: lo usan los planes nuevos. */
+export function recordarOrden(plantilla, ids, nube) {
+  if (!E.respuestas) return;
+  const nuevas = anotarOrden(E.respuestas, plantilla, ids);
+  if (nuevas === E.respuestas) return;
+  E.respuestas = nuevas; guardar();
+  if (nube?.conectado?.()) nube.guardarCuestionario(structuredClone(nuevas)).catch(() => {});
 }

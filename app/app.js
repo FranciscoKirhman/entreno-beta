@@ -108,24 +108,23 @@ function rehacerPropuesto(r = null, noPuedoAntes = noPuedoDelPlan(), seguirSeman
  * reparte de nuevo; si cambió el objetivo, es un bloque nuevo, con la opción de seguir la semana; al volver de una pausa,
  * primero se aplica su regla (nucleo/pausas.js). Si igual tiene que volver al bloque 1, lo dice antes y pide el sí.
  */
-async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto = false, objetivoVisto = false, pausaVista = false, seguirSemana = false, alAvanzar = async () => {} } = {}) {
+async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto = false, objetivoVisto = false, pausaVista = false, seguirSemana = false, alAvanzar = async () => {}, alTerminar = null } = {}) {
   const noPuedoAntes = noPuedoDelPlan();
   if (!repartoVisto || !reinicioVisto || !objetivoVisto || !pausaVista) {
-    const visto = { mensaje, repartoVisto, reinicioVisto, objetivoVisto, pausaVista, seguirSemana, alAvanzar };
+    const visto = { mensaje, repartoVisto, reinicioVisto, objetivoVisto, pausaVista, seguirSemana, alAvanzar, alTerminar };
     let previa = null;
     try { previa = rehacerPropuesto(null, noPuedoAntes, seguirSemana); } catch { previa = null; }
     // Otro objetivo: un bloque nuevo, o seguir la semana con las sesiones del objetivo nuevo.
     if (!objetivoVisto && previa?.objetivo) return abrirHoja({
       titulo: 'Cambiaste tu objetivo', nota: 'Un objetivo nuevo parte mejor con un bloque nuevo, desde la semana 1. También puedes seguir en la semana en que vas.',
       opciones: [{ valor: 'nuevo', icono: icono('visto'), clase: 'confirmar', nombre: 'Empezar un bloque nuevo' },
-        ...(previa.objetivo.puedeSeguir ? [{ valor: 'seguir', icono: icono('calendario'), nombre: 'Seguir en mi semana', detalle: 'Desde el lunes cambian las sesiones; el bloque y sus fechas quedan' }] : []),
-        { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
-      alElegir: x => { if (x !== 'no') armarPlan({ ...visto, objetivoVisto: true, seguirSemana: x === 'seguir' }); },
+        ...(previa.objetivo.puedeSeguir ? [{ valor: 'seguir', icono: icono('calendario'), nombre: 'Seguir en mi semana', detalle: 'Desde el lunes cambian las sesiones; el bloque y sus fechas quedan' }] : [])],
+      alElegir: x => { armarPlan({ ...visto, objetivoVisto: true, seguirSemana: x === 'seguir' }); },
     });
     // Al volver de una pausa: qué pasa con la semana y con los pesos, antes de rehacer.
     if (!pausaVista && previa?.pausa) return abrirHoja({
       titulo: 'Volviste después de una pausa', nota: textoPausa(previa.pausa),
-      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Rehacer así' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
+      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Rehacer así' }],
       alElegir: x => { if (x === 'si') armarPlan({ ...visto, pausaVista: true }); },
     });
     // Qué sesiones quedan opcionales también se muestra antes, junto con el reparto o solo (nucleo/sesion-opcional.js).
@@ -133,17 +132,17 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
     if (t) return abrirHoja({
       titulo: t.titulo, nota: t.porque,
       contenido: `<p class="pequeno">${esc(t.antes)}</p><p class="pequeno"><strong>${esc(t.despues)}</strong></p>${f ? `<p class="pequeno">${esc(`${f.titulo}. ${f.porque}`)}</p>` : ''}`,
-      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: t.si }, { valor: 'no', icono: icono('cerrar'), nombre: t.no }],
+      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: t.si }],
       alElegir: x => { if (x === 'si') armarPlan({ ...visto, repartoVisto: true }); },
     });
     if (f) return abrirHoja({
       titulo: f.titulo, nota: f.porque,
-      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Sí, rehacer así' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
+      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Sí, rehacer así' }],
       alElegir: x => { if (x === 'si') armarPlan({ ...visto, repartoVisto: true }); },
     });
     if (!reinicioVisto && previa?.reinicia) return abrirHoja({
       titulo: 'Tu temporada vuelve a empezar', nota: TEXTO_REINICIO,
-      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Rehacer igual' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejarlo como está' }],
+      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Rehacer igual' }],
       alElegir: x => { if (x === 'si') armarPlan({ ...visto, repartoVisto: true, reinicioVisto: true }); },
     });
   }
@@ -189,6 +188,8 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
     if (aviso) avisarAhora(aviso);
     if (p.camino !== 'mitad' && E === estado && E.plan === p.plan) bloqueElegido();
     await alAvanzar('listo');
+    // Tu semana (57) se queda en Plan y ofrece Deshacer; las demás entradas muestran «Tu plan».
+    if (alTerminar) return alTerminar(texto);
     return ir('plan', { nuevo: true });
   }
   E.semana = 1; E.mensaje = mensaje; E.paso = 0;
@@ -210,6 +211,7 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
       E.mensaje = [mensaje, ...(res.notas || [])].filter(Boolean).join(' ') || null;
       guardar();
       await alAvanzar('listo');
+      if (alTerminar) return alTerminar(E.mensaje || 'Plan rehecho con tu semana nueva.');
       return ir('plan', { nuevo: true });
     } catch (e) {
       if (E !== estado || nube.usuarioId() !== usuario) return;
@@ -232,7 +234,19 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
   guardar();
   await alAvanzar(4);
   if (!E.plan.bloqueado) await alAvanzar('listo');
+  if (alTerminar && !E.plan.bloqueado) return alTerminar('Plan rehecho con tu semana nueva.');
   ir(E.plan.bloqueado ? 'hoy' : 'plan', { nuevo: true });
+}
+
+/**
+ * Cómo quedaría el plan con estos cambios a las respuestas, sin guardar nada (Tu semana, 57): el mismo camino que
+ * Rehacer, con lo elegido para el siguiente ciclo y el lugar supuesto, como armarPlan.
+ */
+function previaSemana(cambios) {
+  const r = structuredClone(R());
+  const base = borradorCiclo(r) ? aplicarBorrador(r, hoy()) : r;
+  conLugarSupuesto(base);
+  return rehacerPropuesto({ ...base, ...cambios }, noPuedoDelPlan(), false);
 }
 
 const TEXTO_REINICIO = 'Con lo que cambiaste, las semanas que quedan de este bloque ya no calzan con el plan nuevo. Si sigues, el plan nuevo parte el lunes como bloque 1 de una temporada nueva y se pierde la fase en que ibas.';
@@ -405,15 +419,15 @@ function vistaConError(reintentar) {
 
 // ── Navegación ──────────────────────────────────────────────────────────────
 const VISTAS_CON_PLAN = ['hoy', 'entrenar', 'rutina', 'semana', 'progreso', 'checkin', 'plan', 'resumen', 'eleccion', 'miplan'];
-// Cuatro pestañas: Entrenar (la sesión de hoy y el plan como rutinas, como Hevy), Coach, Mi plan (con Progreso, Semana y
-// el siguiente ciclo adentro) y Perfil (Más).
-const PESTANA = { eleccion: 'entrenar', hoy: 'entrenar', resumen: 'entrenar', rutina: 'entrenar', semana: 'miplan', banco: 'miplan', checkin: 'entrenar', plan: 'miplan', perfil: 'mas', seccion: 'mas', progreso: 'miplan', pasado: 'miplan', datos: 'mas', entrenador: 'mas', };
+// Cuatro pestañas, que son lugares (lineamiento L16; menú 39 a 41 elegido el 18 de diciembre de 2026): Hoy (la sesión de
+// hoy y tu semana), Plan (el plan, Mis rutinas, el próximo bloque y sus ajustes), Progreso y Coach. Perfil y los ajustes
+// de la app van en el botón redondo de arriba a la derecha. En la sesión, sin pestañas, el Coach queda en un botón flotante.
+const PESTANA = { eleccion: 'entrenar', hoy: 'entrenar', resumen: 'entrenar', rutina: 'miplan', semana: 'miplan', banco: 'miplan', checkin: 'entrenar', plan: 'miplan', perfil: 'mas', seccion: 'mas', pasado: 'progreso', datos: 'mas', entrenador: 'mas', };
 /** De dónde se abrió una ficha o un resumen. La ficha abierta desde un resumen cuenta como el resumen. */
 const origenDe = extra => (extra?.desde === 'resumen' ? extra.vuelta?.desde : extra?.desde);
 /** La pestaña que se marca. El resumen al terminar la sesión no trae origen: es de Entrenar (antes no se marcaba ninguna). */
 function pestanaDe(vista, extra, { dePerfil = false, seccionDesde = null } = {}) {
   const base = ['ejercicio', 'resumen'].includes(vista) ? origenDe(extra) || 'entrenar' : vista;
-  if (dePerfil && ['progreso', 'pasado'].includes(base)) return 'mas';
   return base === 'seccion' && seccionDesde === 'miplan' ? 'miplan' : PESTANA[base] || base;
 }
 /** Si Progreso se abrió desde Perfil. Se conserva al ir a una ficha, un resumen o un día pasado y volver. */
@@ -448,8 +462,10 @@ function ir(vista, extra) {
   extraActual = vista === 'coach' && (typeof extra === 'string' || extra?.plan) ? null : extra;
   E.vista = vista; guardar();
   $('nav').hidden = !E.plan || E.plan.bloqueado;
+  if ($('ir-perfil')) $('ir-perfil').hidden = $('nav').hidden;
   const pestana = pestanaDe(vista, extra, { dePerfil: progresoDePerfil, seccionDesde: E.seccionDesde });
   document.querySelectorAll('#nav [data-ir]').forEach(b => b.setAttribute('aria-current', String(b.dataset.ir === pestana)));
+  $('ir-perfil')?.setAttribute('aria-current', String(pestana === 'mas'));
   if (E.plan && !E.plan.bloqueado) { proponerDescargaSiToca(); proponerPausaSiToca(); proponerSemanaAMediasSiToca(); proponerTiempoSiToca(); }
   marcarNovedadCoach();
   pintarModo();
@@ -457,7 +473,7 @@ function ir(vista, extra) {
   // "Mis datos" (el respaldo) está en Perfil, Ajustes: la ruta datos lleva ahí.
   const vistas = {
     inicio: vistaInicio, eleccion: () => vistaEleccion(ir), cuestionario: () => vistaRapido(ir, armarPlan), perfil: () => vistaPerfil(ir, armarPlan), seccion: () => vistaSeccion(ir),
-    plan: () => vistaPlan(ir, { armarPlan, nuevo: extra?.nuevo }), hoy: () => vistaHoy(ir, extra), entrenar: () => vistaEntrenar(ir), rutina: () => vistaRutina(ir), ejercicio: () => vistaFicha(ir, extra || {}), semana: () => vistaSemana(ir),
+    plan: () => vistaPlan(ir, { armarPlan, nuevo: extra?.nuevo }), hoy: () => vistaHoy(ir, extra), entrenar: () => vistaEntrenar(ir, { armarPlan }), rutina: () => vistaRutina(ir), ejercicio: () => vistaFicha(ir, extra || {}), semana: () => vistaSemana(ir),
     banco: () => vistaBanco(ir, extra || {}), coach: () => vistaCoach(ir, extra), checkin: () => vistaCheckin(ir, extra), resumen: () => vistaResumen(ir, extra || {}), progreso: () => vistaProgreso(ir, extra || {}), miplan: () => vistaMiPlan(ir, extra), pasado: () => vistaDiaPasado(ir, extra || {}), datos: () => ir('mas', { panel: 'respaldo' }), entrenador: () => vistaEntrenador(ir, extra || {}), mas: () => vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel: extra?.panel }),
   };
   // Al volver atrás, la pantalla queda a la altura donde se dejó (la misma que se vio debajo al deslizar).
@@ -496,7 +512,9 @@ function ir(vista, extra) {
 }
 // Tocar una pestaña abre su portada (en Progreso, sin la subpantalla que quedó abierta), como Hevy.
 // Con una sesión en curso, tocar Entrenar vuelve a ella.
-$('nav').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (!b) return; if (b.dataset.ir === 'miplan') elegirSeccionProgreso(null); if (b.dataset.ir === 'mas') cerrarPanelMas(); if (b.dataset.ir === 'entrenar' && sesionEnCurso()) return ir('hoy', { sesion: true }); ir(b.dataset.ir); });
+$('ir-perfil')?.addEventListener('click', () => { cerrarPanelMas(); ir('mas'); });
+$('coach-flotante')?.addEventListener('click', () => ir('coach'));
+$('nav').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (!b) return; if (b.dataset.ir === 'progreso') elegirSeccionProgreso(null); if (b.dataset.ir === 'mas') cerrarPanelMas(); if (b.dataset.ir === 'entrenar' && sesionEnCurso()) return ir('hoy', { sesion: true }); ir(b.dataset.ir); });
 
 /** La barra del bloque (Francisco, 5 de diciembre de 2026): semana, qué toca y un tramo por semana; el de hoy se llena
  *  día a día y la descarga va rayada. null si no hay bloque en curso. */
@@ -659,7 +677,7 @@ async function iniciarEnSegundoPlano() {
 // Dejar que la copia llegue a la pantalla antes de cargar el cliente de cuentas o hacer consultas.
 configurarCampana({ sincronizar: () => sincronizarAlEntrar({ forzar: true }) });
 configurarAceptar({ sincronizar: () => sincronizarAlEntrar({ forzar: true }), alBloquear: pedirSincronizar });
-configurarMiPlan({ armarPlan });
+configurarMiPlan({ armarPlan, previaSemana });
 requestAnimationFrame(() => setTimeout(() => iniciarEnSegundoPlano().catch(e => console.warn('No pude iniciar la cuenta', e)).finally(() => { ultimaSinc = Date.now(); }), 0));
 // Al volver a la app después de un rato se pone al día con la cuenta, como al abrir: otro dispositivo pudo guardar una
 // sesión, cambiar el plan o seguir el chat, y una app instalada puede pasar días sin cerrarse (antes lo de otro

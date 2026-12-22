@@ -113,6 +113,33 @@ const FOCO_TORSO = { torso_a: 'torso_empuje', torso_b: 'torso_tiron' }, MEZCLA_T
 export const DIAS_TORSO = Object.freeze({ foco: 'un día de pecho, hombro y tríceps, y otro de espalda y bíceps', mezclados: 'los dos días de tren superior mezclados' });
 export const conFocoEnTorso = (semana, eleccion) => semana.map(t => (eleccion === 'foco' ? FOCO_TORSO : eleccion === 'mezclados' ? MEZCLA_TORSO : {})[t] || t);
 
+/**
+ * Si la persona venía separando empuje y tirón (21 de diciembre de 2026). Francisco entrenaba Empuje A y B y Tirón A y B, y
+ * su bloque 3 salió con Torso A, Torso B y cuerpo completo, que juntan las dos cosas el mismo día, sin que nadie se lo
+ * preguntara ("por qué está juntando jalón y empuje el mismo día"). Mira las sesiones del plan anterior que ya pasaron
+ * (las últimas 4 semanas, también la semana 0 que trae lo de antes) y, si no hay, la semana de referencia: separaba si
+ * tenía al menos dos días de empuje o de tirón y más que días de tren superior mezclado o de cuerpo completo.
+ */
+export function separabaEmpujeYTiron(previo, hoy) {
+  const conEjercicios = (previo?.dias || []).filter(d => d.ejercicios?.length && !String(d.plantilla || '').startsWith('extra_'));
+  const desde = hoy ? sumarDias(hoy, -28) : null;
+  const pasados = hoy ? conEjercicios.filter(d => d.fecha >= desde && d.fecha < hoy) : [];
+  const dias = pasados.length ? pasados : semanaDeReferencia(previo) || [];
+  const separados = dias.filter(d => ['empuje', 'tiron'].includes(familia(d.plantilla)) || ['torso_empuje', 'torso_tiron'].includes(d.plantilla)).length;
+  const mezclados = dias.filter(d => ['torso_a', 'torso_b', 'torso_c', 'torso_unico'].includes(d.plantilla) || familia(d.plantilla) === 'cuerpo').length;
+  return separados >= 2 && separados > mezclados;
+}
+
+/**
+ * Un plan armado con la regla de días opcionales del 13 de diciembre de 2026 (sesiones "opcional_a" y compañía, y la semana
+ * de los días firmes, que con 5 firmes mezcla tren superior y cuerpo completo). Esa regla se quitó el 14 de diciembre, pero
+ * los bloques que alcanzó a armar siguen así hasta que se rehagan: la app lo avisa y ofrece arreglarlo.
+ * @returns true si desde hoy le queda alguna sesión de esa regla
+ */
+export function semanaConReglaVieja(plan, hoy) {
+  return (plan?.dias || []).some(d => d.semana >= 1 && (!hoy || d.fecha >= hoy) && d.ejercicios?.length && String(d.plantilla || '').startsWith('opcional_'));
+}
+
 /** La semana con lo que eligió para sus días de pierna y de tren superior (4 a 6 días), o null si no eligió nada. */
 function conLoElegido(semana, d) {
   if (!DIAS_PIERNA[d.dias_pierna] && !DIAS_TORSO[d.dias_torso]) return null;
@@ -152,8 +179,16 @@ export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, 
   // Un plan anterior en cuerpo completo que la persona entrenó repartido: vuelve a lo que entrenó.
   const recuperado = dias === 3 && todoCuerpo && !preferida ? divisionDeHistorial(historial, indice, hoy, d.musculos_prioridad) : null;
   const igual = recuperado ? null : semanaDelPlan(previo, conocidas, dias);
+  // Empuje y tirón separados se respetan aunque el plan anterior los haya juntado: solo cambia si la persona eligió
+  // mezclarlos en su perfil (dias_torso) o si la sesión separada no se puede armar (21 de diciembre de 2026).
+  const separar = dias >= 4 && !DIAS_TORSO[d.dias_torso] && separabaEmpujeYTiron(previo, hoy);
+  const separada = xs => {
+    if (!separar) return xs;
+    const ys = conFocoEnTorso(xs, 'foco');
+    return ys.every(hay) ? ys : xs;
+  };
   // La semana anterior se mantiene sesión por sesión (con su orden) si ya es el reparto elegido.
-  if (igual?.every(hay) && (!preferida || mismaSemana(igual, preferida))) return { plantillas: [...igual], cambio: null };
+  if (igual?.every(hay) && (!preferida || mismaSemana(igual, preferida)) && mismaSemana(separada(igual), igual)) return { plantillas: [...igual], cambio: null };
 
   let plantillas = [...porDefecto];
   if (preferida) plantillas = [...preferida];
@@ -164,6 +199,9 @@ export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, 
     const semana = division === 'pierna' ? SEMANA_PIERNA : division === 'torso' ? SEMANA_TORSO : null;
     if (semana?.every(hay)) plantillas = [...semana];
   }
+  if (igual?.every(hay) && !preferida && !recuperado) plantillas = [...igual];
+  const sinSeparar = plantillas;
+  plantillas = separada(plantillas);
   const antes = (ref || []).map(x => x.plantilla || '');
   if (!ref || mismaSemana(antes, plantillas)) return { plantillas, cambio: null };
 
@@ -176,6 +214,9 @@ export function repartoDeLaSemana({ previo = null, historial = [], indice, hoy, 
   } else if (preferida) {
     cambio.motivo = 'preferencia';
     cambio.porque = `En tu perfil elegiste ${dias === 3 ? REPARTOS[d.reparto] : textoElegido(d)}: la semana se arma así.`;
+  } else if (!mismaSemana(sinSeparar, plantillas) || (separar && antes.some(t => t.startsWith('opcional_')))) {
+    cambio.motivo = 'separados';
+    cambio.porque = 'Venías entrenando empuje y tirón en días separados, y este bloque los juntaba en tren superior y cuerpo completo sin preguntarte: vuelven separados.';
   } else if (recuperado) {
     cambio.motivo = 'historial';
     cambio.porque = `Tu plan anterior salió en cuerpo completo, pero en las últimas 4 semanas entrenaste ${recuperado === 'pierna' ? 'dos días de pierna y uno de tren superior' : 'dos días de tren superior y uno de pierna'}: vuelve ese reparto.`;

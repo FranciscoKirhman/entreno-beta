@@ -9,7 +9,7 @@ import { sinMovimiento } from './movimiento.js';
 import { unaVueltaPorGesto } from '../nucleo/una-vuelta.js';
 
 // Pantallas sin botón propio de volver, y a dónde vuelven.
-const PADRE = { perfil: 'mas', seccion: 'perfil', plan: 'miplan', checkin: 'semana', pasado: 'progreso', progreso: 'miplan', resumen: 'entrenar', banco: 'hoy', hoy: 'entrenar', semana: 'miplan', rutina: 'entrenar' };
+const PADRE = { perfil: 'mas', seccion: 'perfil', plan: 'miplan', checkin: 'semana', pasado: 'progreso', resumen: 'entrenar', banco: 'hoy', hoy: 'entrenar', semana: 'miplan', rutina: 'miplan' };
 // Basta un deslizamiento corto desde el borde (Francisco, 3 de octubre): empezar pegado al borde ya evita los accidentes.
 const BORDE = 28, UMBRAL = 44; // px: dónde empieza el gesto y cuánto hay que arrastrar
 
@@ -37,6 +37,8 @@ export const esVuelta = (anterior, vista) => anterior === 'ejercicio' || PADRE[a
 /** Qué hace "atrás" ahora, o null si no hay a dónde volver. Su "destino" es la pantalla a la que lleva, si se sabe. */
 export function accionAtras({ vista, extra, ir, conPlan }) {
   if (document.getElementById('hoja')) return () => cerrarHoja();
+  const antes = document.querySelector('#antes-de-entrenar [data-antes="cerrar"]');
+  if (antes) return () => antes.click();
   const minimizar = document.querySelector('#pantalla-pasos [data-pasos="minimizar"]');
   if (minimizar) return () => minimizar.click();
   // El botón de volver de la pantalla sabe a dónde volver (la ficha, por ejemplo, a la ficha anterior); data-vuelve-a

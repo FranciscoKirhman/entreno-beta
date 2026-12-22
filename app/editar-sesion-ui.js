@@ -2,7 +2,7 @@ import { E, ctxNucleo, cambiarPlan, avisar, presc, esc, hoy, indice } from './co
 import { editarSesion, siguientes } from '../nucleo/editar-sesion.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { unir } from '../nucleo/superseries.js';
-import { abrirHoja } from './hoja.js';
+import { abrirHoja, cerrarHoja } from './hoja.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 
@@ -26,33 +26,38 @@ export function proponerEdicion(accion, { volver, alCambiar }) {
   // La semana del plan cambió lo agregado (descarga, partida, semana 3 o la fase del bloque): se dice, y se puede usar
   // la prescripción normal (opción A elegida por Francisco el 15 de diciembre de 2026).
   const normales = agregar && r.semana ? editarSesion({ ...accion, valores: 'normales', alcance: 'hoy' }, contexto()) : null;
-  const opciones = [
-    { valor: 'hoy', icono: icono(agregar ? 'visto' : 'cerrar'), nombre: n ? 'Solo hoy' : agregar ? 'Confirmar y agregar' : 'Confirmar y quitar', peligro: !agregar },
-    ...(adelante && !adelante.error ? [{ valor: 'adelante', icono: icono(agregar ? 'visto' : 'cerrar'), nombre: `Desde hoy en adelante (${n === 1 ? 'y la próxima sesión igual' : `y las ${n} sesiones iguales que vienen`})`, peligro: !agregar }] : []),
-    ...(normales && !normales.error ? [{ valor: 'normales', icono: icono('visto'), nombre: `Usar valores normales (${presc(normales.ejercicio)}), solo hoy` }] : []),
-    { valor: 'no', icono: icono('flecha'), nombre: 'Dejar como está' },
-  ];
+  // Un solo botón (47, 18 de diciembre de 2026): «También las que vienen» es un interruptor y los valores normales,
+  // un enlace que aparece solo cuando la semana cambió lo agregado. Antes eran cuatro opciones con «Dejar como está».
+  const puedeAdelante = Boolean(adelante && !adelante.error);
+  const conNormales = Boolean(normales && !normales.error);
+  let alcance = 'hoy';
+  const contenido = `${puedeAdelante ? `<label class="ajuste-sesion edicion-alcance"><span class="ajuste-cab"><strong>También ${n === 1 ? 'la próxima sesión igual' : `las ${n} sesiones iguales que vienen`}</strong><input type="checkbox" role="switch" class="interruptor" data-alcance></span></label>` : ''}${conNormales ? `<p class="edicion-normales"><button type="button" class="enlace" data-normales>Usar valores normales (${esc(presc(normales.ejercicio))}), solo hoy</button></p>` : ''}`;
+  const aplicar = async v => {
+    if (E !== estado || nube.usuarioId() !== usuario) return avisar('La cuenta cambió. Vuelve a revisar el cambio.');
+    // Se vuelve a calcular: otra pantalla puede haber cambiado el plan o marcado series mientras estaba abierta.
+    const final = v === 'normales' ? { ...accion, valores: 'normales', alcance: 'hoy' } : { ...accion, alcance: v };
+    const actual = editarSesion(final, contexto());
+    if (actual.error) return avisar(sinGuiones(actual.error));
+    const esperado = v === 'adelante' ? adelante : v === 'normales' ? normales : r;
+    if (JSON.stringify(actual.plan) !== JSON.stringify(esperado.plan)) return proponerEdicion(accion, { volver, alCambiar });
+    if (!agregar && actual.conservar?.length) {
+      const f = contexto().hoy;
+      ((E.retirados ||= {})[f] ||= {})[accion.ejercicio] = { ejercicio: structuredClone(actual.ejercicio), series: actual.conservar };
+    }
+    const donde = v === 'adelante' ? 'de hoy en adelante' : 'de hoy';
+    const aviso = await cambiarPlan(actual.plan, `Se ${agregar ? 'agregó' : 'quitó'} ${r.ejercicio.nombre || 'el ejercicio'} ${agregar ? 'a' : 'de'} la sesión ${donde}.`, nube);
+    if (aviso) avisar(aviso);
+    alCambiar?.();
+  };
   abrirHoja({ titulo: agregar ? 'Agregar a la sesión de hoy' : 'Quitar de la sesión de hoy', volver,
     nota: `${r.ejercicio.nombre || 'Ejercicio'}${agregar ? `: ${presc(r.ejercicio)}` : ''}. ${r.cantidad ? `Hoy quedaría con ${r.cantidad} ${r.cantidad === 1 ? 'ejercicio' : 'ejercicios'}, unos ${r.minutos} minutos.` : 'Hoy quedaría sin ejercicios.'}${r.semana ? ` ${sinGuiones(r.semana.texto)}` : ''}${r.conservar?.length ? ` ${r.conservar.length === 1 ? 'Se conserva la serie ya hecha' : `Se conservan las ${r.conservar.length} series ya hechas`} al guardar la sesión.` : ''}${avisosAgregar(r) ? ` Ojo: ${avisosAgregar(r)}` : ''}${avisosVolumen(r) ? ` Aviso: ${avisosVolumen(r)} Puedes agregarlo igual.` : ''}${adelante?.error ? ` Desde hoy en adelante no se puede: ${sinGuiones(adelante.error)}` : n ? '' : ' Las otras sesiones se mantienen.'}`,
-    opciones,
-    alElegir: async v => {
-      if (v === 'no') return;
-      if (E !== estado || nube.usuarioId() !== usuario) return avisar('La cuenta cambió. Vuelve a revisar el cambio.');
-      // Se vuelve a calcular: otra pantalla puede haber cambiado el plan o marcado series mientras estaba abierta.
-      const final = v === 'normales' ? { ...accion, valores: 'normales', alcance: 'hoy' } : { ...accion, alcance: v };
-      const actual = editarSesion(final, contexto());
-      if (actual.error) return avisar(sinGuiones(actual.error));
-      const esperado = v === 'adelante' ? adelante : v === 'normales' ? normales : r;
-      if (JSON.stringify(actual.plan) !== JSON.stringify(esperado.plan)) return proponerEdicion(accion, { volver, alCambiar });
-      if (!agregar && actual.conservar?.length) {
-        const f = contexto().hoy;
-        ((E.retirados ||= {})[f] ||= {})[accion.ejercicio] = { ejercicio: structuredClone(actual.ejercicio), series: actual.conservar };
-      }
-      const donde = v === 'adelante' ? 'de hoy en adelante' : 'de hoy';
-      const aviso = await cambiarPlan(actual.plan, `Se ${agregar ? 'agregó' : 'quitó'} ${r.ejercicio.nombre || 'el ejercicio'} ${agregar ? 'a' : 'de'} la sesión ${donde}.`, nube);
-      if (aviso) avisar(aviso);
-      alCambiar?.();
+    contenido,
+    opciones: [{ valor: 'si', icono: icono(agregar ? 'visto' : 'cerrar'), clase: agregar ? 'confirmar' : '', nombre: agregar ? 'Agregar' : 'Quitar', peligro: !agregar }],
+    alPintar: hoja => {
+      hoja.querySelector('[data-alcance]')?.addEventListener('change', ev => { alcance = ev.target.checked ? 'adelante' : 'hoy'; });
+      hoja.querySelector('[data-normales]')?.addEventListener('click', () => { cerrarHoja(); aplicar('normales'); });
     },
+    alElegir: () => aplicar(alcance),
   });
 }
 
@@ -74,10 +79,9 @@ export function ordenarSesion({ volver, alCambiar }) {
     nota: 'Sube o baja cada ejercicio. Si separas una superserie, se hace como series normales.',
     contenido: `<ol class="lista-orden" id="lista-orden">${lista()}</ol>`,
     opciones: [{ valor: 'hoy', icono: icono('visto'), clase: 'confirmar', nombre: n ? 'Guardar solo hoy' : 'Guardar el orden' },
-      ...(n ? [{ valor: 'adelante', icono: icono('visto'), clase: 'confirmar', nombre: `Guardar desde hoy en adelante (${n === 1 ? 'y la próxima sesión igual' : `y las ${n} sesiones iguales que vienen`})` }] : []),
-      { valor: 'no', icono: icono('flecha'), nombre: 'Dejar como está' }],
+      ...(n ? [{ valor: 'adelante', icono: icono('visto'), clase: 'confirmar', nombre: `Guardar desde hoy en adelante (${n === 1 ? 'y la próxima sesión igual' : `y las ${n} sesiones iguales que vienen`})` }] : [])],
     alElegir: async v => {
-      if (v === 'no' || E !== estado) return;
+      if (E !== estado) return;
       const r = editarSesion({ tipo: 'ordenar', orden: orden.map(x => x.id), alcance: v }, contexto());
       if (r.error) return avisar(sinGuiones(r.error));
       const aviso = await cambiarPlan(r.plan, `Orden guardado${v === 'adelante' ? ' de hoy en adelante' : ' para hoy'}.`, nube);

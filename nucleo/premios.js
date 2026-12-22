@@ -5,6 +5,8 @@
 // Una racha cuenta sesiones de entrenamiento seguidas (no días): descansar no la corta, saltarse el cardio en una
 // sesión sí. La sesión de hoy, si aún no tiene cardio, no corta la racha: todavía se puede hacer.
 
+import { cardioDeSerie } from './actividades-cardio.js';
+
 const ALTO_PISO_M = 3; // un piso de escaladora son unos 3 m de subida
 
 // Hitos de lo acumulado. Las comparaciones son para que la cifra se sienta: 62 pisos es la Gran Torre Santiago; el
@@ -46,13 +48,16 @@ export function cardioPorSesion(sesiones = [], porId) {
     if (!s?.fecha) continue;
     const t = out.get(s.fecha) || { seg: 0, pisos: 0, km: 0 };
     for (const x of s.series || []) {
-      const ej = porId?.get(x.ejercicio_id);
-      if (ej?.tipo !== 'cardio') continue;
+      // La bicicleta, el remo, el baile y las actividades propias se guardan por nombre: también suman a la semana
+      // (hasta el 21 de diciembre de 2026 no contaban para la meta ni para la racha).
+      const ej = porId?.get(x.ejercicio_id) || cardioDeSerie(x);
+      if (ej?.tipo !== 'cardio' && !cardioDeSerie(x)) continue;
       const seg = Number(x.duracion_seg) || 0;
       if (seg <= 0 || seg > 4 * 3600) continue; // las marcas imposibles (importadas) no suman
       t.seg += seg;
       if (/escaladora/i.test(ej.id) || /escaladora/i.test(ej.nombre || '')) t.pisos += Math.max(0, Number(x.reps) || 0);
-      t.km += Math.max(0, Number(x.distancia_m) || 0) / 1000;
+      // Los hitos de km son de caminar y trotar: los km de la bicicleta los cumplirían en un día.
+      if (x.ejercicio_id) t.km += Math.max(0, Number(x.distancia_m) || 0) / 1000;
     }
     out.set(s.fecha, t);
   }

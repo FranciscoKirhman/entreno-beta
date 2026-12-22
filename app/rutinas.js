@@ -8,6 +8,7 @@ import { editarSesion } from '../nucleo/editar-sesion.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { descansoDelPlan } from '../nucleo/descanso-ejercicio.js';
 import { abrirHoja } from './hoja.js';
+import { marcarCambioDeHoy } from './cambios-ui.js';
 import { icono } from './iconos.js';
 import { plegarCarpeta } from './movimiento.js';
 import { miniatura } from './imagenes.js';
@@ -102,7 +103,7 @@ export function vistaRutina(ir) {
   document.querySelectorAll('[data-quitar-ej]').forEach(x => x.onclick = () => { b.ejercicios.splice(Number(x.dataset.quitarEj), 1); vistaRutina(ir); });
   if ($('rutina-lista')) arrastrable($('rutina-lista'), indices => { b.ejercicios = indices.map(i => b.ejercicios[i]); vistaRutina(ir); });
   $('rutina-agregar').onclick = () => ir('banco', { desde: 'rutina', despues: null });
-  $('rutina-cancelar').onclick = () => { borrador = null; ir('entrenar'); };
+  $('rutina-cancelar').onclick = () => { borrador = null; ir('miplan'); };
   $('rutina-guardar').onclick = () => {
     const nombre = b.nombre.trim();
     if (!nombre) { avisar('Ponle un nombre a la rutina.'); $('rutina-nombre').focus(); return; }
@@ -115,7 +116,7 @@ export function vistaRutina(ir) {
     borrador = null;
     datoCambiado('rutinas');
     avisar(`Rutina "${nombre}" guardada.`);
-    ir('entrenar');
+    ir('miplan');
   };
 }
 
@@ -140,40 +141,36 @@ export function guardarComoRutina(sesion, ir) {
 
 const contexto = () => ({ ...ctxNucleo(), registro: E.registro, sesiones: E.sesiones, cardioHecho: E.cardioHecho });
 
-/** Empezar una rutina: hoy queda como esa rutina (después de confirmar). Lo ya hecho hoy se conserva. */
-function empezarRutina(r, volver, ir) {
+/** Empezar una rutina: hoy queda como esa rutina al tiro, sin hoja de confirmación (45, 18 de diciembre de 2026). En Hoy
+ *  queda la franja con Deshacer, como en la sesión libre, que vuelve a la sesión que tocaba. Lo ya hecho hoy se conserva. */
+async function empezarRutina(r, volver, ir) {
   if (!r) return;
-  const ctx = contexto(), f = ctx.hoy, hoyPlan = E.plan ? sesionDe(E.plan, f) : null;
+  const f = contexto().hoy;
   if (E.inicioSesion?.[f] && !E.sesiones.some(s => s.fecha === f && !s.origen)) { avisar('Hay una sesión en curso: termínala o descártala antes de empezar otra.'); return; }
-  abrirHoja({
-    titulo: `Empezar ${r.nombre}`, volver,
-    nota: `${hoyPlan && !hoyPlan.libre ? `Hoy tocaba ${hoyPlan.foco}: queda reemplazada por esta rutina. ` : ''}Las otras fechas de tu plan no cambian. Lo que ya hiciste hoy se conserva.`,
-    opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Empezar rutina' }, { valor: 'no', icono: icono('flecha'), nombre: 'Dejar como está' }],
-    alElegir: async v => {
-      if (v !== 'si') return;
-      const base = prepararSesionVacia(contexto());
-      if (base.error) { avisar(base.error.replace(/[–—]/g, ' a ')); return; }
-      let plan = base.plan;
-      const fuera = [];
-      for (const e of r.ejercicios) {
-        const x = editarSesion({ tipo: 'agregar', ejercicio: e.ejercicio_id, alcance: 'hoy' }, { ...contexto(), plan });
-        if (x.error) { fuera.push(nombreEj(e.ejercicio_id)); continue; }
-        plan = x.plan;
-        const ej = sesionDe(plan, f).ejercicios.find(y => y.ejercicio_id === e.ejercicio_id);
-        Object.assign(ej, { series: e.series, reps_min: e.reps_min, reps_max: e.reps_max, descanso_seg: e.descanso_seg, nota: `De tu rutina ${r.nombre}.` });
-      }
-      const dia = sesionDe(plan, f);
-      dia.foco = r.nombre; dia.rutina = r.id; dia.racional = `Tu rutina ${r.nombre}.`;
-      Object.assign((E.retirados ||= {})[f] ||= {}, base.conservar);
-      for (const [id, entrada] of Object.entries(base.conservar)) {
-        if (entrada.ejercicio.ejercicio_id !== id || E.registro[f]?.[id]) continue;
-        ((E.registro[f] ||= {})[id]) = entrada.series.map(s => ({ hecho: true, tipo: s.tipo === 'efectiva' ? 'normal' : s.tipo, kg: s.carga_kg, reps: s.reps ?? s.distancia_m ?? s.duracion_seg, rir: s.rir, rpe: s.rpe }));
-      }
-      const aviso = await cambiarPlan(plan, `Hoy: ${r.nombre}.${fuera.length ? ` No agregué ${fuera.join(', ')} (no calza con tu equipo o tus restricciones).` : ''}`, nube);
-      if (aviso) avisar(aviso);
-      (E.inicioSesion ||= {})[f] = Date.now();
-      guardar();
-      ir('hoy', { sesion: true });
-    },
-  });
+  const base = prepararSesionVacia(contexto());
+  if (base.error) { avisar(base.error.replace(/[–—]/g, ' a ')); return; }
+  let plan = base.plan;
+  const fuera = [];
+  for (const e of r.ejercicios) {
+    const x = editarSesion({ tipo: 'agregar', ejercicio: e.ejercicio_id, alcance: 'hoy' }, { ...contexto(), plan });
+    if (x.error) { fuera.push(nombreEj(e.ejercicio_id)); continue; }
+    plan = x.plan;
+    const ej = sesionDe(plan, f).ejercicios.find(y => y.ejercicio_id === e.ejercicio_id);
+    Object.assign(ej, { series: e.series, reps_min: e.reps_min, reps_max: e.reps_max, descanso_seg: e.descanso_seg, nota: `De tu rutina ${r.nombre}.` });
+  }
+  const dia = sesionDe(plan, f);
+  dia.foco = r.nombre; dia.rutina = r.id; dia.racional = `Tu rutina ${r.nombre}.`;
+  Object.assign((E.retirados ||= {})[f] ||= {}, base.conservar);
+  for (const [id, entrada] of Object.entries(base.conservar)) {
+    if (entrada.ejercicio.ejercicio_id !== id || E.registro[f]?.[id]) continue;
+    ((E.registro[f] ||= {})[id]) = entrada.series.map(s => ({ hecho: true, tipo: s.tipo === 'efectiva' ? 'normal' : s.tipo, kg: s.carga_kg, reps: s.reps ?? s.distancia_m ?? s.duracion_seg, rir: s.rir, rpe: s.rpe }));
+  }
+  const copiaAntes = E.cambiosPlan?.[0];
+  const aviso = await cambiarPlan(plan, `Hoy: ${r.nombre}.${fuera.length ? ` No agregué ${fuera.join(', ')} (no calza con tu equipo o tus restricciones).` : ''}`, nube);
+  if (aviso) avisar(aviso);
+  const copia = E.cambiosPlan?.[0];
+  if (copia && copia !== copiaAntes) marcarCambioDeHoy(copia, `Hoy es tu rutina ${r.nombre}.`);
+  (E.inicioSesion ||= {})[f] = Date.now();
+  guardar();
+  ir('hoy', { sesion: true });
 }

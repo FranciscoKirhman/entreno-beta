@@ -30,6 +30,7 @@ try {
 <link rel="stylesheet" href="estilo-hevy.css">
 <link rel="stylesheet" href="coach.css">
 <link rel="stylesheet" href="historias.css">
+<link rel="stylesheet" href="antes-de-entrenar.css">
 <link rel="stylesheet" href="feed.css">
 <link rel="stylesheet" href="mi-plan.css">
 <link rel="stylesheet" href="principios.css">
@@ -38,6 +39,7 @@ try {
 <link rel="modulepreload" href="agenda-entrenador.js">
 <link rel="modulepreload" href="ajustes-sesion.js">
 <link rel="modulepreload" href="animacion-ui.js">
+<link rel="modulepreload" href="antes-de-entrenar.js">
 <link rel="modulepreload" href="armar-bloque.js">
 <link rel="modulepreload" href="articulaciones.js">
 <link rel="modulepreload" href="atras.js">
@@ -70,6 +72,7 @@ try {
 <link rel="modulepreload" href="cuidados.js">
 <link rel="modulepreload" href="datos-nube.js">
 <link rel="modulepreload" href="descanso.js">
+<link rel="modulepreload" href="deshacer-ui.js">
 <link rel="modulepreload" href="deslizar-serie.js">
 <link rel="modulepreload" href="dia-pasado.js">
 <link rel="modulepreload" href="dictado.js">
@@ -97,6 +100,7 @@ try {
 <link rel="modulepreload" href="iconos.js">
 <link rel="modulepreload" href="imagen-sesion.js">
 <link rel="modulepreload" href="imagenes.js">
+<link rel="modulepreload" href="importar-plan-ui.js">
 <link rel="modulepreload" href="inicio.js">
 <link rel="modulepreload" href="maquinas-ui.js">
 <link rel="modulepreload" href="mas-paneles.js">
@@ -108,6 +112,7 @@ try {
 <link rel="modulepreload" href="mini-sesion.js">
 <link rel="modulepreload" href="modal.js">
 <link rel="modulepreload" href="movimiento.js">
+<link rel="modulepreload" href="musculos-primero.js">
 <link rel="modulepreload" href="musculos.js">
 <link rel="modulepreload" href="nube.js">
 <link rel="modulepreload" href="ordenar-arrastre.js">
@@ -135,6 +140,8 @@ try {
 <link rel="modulepreload" href="teclado-series.js">
 <link rel="modulepreload" href="temporada.js">
 <link rel="modulepreload" href="tiempo-ui.js">
+<link rel="modulepreload" href="tu-semana.js">
+<link rel="modulepreload" href="../nucleo/actividades-cardio.js">
 <link rel="modulepreload" href="../nucleo/agenda.js">
 <link rel="modulepreload" href="../nucleo/alargar-bloque.js">
 <link rel="modulepreload" href="../nucleo/alarma-coach.js">
@@ -142,6 +149,7 @@ try {
 <link rel="modulepreload" href="../nucleo/animacion-ejercicios.js">
 <link rel="modulepreload" href="../nucleo/animaciones-frente.js">
 <link rel="modulepreload" href="../nucleo/animaciones.js">
+<link rel="modulepreload" href="../nucleo/antes-de-entrenar.js">
 <link rel="modulepreload" href="../nucleo/armar-bloque.js">
 <link rel="modulepreload" href="../nucleo/arrastre-semana.js">
 <link rel="modulepreload" href="../nucleo/asistente-capas.js">
@@ -222,9 +230,12 @@ try {
 <link rel="modulepreload" href="../nucleo/movimientos.js">
 <link rel="modulepreload" href="../nucleo/nivel.js">
 <link rel="modulepreload" href="../nucleo/nota-al-coach.js">
+<link rel="modulepreload" href="../nucleo/nota-corta.js">
 <link rel="modulepreload" href="../nucleo/notas.js">
 <link rel="modulepreload" href="../nucleo/opcionales.js">
 <link rel="modulepreload" href="../nucleo/orden-banco.js">
+<link rel="modulepreload" href="../nucleo/orden-fijo.js">
+<link rel="modulepreload" href="../nucleo/orden-semana.js">
 <link rel="modulepreload" href="../nucleo/orden-sesion.js">
 <link rel="modulepreload" href="../nucleo/otras-apps.js">
 <link rel="modulepreload" href="../nucleo/panel-entrenador.js">
@@ -304,14 +315,16 @@ try {
 <header class="barra">
   <span class="marca">Entreno</span>
   <span class="demo" id="modo" hidden></span>
+  <button type="button" class="ir-perfil" id="ir-perfil" aria-label="Perfil y ajustes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="trazo" cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></button>
 </header>
 <main id="app"><p class="cargando">Cargando…</p></main>
 <nav id="nav" class="nav-inferior" aria-label="Secciones" hidden>
-  <button type="button" data-ir="entrenar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>Entrenar</button>
+  <button type="button" data-ir="entrenar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>Hoy</button>
+  <button type="button" data-ir="miplan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5h-2A1.5 1.5 0 0 0 5 6v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5h-2M9 3h6v3H9zM8.5 11h7M8.5 15h5"/></svg>Plan</button>
+  <button type="button" data-ir="progreso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>Progreso</button>
   <button type="button" data-ir="coach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-10L5.5 21v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5z"/></svg>Coach</button>
-  <button type="button" data-ir="miplan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5h-2A1.5 1.5 0 0 0 5 6v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5h-2M9 3h6v3H9zM8.5 11h7M8.5 15h5"/></svg>Mi plan</button>
-  <button type="button" data-ir="mas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="trazo" cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Perfil</button>
 </nav>
+<button type="button" class="coach-flotante" id="coach-flotante" aria-label="Preguntarle al Coach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-10L5.5 21v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5z"/></svg></button>
 <script>
 // Si la app no termina de abrir (un archivo que no llega, un error al cargar, el navegador que no deja guardar datos),
 // en vez de quedarse en "Cargando…" para siempre dice qué pasó y ofrece reintentar o reparar. Reparar borra la copia de

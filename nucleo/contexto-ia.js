@@ -2,6 +2,7 @@
 // respuestas de los check-ins, las notas de las sesiones (para el entrenador), la tendencia de los ejercicios
 // principales y los ejercicios favoritos o evitados.
 // Va resumido (pocas cifras por tema) para gastar menos y que la IA explique con datos reales, no inventados.
+import { listaOrdenes } from './orden-fijo.js';
 import { porSesion, ritmo } from './progreso-ejercicio.js';
 import { deMaquinaActual } from './maquinas.js';
 import { resumenParaEntrenador } from './notas.js';
@@ -73,6 +74,7 @@ export function contextoIA({ historial = [], sensaciones = {}, checkins = [], no
     ...(variasMaquinas.length ? { usa_mas_de_una_maquina_en: variasMaquinas.slice(0, 10).map(nombre), nota_maquinas: 'El mismo ejercicio en otra máquina pesa distinto: un cambio de kilos entre máquinas no es subir ni bajar de fuerza.' } : {}),
     ejercicios_favoritos: (respuestas.favoritos || []).map(nombre), ejercicios_evitados: (respuestas.prohibidos || []).map(nombre),
     ...(Object.keys(respuestas.reemplazos || {}).length ? { ejercicios_cambiados_para_siempre: Object.entries(respuestas.reemplazos).slice(-15).map(([de, a]) => `${nombre(de)} por ${nombre(a)}`) } : {}),
+    ...(listaOrdenes(respuestas).length ? { orden_fijo_de_ejercicios: listaOrdenes(respuestas).map(o => ({ dia: o.plantilla, orden: o.ids.map(nombre) })) } : {}),
     ...(respuestas.cardio_fijo?.nombre ? { cardio_fijo_siempre: `${respuestas.cardio_fijo.nombre} ${respuestas.cardio_fijo.minutos} minutos a ritmo ${respuestas.cardio_fijo.ritmo}, suave en los días de pierna` } : {}),
   };
 }

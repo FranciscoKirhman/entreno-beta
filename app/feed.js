@@ -104,9 +104,9 @@ function responder(t, opcion, volver, repintar, ir) {
   const firma = JSON.stringify([E.plan, R(), E.registro, E.sesiones, E.inicioSesion]);
   abrirHoja({ titulo: 'Así quedaría', nota: efecto.detalle, volver,
     contenido: efecto.cambios ? `<ul class="feed-previa">${efecto.cambios.map(c => `<li><b>${esc(fechaCorta(c.fecha))}</b><p>Antes: ${esc(c.antes)}<br>Después: ${esc(c.despues)}</p></li>`).join('')}</ul>` : '',
-    opciones: [{ valor: 'si', nombre: efecto.tecnica ? 'Ver la técnica y guardar respuesta' : 'Confirmar' }, { valor: 'no', nombre: 'Volver sin cambiar' }],
-    alElegir: async valor => {
-      if (valor !== 'si' || E !== original) return;
+    opciones: [{ valor: 'si', nombre: efecto.tecnica ? 'Ver la técnica y guardar respuesta' : 'Confirmar' }],
+    alElegir: async () => {
+      if (E !== original) return;
       if (firma !== JSON.stringify([E.plan, R(), E.registro, E.sesiones, E.inicioSesion])) { avisar('Tus datos cambiaron. Revisa de nuevo la propuesta antes de confirmar.'); repintar(); return; }
       if (efecto.plan) {
         const aviso = await cambiarPlan(efecto.plan, 'Cambio del coach confirmado para las sesiones pendientes.', nube);

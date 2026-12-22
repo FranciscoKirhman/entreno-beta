@@ -7,7 +7,8 @@ import { abrirTiempo } from './tiempo-ui.js';
 import { nombreAsistente } from './cuestionario.js';
 import { srcArticulacion } from './articulaciones.js';
 import { responder, aplicarOpcion } from '../nucleo/coach.js';
-import { abrirHoja } from './hoja.js';
+import { abrirHoja, pasoHoja } from './hoja.js';
+import { cambiarConDeshacer } from './deshacer-ui.js';
 import { icono } from './iconos.js';
 import { soltarSesion } from '../nucleo/arrastre-semana.js';
 import { cambiarFirmeza } from '../nucleo/sesion-opcional.js';
@@ -152,19 +153,22 @@ export function elegirSesionDeMiSemana({ volver = null, alCambiar } = {}) {
   });
 }
 
-/** Mover la sesión del día `de` al día `a` (o intercambiarlas): muestra cómo quedaría, con sus avisos, y pide el sí. */
-export function proponerMover(de, a, { volver = null, alCambiar } = {}) {
-  const r = soltarSesion(E.plan, de, a, { hoy: hoy(), noPuedo: R().dias_no_puedo || [], hechas: new Set(E.sesiones.map(s => s.fecha)) });
+/** Mover la sesión del día `de` al día `a` (o intercambiarlas). Sin avisos se mueve al tiro y abajo queda Deshacer (44,
+ *  18 de diciembre de 2026); con avisos (un día que casi nunca puede, una sesión ya hecha cerca) se muestra cómo quedaría
+ *  y se pide el sí. `paso`: viene de la lista de días, así que la pregunta es el paso 2 de esa misma hoja. */
+const armarMover = (de, a) => soltarSesion(E.plan, de, a, { hoy: hoy(), noPuedo: R().dias_no_puedo || [], hechas: new Set(E.sesiones.map(s => s.fecha)) });
+export function proponerMover(de, a, { volver = null, alCambiar, atras = null } = {}) {
+  const r = armarMover(de, a);
   if (!r.ok) { if (r.error) avisar(r.error, 'ojo'); return; }
-  abrirHoja({
-    titulo: r.tipo === 'intercambiar' ? '¿Intercambiar las sesiones?' : '¿Mover la sesión?', volver,
-    nota: `${r.texto}${r.avisos.length ? ` Ojo: ${r.avisos.join(' ')}` : ''}`,
-    opciones: [{ valor: 'si', icono: icono('visto'), nombre: r.tipo === 'intercambiar' ? 'Intercambiar' : 'Mover' }, { valor: 'no', icono: icono('cerrar'), nombre: 'Dejar como está' }],
-    alElegir: async v => {
-      if (v !== 'si') return;
-      const aviso = await cambiarPlan(r.plan, `Listo: ${r.texto}`, nube);
-      if (aviso) avisar(aviso);
-      alCambiar?.();
+  if (!r.avisos.length) { cambiarConDeshacer(r.plan, r.texto, { alCambiar }); return; }
+  (atras ? pasoHoja : abrirHoja)({
+    titulo: r.tipo === 'intercambiar' ? '¿Intercambiar las sesiones?' : '¿Mover la sesión?', volver, atras,
+    nota: `${r.texto} Ojo: ${r.avisos.join(' ')}`,
+    opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: r.tipo === 'intercambiar' ? 'Intercambiar igual' : 'Mover igual' }],
+    alElegir: () => {
+      const final = armarMover(de, a); // con el plan de ahora: pudo llegar otro mientras la hoja estaba abierta
+      if (!final.ok) { if (final.error) avisar(final.error, 'ojo'); return; }
+      cambiarConDeshacer(final.plan, final.texto, { alCambiar });
     },
   });
 }
@@ -182,11 +186,9 @@ export function proponerFirmeza(fecha, { volver = null, alCambiar } = {}) {
     nota: opcional ? 'Ahora es firme. Como opcional, si no vas no queda pendiente. Su día y sus ejercicios no cambian.' : 'Ahora es opcional. Como firme, si no vas queda pendiente. Su día y sus ejercicios no cambian.',
     opciones: [
       { valor: 'una', icono: icono('visto'), nombre: `Solo el ${fechaEnPalabras(fecha)}` },
-      ...(varias.ok && varias.fechas.length > 1 ? [{ valor: 'varias', icono: icono('calendario'), nombre: 'Todas las semanas de este bloque', detalle: `Desde el ${fechaEnPalabras(fecha)}: ${varias.fechas.length} sesiones` }] : []),
-      { valor: 'no', icono: icono('cerrar'), nombre: 'Dejar como está' },
+      ...(varias.ok && varias.fechas.length > 1 ? [{ valor: 'varias', icono: icono('calendario'), nombre: 'Todas las semanas de este bloque', detalle: `Desde el ${fechaEnPalabras(fecha)}: ${varias.fechas.length} sesiones` }] : [])
     ],
     alElegir: async v => {
-      if (v === 'no') return;
       const r = armar(v === 'varias'); // con el plan de ahora: pudo llegar otro mientras la hoja estaba abierta
       if (!r.ok) { avisar(r.error, 'ojo'); return; }
       const aviso = await cambiarPlan(r.plan, `Listo: ${r.texto}`, nube);
@@ -207,7 +209,10 @@ export function elegirDiaPara(de, { volver = null, alCambiar } = {}) {
       return { valor: a, icono: icono(s ? 'cambiar' : 'calendario'), nombre: `${mayuscula(fechaEnPalabras(a))}${a === desde ? ' (hoy)' : ''}`, detalle: `${s ? `${s.foco}: se intercambian` : 'Libre'}${marcado ? '. Marcaste que casi nunca puedes' : ''}` };
     });
   if (!opciones.length) return avisar('No hay otro día disponible en la próxima semana.');
-  abrirHoja({ titulo: '¿A qué día la muevo?', volver, opciones, alElegir: a => proponerMover(de, a, { volver, alCambiar }) });
+  const paso1 = () => ({ titulo: '¿A qué día la muevo?', volver, opciones,
+    sigue: a => Boolean(armarMover(de, a).avisos?.length), // con avisos, la pregunta es el paso 2 de esta misma hoja
+    alElegir: a => proponerMover(de, a, { volver, alCambiar, atras: () => pasoHoja(paso1()) }) });
+  abrirHoja(paso1());
 }
 
 const articulo = z => (z === 'lumbar' ? 'la zona lumbar' : `${['muneca', 'cadera', 'rodilla'].includes(z) ? 'la' : 'el'} ${C.zonas.articulaciones.find(x => x[0] === z)[1].toLowerCase()}`);

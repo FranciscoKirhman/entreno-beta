@@ -6,7 +6,7 @@ import { icono } from './iconos.js';
 import { datoCambiado } from './datos-nube.js';
 import { cardioHabitualHoy } from './cardio-ui.js';
 import { fechaDicha } from './premios-ui.js';
-import { CARDIOS, cardioEnFechas, motivoNoCardio } from '../nucleo/cardio.js';
+import { CARDIOS, cardioPorId, cardioEnFechas, motivoNoCardio } from '../nucleo/cardio.js';
 import { minutosPorSesion, restoDeSemana, siguienteMeta } from '../nucleo/meta-cardio.js';
 import { lunesDe } from '../nucleo/premios.js';
 import * as nube from './nube.js';
@@ -23,7 +23,8 @@ export function proximaMeta(p, f = hoyDe()) {
 export function abrirMetaCardio(p, { volver = null, alCambiar, f = hoyDe() } = {}) {
   const x = proximaMeta(p, f), n = x.fechas.length, cumplida = p.semana >= p.meta;
   const minimo = Math.floor(p.semana / 5) * 5 + 5;
-  const opcionesCardio = CARDIOS.filter(c => !motivoNoCardio(c, ctxNucleo()));
+  // Si su cardio de siempre es una actividad escrita a mano, también va en la lista.
+  const suya = cardioPorId(x.habitual?.id), opcionesCardio = [...(suya?.propio ? [suya] : []), ...CARDIOS].filter(c => !motivoNoCardio(c, ctxNucleo()));
   let meta = Math.max(minimo, x.recomendada), id = (opcionesCardio.find(c => c.id === x.habitual?.id) || opcionesCardio[0])?.id || null;
   const recomendada = meta, estado = E, usuario = nube.usuarioId();
   const detalle = () => (n && id ? `${n === 1 ? 'Queda 1 sesión' : `Quedan ${n} sesiones`}: ${minutosPorSesion(meta, p.semana, n)} min${n === 1 ? '' : ' en cada una'}.` : `Te faltan ${meta - p.semana} min. Hazlos cualquier día.`);

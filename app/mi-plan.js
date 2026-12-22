@@ -15,12 +15,14 @@ import { E, R, D, C, guardar, esc, $, hoy, indice, fechaCorta, cambiarPlan, avis
 import { semanaPorMusculo } from '../nucleo/volumen-semana.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { NOMBRE_MUSCULO, mayuscula } from './musculos.js';
-import { macroActual, planBloqueSiguiente, resumenCambiosCicloHtml, lunesDesde, historialReciente, tarjetaDescarga, enlazarTemporada } from './temporada.js';
+import { macroActual, planBloqueSiguiente, resumenCambiosCicloHtml, lunesDesde, historialReciente, tarjetaDescarga, enlazarTemporada, avisoBloqueSiguiente, bloqueElegido } from './temporada.js';
+import { misRutinasHtml, enlazarRutinas } from './rutinas.js';
+import { avisoPausa } from './esta-semana.js';
 import { abrirArmarBloque } from './armar-bloque.js';
 import { semanaDe, aplicarFase } from '../nucleo/ciclos.js';
 import { bloqueSiguienteDisponible, bloquePorEmpezar } from '../nucleo/bloque-siguiente.js';
 import { estadoDelPlan, enParte } from '../nucleo/registrado.js';
-import { generarPlan, volumenSemanal, NOMBRE_ZONA } from '../nucleo/motor-plan.js';
+import { generarPlan, volumenSemanal, NOMBRE_ZONA, PLANTILLAS } from '../nucleo/motor-plan.js';
 import { minutosDe } from './ritmo.js';
 import { cardioGuardado } from '../nucleo/cardio.js';
 import { derivar } from '../nucleo/derivar.js';
@@ -31,10 +33,14 @@ import { buscarEjercicios } from '../nucleo/editar-sesion.js';
 import { usosDe } from '../nucleo/orden-banco.js';
 import { planATexto } from '../nucleo/importar-plan.js';
 import { listaReemplazos, quitarReemplazo } from '../nucleo/reemplazos-fijos.js';
+import { listaOrdenes, quitarOrden } from '../nucleo/orden-fijo.js';
 import { borradorCiclo, respuestasDelCiclo, guardarEnBorrador, guardarCambioEjercicio, cambioPrioridades, anotarCambio, semanasDesde } from '../nucleo/ciclo-siguiente.js';
 import { suplementosHtml, indicacionesHtml, notasEntrenadorHtml, enlazarCuidados } from './cuidados.js';
 import { abrirCambiosPlan, hayCambiosPlan } from './cambios-plan.js';
 import { abrirHoja } from './hoja.js';
+import { abrirMusculosPrimero } from './musculos-primero.js';
+import { vistaTuSemana, tarjetaTuSemanaHtml, configurarTuSemana, cambiarQueEntrenas, zonaDelDia } from './tu-semana.js';
+import { importarHtml, enlazarImportar } from './importar-plan-ui.js';
 import { seguir, elegirDiaPara } from './cambios-ui.js';
 import { enlazarOrdenSesiones } from './ordenar-sesiones.js';
 import { ordenarSesiones } from '../nucleo/arrastre-semana.js';
@@ -60,8 +66,8 @@ const diaMes = f => new Date(f + 'T12:00:00Z').toLocaleDateString('es-CL', { day
 /** Cómo quedó una sesión pasada (nucleo/registrado.js, estadoDelPlan). Lo que no está aquí es que no se hizo. */
 const ESTADO_PASADA = { hecha: 'Hecha', recuperada: 'Hecha', adelantada: 'Hecha', hecha_sin_registro: 'Hecha sin anotar', saltada: 'Saltada', reemplazada: 'Movida', omitida: 'Opcional' };
 
-// Lo que la persona va eligiendo en la pantalla de prioridades (sin guardar hasta confirmar).
-let eleccion = null, desdeElegido = 'ciclo', buscarFav = '', buscarEvitar = '';
+// Lo que se busca en favoritos y evitados.
+let buscarFav = '', buscarEvitar = '';
 // Las sesiones pasadas se ven al tocar su botón; quedan abiertas mientras la persona siga en Mi plan.
 let verPasadas = false;
 // Semanas que la persona abrió o cerró (lunes: true o false); se recuerdan mientras siga en la app. La que parte abierta
@@ -92,7 +98,10 @@ const volverAjustesHtml = () => `<button type="button" class="volver" id="mp-vol
 
 export function vistaMiPlan(ir, extra = {}) {
   const panel = extra?.panel;
-  if (panel === 'prioridades') return vistaPrioridades(ir, extra);
+  // Músculos primero ya no es una pantalla: un enlace viejo abre la hoja sobre Ajustes del plan.
+  if (panel === 'prioridades') { vistaSub(ir, 'ajustes'); return abrirPrioridades(null, { alTerminar: () => vistaSub(ir, 'ajustes') }); }
+  if (panel === 'importar') return vistaImportar(ir);
+  if (panel === 'tu-semana') return vistaTuSemana(ir, { desde: extra?.desde });
   if (panel === 'ciclo') return vistaCiclo(ir);
   if (panel === 'entrenador') return vistaAceptarEntrenador(ir);
   if (SUBPANTALLAS[panel]) return vistaSub(ir, panel);
@@ -102,13 +111,21 @@ export function vistaMiPlan(ir, extra = {}) {
   $('app').innerHTML = `<div id="vista-miplan">
     <h1>Mi plan</h1>
     <div class="mp-enganche-entrenador"><button type="button" class="boton" data-mp-ir="entrenador">Aceptar entrenador</button></div>
-    ${conPlan ? `${bloqueHtml()}${calendarioHtml()}${tarjetaDescarga()}${seriesHtml()}` : sinPlanHtml()}
+    ${conPlan && !avisoPausa() ? avisoBloqueSiguiente() : ''}
+    ${conPlan ? `${tarjetaTuSemanaHtml()}${bloqueHtml()}${calendarioHtml()}${tarjetaDescarga()}${seriesHtml()}` : sinPlanHtml()}
+    <h2 class="titulo-seccion">Mis rutinas</h2>
+    <div class="botones-rutinas"><button type="button" class="boton fila-boton" data-rutina-nueva>${icono('mas')} Nueva rutina</button></div>
+    ${misRutinasHtml()}
     ${botonesHtml(conPlan)}
   </div>`;
   const raiz = $('vista-miplan');
+  // Mis rutinas y el próximo bloque, que antes estaban en Entrenar (41, 18 de diciembre de 2026).
+  enlazarRutinas(ir, repintar);
+  raiz.querySelector('[data-bloque-asi]')?.addEventListener('click', () => { bloqueElegido(); repintar(); });
+  raiz.querySelector('[data-bloque-siguiente]')?.addEventListener('click', ev => abrirArmarBloque({ volver: ev.currentTarget, alConfirmar: () => ir('semana') }));
   raiz.querySelectorAll('[data-mp-ir]').forEach(b => b.onclick = () => {
     const v = b.dataset.mpIr;
-    if (v === 'prioridades') { eleccion = null; return ir('miplan', { panel: 'prioridades' }); }
+    if (v === 'prioridades') return abrirPrioridades(b, { alTerminar: () => vistaMiPlan(ir) });
     if (v === 'ciclo' || v === 'entrenador' || SUBPANTALLAS[v]) return ir('miplan', { panel: v });
     if (v === 'banco') return ir('banco', { desde: 'miplan', despues: null });
     ir(v);
@@ -121,6 +138,9 @@ export function vistaMiPlan(ir, extra = {}) {
   raiz.querySelectorAll('[data-mp-hoy]').forEach(b => b.onclick = () => ir('hoy', { sesion: true }));
   raiz.querySelectorAll('[data-mp-rehacer]').forEach(b => b.onclick = () => armarPlanFn?.({ alAvanzar: avanceEnBoton(b) }));
   raiz.querySelectorAll('[data-mp-mover]').forEach(b => b.onclick = () => elegirDiaPara(b.dataset.mpMover, { volver: b, alCambiar: repintar }));
+  // Tu semana (57) y cambiar qué entrenas un día (58).
+  raiz.querySelector('[data-ts-abrir]')?.addEventListener('click', () => ir('miplan', { panel: 'tu-semana' }));
+  raiz.querySelectorAll('[data-mp-que]').forEach(b => b.onclick = () => cambiarQueEntrenas(b.dataset.mpQue, ir, b));
   raiz.querySelector('[data-mp-deshacer]')?.addEventListener('click', () => deshacerOrden(repintar));
   raiz.querySelectorAll('details.mp-sem .mp-sesiones').forEach(lista => enlazarOrdenSesiones(lista, { alCorrer: rotularLugares, alSoltar: orden => guardarOrden(lista, orden, repintar) }));
   enlazarTemporada(repintar);
@@ -272,7 +292,7 @@ function sesionHtml(d, estado, pasada, quietas = null) {
   const chip = pasada ? (enParte(estado?.parte) ? `Hecha en parte, ${Math.round(estado.parte * 100)}%` : ESTADO_PASADA[estado?.t] || 'No se hizo') : esHoy ? 'Hoy' : d.firme === false ? 'Opcional' : '';
   const clase = pasada ? (hecha ? 'hecha' : 'falta') : esHoy ? 'hoy' : '';
   const accion = pasada ? (estado?.sesion?.id ? `<button type="button" class="enlace" data-mp-resumen="${esc(estado.sesion.id)}">Ver lo que hiciste</button>` : '')
-    : ordenable || esHoy ? `<span class="mp-acciones">${ordenable ? `<button type="button" class="enlace" data-mp-mover="${esc(d.fecha)}">Cambiar de día</button>` : ''}${esHoy ? '<button type="button" class="enlace" data-mp-hoy>Ir a la sesión</button>' : ''}</span>` : '';
+    : ordenable || esHoy ? `<span class="mp-acciones">${ordenable ? `<button type="button" class="enlace" data-mp-mover="${esc(d.fecha)}">Cambiar de día</button>` : ''}${ordenable && zonaDelDia(d) ? `<button type="button" class="enlace" data-mp-que="${esc(d.fecha)}">Cambiar qué entrenas</button>` : ''}${esHoy ? '<button type="button" class="enlace" data-mp-hoy>Ir a la sesión</button>' : ''}</span>` : '';
   const ejercicios = (d.ejercicios || []).map(e => `<li><span>${esc(e.nombre || nombreEj(e.ejercicio_id))}</span><span class="num">${esc(dosis(e))}</span></li>`).join('');
   // En una sesión ya hecha va el cardio que se guardó, no el que traía el plan (Francisco, 7 de diciembre de 2026).
   const cardio = hecha && estado?.sesion ? cardioGuardado(estado.sesion) : d.cardio;
@@ -329,11 +349,12 @@ function botonesHtml(conPlan) {
     ['ejercicios', 'pesa', 'Ejercicios'],
     ['ajustes', 'ajustes', 'Ajustes del plan'],
   ].filter(Boolean);
-  return `<h2 class="titulo-seccion">Más</h2>
+  return `<h2 class="titulo-seccion">Ajustes</h2>
   <div class="tablero-progreso mp-tablero">${botones.map(([id, ic, t]) => `<button type="button" class="tablero-boton" data-mp-ir="${id}">${icono(ic)}<span>${esc(t)}</span>${icono('flecha', 'icono tablero-flecha')}</button>`).join('')}</div>`;
 }
 
 /** Favoritos y evitados, con buscador para sumar. Cuentan al armar un plan o un bloque nuevo. */
+const nombreDiaPlan = plantilla => E.plan?.dias.find(d => d.plantilla === plantilla)?.foco || PLANTILLAS[plantilla]?.foco || plantilla;
 function ejerciciosHtml() {
   const r = R();
   const fav = r.favoritos || [], evit = r.prohibidos || [], cambiados = listaReemplazos(r, indice);
@@ -352,6 +373,9 @@ function ejerciciosHtml() {
     ${cambiados.length ? `<h3>Cambiados</h3>
     <p class="pequeno suave">Los que cambiaste desde hoy en adelante. En tus planes nuevos va el segundo en vez del primero.</p>
     <ul class="lista-simple">${cambiados.map(c => `<li><span>${esc(nombreEj(c.de))} <span aria-hidden="true">→</span><span class="sr-only">por</span> ${esc(nombreEj(c.a))}</span><button type="button" class="enlace" data-quitar-cambio="${esc(c.de)}">Quitar</button></li>`).join('')}</ul>` : ''}
+    ${listaOrdenes(r).length ? `<h3>Orden fijo</h3>
+    <p class="pequeno suave">Los días que ordenaste con «Siempre así».</p>
+    <ul class="lista-simple">${listaOrdenes(r).map(o => `<li><span><b>${esc(nombreDiaPlan(o.plantilla))}</b>: ${o.ids.map(id => esc(nombreEj(id))).join(', ')}</span><button type="button" class="enlace" data-quitar-orden="${esc(o.plantilla)}">Quitar</button></li>`).join('')}</ul>` : ''}
     ${r.cardio_fijo?.nombre ? `<h3>Cardio fijo</h3>
     <ul class="lista-simple"><li><span>${esc(r.cardio_fijo.nombre)}, ${esc(String(r.cardio_fijo.minutos))} minutos a ritmo ${esc(r.cardio_fijo.ritmo === 'moderado' ? 'moderado' : 'suave')} (suave en los días de pierna)</span><button type="button" class="enlace" data-quitar-cardio-fijo>Quitar</button></li></ul>` : ''}
     <p class="pequeno suave">Cuentan desde el siguiente ciclo o al rehacer el plan.</p>
@@ -401,6 +425,10 @@ function enlazarEjercicios(repintar) {
     const de = b.dataset.quitarCambio;
     guardarRespuestas(quitarReemplazo(R(), de)); avisar(`${nombreEj(de)} puede volver a tus planes nuevos.`); repintar();
   });
+  document.querySelectorAll('[data-quitar-orden]').forEach(b => b.onclick = () => {
+    const p = b.dataset.quitarOrden;
+    guardarRespuestas(quitarOrden(R(), p)); avisar(`Tus planes nuevos ordenan ${nombreDiaPlan(p)} con las reglas de Entreno.`); repintar();
+  });
   document.querySelectorAll('[data-quitar-cardio-fijo]').forEach(b => b.onclick = () => {
     const { cardio_fijo: _, ...resto } = R();
     guardarRespuestas(resto); avisar('Tus planes nuevos pondrán cardio según lo que haces y tu objetivo.'); repintar();
@@ -438,7 +466,7 @@ function ajustesHtml() {
 
 let armarPlanFn = null;
 /** app.js entrega cómo rehacer el plan (con el cuestionario y el servidor). */
-export function configurarMiPlan({ armarPlan }) { armarPlanFn = armarPlan; }
+export function configurarMiPlan({ armarPlan, previaSemana }) { armarPlanFn = armarPlan; configurarTuSemana({ armarPlan, previaSemana }); }
 
 function enlazarAjustes(ir, raiz) {
   const aSeccion = id => { E.seccionPerfil = id; E.seccionDesde = 'miplan'; guardar(); ir('seccion'); };
@@ -448,17 +476,19 @@ function enlazarAjustes(ir, raiz) {
   raiz.querySelectorAll('details.mp-sem .mp-sesiones').forEach(lista => enlazarOrdenSesiones(lista, { alCorrer: rotularLugares, alSoltar: orden => guardarOrden(lista, orden, repintar) }));
   raiz.querySelectorAll('[data-mp-ajuste]').forEach(b => b.onclick = async () => {
     const v = b.dataset.mpAjuste;
+    // Días y duración abre Tu semana (57) cuando hay plan: ahí se cambia y se aplica en el mismo lugar.
+    if (v === 'tiempo' && E.plan?.dias?.length && !E.plan.libre && !E.plan.bloqueado) return ir('miplan', { panel: 'tu-semana' });
     if (['objetivo', 'tiempo', 'lugar'].includes(v)) return aSeccion(v);
     if (v === 'explicado') return ir('plan');
-    if (v === 'prioridades') { eleccion = null; return ir('miplan', { panel: 'prioridades' }); }
+    if (v === 'prioridades') return abrirPrioridades(b, { alTerminar: () => vistaMiPlan(ir, { panel: 'ajustes' }) });
     if (v === 'ciclo' || v === 'cuidados') return ir('miplan', { panel: v });
     if (v === 'deshacer') return abrirCambiosPlan(b, { alCambiar: () => vistaMiPlan(ir) });
-    if (v === 'importar') return ir('mas', { panel: 'importar' });
+    if (v === 'importar') return ir('miplan', { panel: 'importar' });
     if (v === 'rehacer') return abrirHoja({
       titulo: '¿Rehago el plan?', volver: b,
       nota: `Se arma de nuevo con tus respuestas${borradorCiclo(R()) ? ' y lo que elegiste para el siguiente ciclo' : ''}, desde el próximo lunes. Sigues en la semana en que vas. Lo que ya registraste no cambia, y puedes deshacerlo.`,
-      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Sí, rehacerlo' }, { valor: 'no', icono: icono('cerrar'), nombre: 'No, dejarlo' }],
-      alElegir: x => { if (x === 'si') armarPlanFn?.(); },
+      opciones: [{ valor: 'si', icono: icono('visto'), clase: 'confirmar', nombre: 'Sí, rehacerlo' }],
+      alElegir: () => armarPlanFn?.(),
     });
     if (v === 'compartir') {
       // Compartir el plan como texto (como las rutinas de Hevy): la otra persona lo pega en "Importar un plan".
@@ -490,81 +520,62 @@ function planDesdeSemana(musculos) {
 /** Series a la semana por músculo de un plan, en una semana dada. */
 const volumen = (plan, semana) => volumenSemanal(plan.dias, indice.porId, semana);
 
-function vistaPrioridades(ir, { vista = false } = {}) {
-  const actuales = respuestasDelCiclo(R()).musculos_prioridad || [];
-  eleccion ||= [...actuales];
+// Vista previa en vivo (49): las series de antes y después, para las barras de la hoja de músculos primero (56).
+function previaPrioridades(eleccion, desde, lunes) {
   const p = E.plan;
-  const lunes = proximoLunes(), siguiente = inicioSiguiente();
-  // A mitad de ciclo solo tiene sentido si al bloque le queda al menos una semana después del lunes que viene.
-  const quedaSemana = p?.dias?.some(d => d.fecha >= lunes);
-  if (!quedaSemana) desdeElegido = 'ciclo';
-  let previa = '';
-  if (vista) {
-    if (desdeElegido === 'semana') {
-      const r = planDesdeSemana(eleccion);
-      if (r.bloqueado) previa = `<div class="aviso alerta">${esc(r.mensaje)}</div>`;
-      else {
-        const w = semanaDe(r.plan, lunes) || 1;
-        previa = comparacionHtml(volumen(p, w), volumen(r.plan, w), `Semana ${w}, desde el ${fechaCorta(lunes)}`);
-      }
-    } else {
-      const r = planBloqueSiguiente({ forzar: true, cambios: { musculos_prioridad: eleccion } });
-      const sem = r?.plan ? Math.min(...r.plan.dias.filter(d => d.semana >= 1).map(d => d.semana)) : 1;
-      previa = !r ? '' : r.bloqueado ? `<div class="aviso alerta">${esc(r.mensaje)}</div>`
-        : comparacionHtml(volumen(p, semanaDe(p, hoy()) || 1), volumen(r.plan, sem), `Primera semana del siguiente ciclo`);
-    }
+  if (desde === 'semana') {
+    const r = planDesdeSemana(eleccion);
+    if (r.bloqueado) return { error: r.mensaje };
+    const w = semanaDe(r.plan, lunes) || 1;
+    return { antes: volumen(p, w), despues: volumen(r.plan, w) };
   }
-  $('app').innerHTML = `<div id="vista-miplan" class="mp-sub">
-    ${volverAjustesHtml()}
-    <h1>Músculos prioridad</h1>
-    <p class="suave">Elige hasta 3: reciben más series que el resto. Con más, cada una crece menos.</p>
-    <div class="chips-botones mp-musculos" role="group" aria-label="Músculos prioridad">${C.zonas.musculos.map(([m, t]) => `<button type="button" class="chip-opcion" data-musculo="${m}" aria-pressed="${eleccion.includes(m)}">${esc(t)}</button>`).join('')}</div>
-    ${eleccion.length > 3 ? '<p class="aviso ojo pequeno">Marcaste más de 3: igual se puede, pero cada una crece menos.</p>' : ''}
-    <h2 class="titulo-seccion">¿Desde cuándo?</h2>
-    <div class="mp-lista" role="radiogroup" aria-label="Desde cuándo">
-      <button type="button" class="mp-fila" role="radio" data-desde="ciclo" aria-checked="${desdeElegido === 'ciclo'}"><span class="mp-radio"></span><span class="mp-texto"><span>Desde el siguiente ciclo</span><small>${esc(fechaCorta(siguiente))}. El bloque actual sigue igual.</small></span></button>
-      ${quedaSemana ? `<button type="button" class="mp-fila" role="radio" data-desde="semana" aria-checked="${desdeElegido === 'semana'}"><span class="mp-radio"></span><span class="mp-texto"><span>Desde la próxima semana</span><small>${esc(fechaCorta(lunes))}. Cambian los ejercicios de lo que queda del bloque.</small></span></button>` : ''}
-    </div>
-    ${previa}
-    <div class="fila-botones">${vista ? `<button type="button" class="boton primario" id="mp-confirmar">${desdeElegido === 'semana' ? `Cambiar desde el ${esc(fechaCorta(lunes))}` : 'Guardar para el siguiente ciclo'}</button>` : '<button type="button" class="boton primario" id="mp-ver">Ver cómo queda</button>'}</div>
-  </div>`;
-  const repintar = (ver = false) => { const y = scrollY; vistaPrioridades(ir, { vista: ver }); scrollTo(0, y); };
-  $('mp-volver').onclick = () => { eleccion = null; ir('miplan', { panel: 'ajustes' }); };
-  document.querySelectorAll('[data-musculo]').forEach(b => b.onclick = () => {
-    const m = b.dataset.musculo;
-    eleccion = eleccion.includes(m) ? eleccion.filter(x => x !== m) : [...eleccion, m];
-    repintar(false);
-  });
-  document.querySelectorAll('[data-desde]').forEach(b => b.onclick = () => { desdeElegido = b.dataset.desde; repintar(false); });
-  $('mp-ver')?.addEventListener('click', () => repintar(true));
-  $('mp-confirmar')?.addEventListener('click', async ev => {
-    ev.currentTarget.disabled = true;
-    if (desdeElegido === 'semana') {
-      const r = planDesdeSemana(eleccion);
-      if (r.bloqueado) { avisar(r.mensaje); return repintar(true); }
-      const antes = R().musculos_prioridad || [];
-      // Lo pendiente para el siguiente ciclo deja de tener sentido: el cambio ya se aplica.
-      const sinPendiente = guardarEnBorrador({ ...R(), musculos_prioridad: [...eleccion] }, { musculos_prioridad: eleccion });
-      guardarRespuestas({ ...sinPendiente, historial_prioridades: anotarCambio(R().historial_prioridades, cambioPrioridades(antes, eleccion, { fecha: hoy(), desde: 'semana' })) });
-      const aviso = await cambiarPlan(r.plan, `Prioridades cambiadas desde el ${fechaCorta(r.lunes)}: ${listaZonas(eleccion).toLowerCase()}.`, nube);
-      if (aviso) avisar(aviso);
-    } else {
-      guardarRespuestas(guardarEnBorrador(R(), { musculos_prioridad: [...eleccion] }));
-      avisar(`Guardado: desde el ${fechaCorta(siguiente)} la prioridad es ${listaZonas(eleccion).toLowerCase()}.`);
-    }
-    eleccion = null;
-    ir('miplan');
-  });
-  mostrarMensaje();
+  const r = planBloqueSiguiente({ forzar: true, cambios: { musculos_prioridad: eleccion } });
+  const sem = r?.plan ? Math.min(...r.plan.dias.filter(d => d.semana >= 1).map(d => d.semana)) : 1;
+  return !r ? null : r.bloqueado ? { error: r.mensaje } : { antes: volumen(p, semanaDe(p, hoy()) || 1), despues: volumen(r.plan, sem) };
 }
 
-/** Antes y después, músculo por músculo (los que cambian primero). */
-function comparacionHtml(antes, despues, titulo) {
-  const musculos = [...new Set([...Object.keys(antes), ...Object.keys(despues)])].filter(m => NOMBRE_ZONA[m] && (antes[m] || despues[m]));
-  const filas = musculos.map(m => ({ m, a: antes[m] || 0, d: despues[m] || 0 }))
-    .sort((x, y) => Math.abs(y.d - y.a) - Math.abs(x.d - x.a) || y.d - x.d);
-  return `<section class="tarjeta mp-comparacion"><h3>Cómo queda</h3><p class="pequeno suave">${esc(titulo)}. Series a la semana, ahora y después.</p>
-    <ul class="lista-simple">${filas.map(({ m, a, d }) => `<li><span>${esc(mayus(nombreZona(m)))}${eleccion?.includes(m) ? ' <span class="chip-prioridad">Prioridad</span>' : ''}</span><span class="num${d > a ? ' sube' : d < a ? ' baja' : ''}">${coma(a)} → ${coma(d)}</span></li>`).join('')}</ul></section>`;
+/** Importar un plan escrito, dentro de Mi plan (51): Atrás vuelve a Ajustes del plan y la pestaña no cambia. */
+function vistaImportar(ir) {
+  $('app').innerHTML = `<div id="vista-miplan" class="mp-sub">${volverAjustesHtml()}<h1>Importar un plan</h1>${importarHtml()}</div>`;
+  $('mp-volver').onclick = () => ir('miplan', { panel: 'ajustes' });
+  enlazarImportar(ir);
+}
+
+/**
+ * Músculos primero (56 y 48, 18 de diciembre de 2026): la misma hoja desde Ajustes del plan y desde Siguiente ciclo.
+ * Antes era una pantalla aparte con su propio «¿Desde cuándo?» y su comparación. `soloCiclo`: desde Siguiente ciclo
+ * se guarda para ese ciclo. `alTerminar` redibuja lo que quedó abajo.
+ */
+function abrirPrioridades(volver, { soloCiclo = false, alTerminar }) {
+  const r = respuestasDelCiclo(R()), actuales = r.musculos_prioridad || [];
+  const lunes = proximoLunes(), siguiente = inicioSiguiente();
+  // A mitad de ciclo solo tiene sentido si al bloque le queda al menos una semana después del lunes que viene.
+  const quedaSemana = !soloCiclo && E.plan?.dias?.some(d => d.fecha >= lunes);
+  const cuando = [
+    { id: 'ciclo', nombre: 'Próximo bloque', nota: `Desde el ${fechaCorta(siguiente)}. El bloque de ahora sigue igual.` },
+    ...(quedaSemana ? [{ id: 'semana', nombre: fechaCorta(lunes), nota: `Desde el lunes ${fechaCorta(lunes)}. Cambian los ejercicios de lo que queda del bloque.` }] : []),
+  ];
+  abrirMusculosPrimero({
+    volver, actuales, cuando,
+    previa: (eleccion, desde) => previaPrioridades(eleccion, desde, lunes),
+    boton: desde => (desde === 'semana' ? `Cambiar desde el ${fechaCorta(lunes)}` : `Guardar para el ${fechaCorta(siguiente)}`),
+    alGuardar: async (eleccion, desde) => {
+      if (desde === 'semana') {
+        const plan = planDesdeSemana(eleccion);
+        if (plan.bloqueado) { avisar(plan.mensaje); return alTerminar(); }
+        const antes = R().musculos_prioridad || [];
+        // Lo pendiente para el siguiente ciclo deja de tener sentido: el cambio ya se aplica.
+        const sinPendiente = guardarEnBorrador({ ...R(), musculos_prioridad: [...eleccion] }, { musculos_prioridad: eleccion });
+        guardarRespuestas({ ...sinPendiente, historial_prioridades: anotarCambio(R().historial_prioridades, cambioPrioridades(antes, eleccion, { fecha: hoy(), desde: 'semana' })) });
+        const aviso = await cambiarPlan(plan.plan, `Prioridades cambiadas desde el ${fechaCorta(plan.lunes)}: ${listaZonas(eleccion).toLowerCase()}.`, nube);
+        if (aviso) avisar(aviso);
+      } else {
+        guardarRespuestas(guardarEnBorrador(R(), { musculos_prioridad: [...eleccion] }));
+        avisar(`Guardado: desde el ${fechaCorta(siguiente)} van primero ${listaZonas(eleccion).toLowerCase()}.`);
+      }
+      alTerminar();
+    },
+  });
 }
 
 // ── Siguiente ciclo ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -620,7 +631,7 @@ function vistaCiclo(ir) {
   </div>`;
   const repintar = () => { const y = scrollY; vistaCiclo(ir); scrollTo(0, y); };
   $('mp-volver').onclick = () => ir('miplan', { panel: 'ajustes' });
-  $('mp-ciclo-prioridades').onclick = () => { eleccion = null; desdeElegido = 'ciclo'; ir('miplan', { panel: 'prioridades' }); };
+  $('mp-ciclo-prioridades').onclick = ev => abrirPrioridades(ev.currentTarget, { soloCiclo: true, alTerminar: repintar });
   document.querySelectorAll('[data-ciclo-campo]').forEach(x => x.onclick = () => {
     const campo = x.dataset.cicloCampo;
     const v = campo === 'dias_meta' ? Number(x.dataset.v) : x.dataset.v;

@@ -745,6 +745,7 @@ body.en-sesion main:has(#vista-rutina){padding-bottom:calc(env(safe-area-inset-b
 
 /* Cardio del plan como fila de Hevy, dentro de su tarjeta (app/hoy.js, filaCardioPlan) */
 #vista-hoy .cardio-plan .cab-series,#vista-hoy .cardio-plan .serie{grid-template-columns:34px minmax(0,1fr) 56px 76px 44px;gap:6px;padding:4px 0;margin:0}
+#vista-hoy .cardio-plan.solo-tiempo .cab-series,#vista-hoy .cardio-plan.solo-tiempo .serie{grid-template-columns:34px minmax(0,1fr) 92px 44px}
 #vista-hoy .cardio-plan .serie{background:transparent;border-radius:10px}
 #vista-hoy .cardio-plan .serie.hecha{background:color-mix(in srgb,var(--good) 16%,transparent)}
 #vista-hoy .cardio-plan .tipo-serie{display:grid;place-items:center;min-height:40px;border-radius:8px;background:var(--fill);font-weight:600}
@@ -971,3 +972,15 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 /* Deshacer la Sesión libre recién empezada (app/hoy.js, deshacerHtml): una franja con el botón a 44 px (lineamiento L9). */
 .sesion-deshacer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:4px 6px 4px 14px;border-radius:12px;background:var(--surface)}
 .sesion-deshacer .enlace{min-height:44px;padding:0 10px;font-weight:600}
+/* Otro cardio al guardar (50): tarjetas con imagen en una fila que se desliza, en vez de la lista desplegable. */
+.guardar-cardio-datos{flex-wrap:wrap}
+.cardio-tarjetas{display:flex;gap:8px;overflow-x:auto;width:100%;padding:2px 0 6px;scroll-snap-type:x proximity}
+.cardio-tarjeta{flex:0 0 112px;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:44px;padding:10px 8px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;text-align:center;cursor:pointer;scroll-snap-align:start}
+/* Los botones de la hoja de guardar se reparten el ancho (flex:1): aquí cada tarjeta conserva el suyo y la fila se desliza. */
+#guardar-cardio-cual .cardio-tarjeta{flex:0 0 112px;min-width:112px;padding:10px 8px}
+.cardio-tarjeta img,.cardio-tarjeta-sin{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--surface-2)}
+.cardio-tarjeta-sin{display:grid;place-items:center;color:var(--ink-muted)}
+#guardar-cardio-otra,#cardio-otra{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
+.cardio-otra{display:grid;gap:6px;margin:4px 0 12px}
+.cardio-tarjeta small{font-size:12px;color:var(--ink-muted)}
+.cardio-tarjeta[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft)}

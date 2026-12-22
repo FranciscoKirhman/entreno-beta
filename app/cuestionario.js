@@ -6,6 +6,7 @@ import { firmaPerfil } from '../nucleo/firma-perfil.js';
 //  · Perfil (Más → Completar mi perfil): cada sección completa del cuestionario, para agregar lo adicional cuando
 //    se quiera. Nada es obligatorio; al cambiar algo, se ofrece aplicarlo al plan.
 import { C, E, guardar, R, esc, $, hoy, indice, numero, coma, chk, mostrarMensaje, IMAGENES } from './comun.js';
+import { abreTuSemana } from './tu-semana.js';
 import { derivar, nivelDeclarado } from '../nucleo/derivar.js';
 import { tieneEquipo, nivelAlcanza } from '../nucleo/catalogo.js';
 import { buscarEjercicios } from '../nucleo/editar-sesion.js';
@@ -417,7 +418,11 @@ export function vistaPerfil(ir, armarPlan) {
     }).join('')}</ul>
     ${E.plan ? '' : '<div class="fila-botones"><button type="button" class="boton primario" id="aplicar">Armar mi plan</button></div>'}
   </div>`;
-  document.querySelectorAll('[data-seccion]').forEach(b => b.onclick = () => { E.seccionPerfil = b.dataset.seccion; delete E.seccionDesde; guardar(); ir('seccion'); });
+  document.querySelectorAll('[data-seccion]').forEach(b => b.onclick = () => {
+    // Con un plan, Tu semana se cambia y se aplica en una pantalla (57, app/tu-semana.js), sin «Aplicar a mi plan».
+    if (abreTuSemana(b.dataset.seccion)) return ir('miplan', { panel: 'tu-semana', desde: 'perfil' });
+    E.seccionPerfil = b.dataset.seccion; delete E.seccionDesde; guardar(); ir('seccion');
+  });
   document.querySelectorAll('#vista-perfil [data-asistente]').forEach(b => b.onclick = () => {
     E.asistente = b.dataset.asistente; E.mensaje = `Ahora te acompaña ${nombreAsistente()}.`;
     guardar(); vistaPerfil(ir, armarPlan); mostrarMensaje();

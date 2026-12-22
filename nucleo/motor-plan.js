@@ -1,5 +1,6 @@
 import { elegirOpcionales, opcionalesDelPlan, textoFirmes } from './sesion-opcional.js';
 import { repartoDeLaSemana, vaEnElDia, esDePierna } from './division.js';
+import { ordenarSemana, cargaDeHuecos, seguidos, sinRepetirVecino } from './orden-semana.js';
 import { modoCardio } from './unidades.js';
 import { admiteUnBrazo } from './brazos.js';
 import { duracionEstimada, pesasReales } from './modelo-tiempo.js';
@@ -15,6 +16,7 @@ import { RIR_MAXIMO_ESCALA } from './esfuerzo.js';
 import { seriesDescarga, comoDescarga, reglasDeSemana, rirDeSemana } from './semana-del-plan.js';
 import { mismoMovimiento } from './movimientos.js';
 import { destinoReemplazo } from './reemplazos-fijos.js';
+import { enOrden, ordenFijoDe } from './orden-fijo.js';
 
 // ── Plantillas de día ───────────────────────────────────────────────────────
 // Cada hueco es [patrón, prioridad]. Prioridad 1 va primero y es lo último que se salta si falta tiempo.
@@ -442,7 +444,17 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   const reparto = repartoDeLaSemana({ previo, historial, indice, hoy, dias: dias.length, derivados: d, conocidas: PLANTILLAS,
     porDefecto: SEMANAS[Math.max(2, dias.length)].slice(0, dias.length), hay: alcanza(true), hayEquipo: alcanza(false), lugar: lugar.nombre || null });
   const fija = semanaTipo?.length === dias.length && semanaTipo.every(t => PLANTILLAS[t]);
-  const plantillas = fija ? [...semanaTipo] : reparto.plantillas;
+  // Qué día va cada sesión: el orden que menos repite músculos en días seguidos (nucleo/orden-semana.js). Con la semana
+  // fija (cambiar ejercicios a mitad de bloque) los días no se tocan.
+  const cargaPlantilla = t => cargaDeHuecos(PLANTILLAS[t]?.huecos || []);
+  // Las sesiones se arman en el orden del reparto (los movimientos fijos y lo que no se repite en la semana dependen de
+  // ese orden) y cada una va al día que le toca: diaDe[i] es el día de la semana de plantillas[i].
+  const plantillas = fija ? [...semanaTipo] : [...reparto.plantillas];
+  const ordenada = fija ? plantillas : ordenarSemana(plantillas, dias, cargaPlantilla).plantillas;
+  const diaDe = fija ? [...dias] : plantillas.map(t => dias[ordenada.indexOf(t)]);
+  // Cuánto carga un músculo lo que se entrena el día antes y el día después de la sesión i.
+  const cargaVecina = (i, m) => plantillas.reduce((a, t, j) => a + (j !== i && seguidos(diaDe[i], diaDe[j]) ? cargaPlantilla(t).get(m) || 0 : 0), 0);
+  const menosVecina = (m, lista) => [...lista].sort((a, b) => cargaVecina(plantillas.indexOf(a), m) - cargaVecina(plantillas.indexOf(b), m));
   const firmes = Math.min(d.dias_firmes, dias.length);
   const opcionales = elegirOpcionales(plantillas, plantillas.length - firmes, { prioridades: d.musculos_prioridad, antes: opcionalesDelPlan(previo) });
 
@@ -459,12 +471,14 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     // En la semana repartida lo extra va en el otro día que puede recibirlo, no dos veces el mismo movimiento en uno: así
     // cada prioridad se trabaja dos veces por semana. Las tres primeras entran antes que las demás.
     if (repartida) {
-      const otro = plantillas.find(t => puede(m, t) && !PLANTILLAS[t].huecos.some(([pat]) => pat === patron));
+      // Entre los días que pueden recibirlo, el que no tiene ese músculo el día antes ni el día después.
+      const otro = menosVecina(m, plantillas.filter(t => puede(m, t) && !PLANTILLAS[t].huecos.some(([pat]) => pat === patron)))[0];
       if (otro && m !== 'core') extras.set(otro, [...(extras.get(otro) || []), [patron, i < 3 ? 2 : 3]]);
       continue;
     }
-    const candidatos = plantillas.filter(t => PLANTILLAS[t].huecos.some(([pat]) => pat === patron)).slice(0, 2);
-    for (const t of candidatos.length ? candidatos : plantillas.slice(0, 1)) {
+    // Los días que ya trabajan esa zona, primero los que no la repiten el día antes o después.
+    const candidatos = menosVecina(m, plantillas.filter(t => PLANTILLAS[t].huecos.some(([pat]) => pat === patron))).slice(0, 2);
+    for (const t of candidatos.length ? candidatos : menosVecina(m, plantillas).slice(0, 1)) {
       extras.set(t, [...(extras.get(t) || []), [patron, 2]]);
     }
   }
@@ -563,8 +577,11 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   };
 
   const fijos = new Set();
+  // Lo que trabajan los días de al lado que no son de cuerpo completo (para llenar un día de cuerpo completo).
+  const vecinoEspecifico = i => m => plantillas.reduce((a, t, j) => a + (j !== i && !String(t).startsWith('cuerpo') && seguidos(diaDe[i], diaDe[j]) ? cargaPlantilla(t).get(m) || 0 : 0), 0);
   const plantillaDias = plantillas.map((t, i) => {
-    const huecos = [...PLANTILLAS[t].huecos, ...(extras.get(t) || [])];
+    const propios = [...PLANTILLAS[t].huecos, ...(extras.get(t) || [])];
+    const huecos = String(t).startsWith('cuerpo') ? sinRepetirVecino(propios, vecinoEspecifico(i)) : propios;
     const usadosDia = new Set();
     let ejercicios = [];
     for (const [patron, prioridad, fijo] of huecos.sort((a, b) => a[1] - b[1])) {
@@ -596,7 +613,7 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
       || (a.prioridad === 1 ? (usoHistorial.get(b.ej.id) || 0) - (usoHistorial.get(a.ej.id) || 0) : 0));
     ejercicios = juntarSuperseries(ejercicios);
     return {
-      plantilla: t, foco: PLANTILLAS[t].foco, dia_semana: dias[i], firme: !opcionales.has(i),
+      plantilla: t, foco: PLANTILLAS[t].foco, dia_semana: diaDe[i], firme: !opcionales.has(i),
       ejercicios: ejercicios.map(({ ej, prioridad, superserie }, orden) => ({ ...armar(ej, prioridad, orden, orden === 0 && prioridad === 1 && ej.tipo === 'compuesto'), ...(superserie ? { superserie } : {}) })),
     };
   });
@@ -1028,6 +1045,15 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
   for (const dia of diasPlan.filter(x => x.semana === 4)) {
     const base = diasPlan.find(x => x.semana === 1 && x.plantilla === dia.plantilla);
     dia.ejercicios = descargaDia(base.ejercicios, e => porId.get(e.ejercicio_id)?.tipo === 'core', e => favoritos.has(e.ejercicio_id));
+    preparar(dia);
+  }
+  // El orden que la persona dejó "siempre así" para ese día (nucleo/orden-fijo.js) manda sobre el de las reglas. Va al
+  // final: qué ejercicios entran y cuáles se recortan se decide igual que siempre.
+  for (const dia of diasPlan) {
+    const lista = enOrden(dia.ejercicios, ordenFijoDe(r, dia.plantilla));
+    if (lista === dia.ejercicios) continue;
+    dia.ejercicios = lista;
+    dia.ejercicios.forEach((e, i) => { e.orden = i; });
     preparar(dia);
   }
   // Lo que va después de otros ejercicios del mismo músculo no rinde como fresco: su carga baja (nucleo/fatiga-sesion.js).

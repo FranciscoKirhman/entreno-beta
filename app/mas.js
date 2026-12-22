@@ -1,6 +1,6 @@
 import { validarRespaldo } from '../nucleo/respaldo.js';
 import { htmlMedicion, completarMedicion } from './medicion.js';
-// Vista Más: cuenta, ajustar con tu IA (copiar y pegar o conexión directa), importar un plan escrito y reiniciar.
+// Vista Más: cuenta, ajustar con tu IA (copiar y pegar o conexión directa) y reiniciar. Importar un plan escrito vive en Mi plan (app/importar-plan-ui.js).
 import { E, guardar, reiniciar, empezarDeNuevo, R, D, esc, $, indice, hoy, cambiarPlan, fechaCorta, respaldo, restaurar, chk, mostrarMensaje, unidadPeso, modoEjemplo, activarCuenta, recuperarCopia, resumenLocal, traerPerfilLocal, revisionTrasladoLocal, cuentaRecuperada, cuentaVaciaParaTraslado, avisar, asegurarExtras } from './comun.js';
 import { esExportacionHevy, importarParaTelefono } from '../nucleo/hevy-csv.js';
 import { importarOtraApp } from '../nucleo/otras-apps.js';
@@ -12,8 +12,6 @@ import { CONFIG } from './config.js';
 import { conexionIAHtml, enlazarConexionIA } from './conexion-ia.js';
 import { entrenadorHtml, enlazarEntrenador } from './entrenador-alumno.js';
 import { iaCopiarHtml, enlazarIACopiar } from './ia-copiar.js';
-import { validarPlan } from '../nucleo/validador.js';
-import { leerPlanTexto, calendarizar } from '../nucleo/importar-plan.js';
 import { listarFotosLocales, guardarFotoLocal, restaurarFotosAtomicas } from './fotos-local.js';
 import { historialDeEjemplo } from '../nucleo/historial-ejemplo.js';
 import * as nube from './nube.js';
@@ -97,14 +95,6 @@ export function vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel = null }) {
 
     <section class="tarjeta" data-mas-panel="entrenador" id="entrenador">${entrenadorHtml()}</section>
 
-    <section class="tarjeta" data-mas-panel="importar">
-      <h3>Importar un plan que ya tengo</h3>
-      <p class="pequeno">Pega el plan que te dio tu entrenador o que tienes anotado. Una línea por ejercicio, con series × repeticiones. Los días se marcan con "Lunes", "Día 1", etc.</p>
-      <textarea id="plan-texto" aria-label="Plan para importar" rows="8" placeholder="Lunes: Pierna&#10;Sentadilla 4x8 80kg&#10;Hip thrust 3x10 a 12 RIR 2&#10;&#10;Miércoles: Torso&#10;Press banca 4x6 a 8&#10;Jalón al pecho 3x10"></textarea>
-      <label class="pequeno">Semanas a agendar <input type="number" id="plan-semanas" min="1" max="12" value="4" inputmode="numeric"></label>
-      <div class="fila-botones"><button type="button" class="boton" id="importar">Revisar</button></div>
-      <div id="resultado-importar"></div>
-    </section>
 
     <section class="tarjeta" data-mas-panel="plan">
       <h3>Tu plan</h3>
@@ -146,20 +136,6 @@ export function vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel = null }) {
   enlazarIACopiar(ir);
   enlazarConexionIA(async () => { await sincronizarAlEntrar({ forzar: true }); vistaMas(ir, { armarPlan, sincronizarAlEntrar }); }, ir);
   enlazarEntrenador(ir);
-  $('importar').onclick = () => {
-    const imp = leerPlanTexto($('plan-texto').value, indice);
-    const out = $('resultado-importar');
-    if (!imp.dias.length) { out.innerHTML = '<div class="aviso alerta">No encontré ejercicios. Cada ejercicio necesita series × repeticiones, por ejemplo "Sentadilla 4x8".</div>'; return; }
-    const lunes = (() => { const d = new Date(hoy() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7)); return d.toISOString().slice(0, 10); })();
-    const plan = calendarizar(imp, { inicio: lunes, semanas: Number($('plan-semanas').value) || 4, noPuedo: R().dias_no_puedo || [], indice });
-    const v = validarPlan(plan, { derivados: D(), respuestas: R(), indice, hoy: hoy() });
-    out.innerHTML = `<p class="pequeno">Desde el ${esc(fechaCorta(lunes))}:</p>
-      <ul class="pequeno">${imp.dias.map(d => `<li><strong>${esc(d.titulo)}</strong>: ${d.ejercicios.map(e => e.ejercicio_id ? esc(indice.porId.get(e.ejercicio_id).nombre) : `<span class="chip descartado">¿${esc(e.nombre)}?</span>`).join(', ')}</li>`).join('')}</ul>
-      ${imp.revisar.length ? `<div class="aviso ojo">No reconocí ${imp.revisar.length} ejercicio(s). Escríbelos de otra forma o pregúntale al coach; mientras, quedan fuera.</div>` : ''}
-      ${v.errores.length ? `<div class="aviso alerta">${esc(v.errores.map(e => e.mensaje).join(' '))}</div>` : ''}
-      ${v.ok ? '<button type="button" class="boton primario" id="aplicar-importado">Usar este plan</button>' : ''}`;
-    $('aplicar-importado')?.addEventListener('click', async () => { await cambiarPlan(plan, 'Plan importado y agendado.', nube); ir('semana'); });
-  };
   $('descargar-respaldo').onclick = async ev => {
     const boton = ev.currentTarget, estado = $('estado-respaldo');
     const nombre = `entreno-respaldo-${hoy()}.json`;

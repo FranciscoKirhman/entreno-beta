@@ -19,17 +19,17 @@ function cifrasPerfil() {
   return '<span class="perfil-cifras">' + c(xs.length, 'Entrenamientos') + c(xs.filter(s => s.fecha?.startsWith(mes)).length, 'Este mes') + c(horas, 'Horas') + '</span>';
 }
 const vistas = new WeakMap(); // Borradores en memoria, separados por perfil y cuenta.
-const BORRADORES = ['plan-texto', 'plan-semanas', 'respuesta'];
+const BORRADORES = ['respuesta'];
 const TITULOS = {
   cuenta: 'Cuenta', recordatorios: 'Recordatorios', pantalla: 'Pantalla y unidades',
-  conexiones: 'Conexiones', respaldo: 'Respaldo y datos', ia: 'Tu IA', importar: 'Importar un plan',
+  conexiones: 'Conexiones', respaldo: 'Respaldo y datos', ia: 'Tu IA',
   plan: 'Tu plan', instalar: 'Instalar en el teléfono', prueba: 'Versión de prueba', datos: 'Datos de este teléfono',
   ajustes: 'Ajustes', entrenador: 'Entrenador'
 };
 // Como Hevy, los ajustes van detrás del engranaje: estos paneles vuelven a Ajustes y no al perfil.
 const EN_AJUSTES = new Set(['recordatorios', 'pantalla', 'cuenta', 'conexiones', 'respaldo', 'instalar', 'prueba']);
-// Paneles que se abren desde otro lado y vuelven a él: tu IA, desde Conexiones; importar, desde Mi plan.
-const VUELVE_A = { ia: ['Conexiones', 'conexiones'], importar: ['Ajustes del plan', 'miplan'] };
+// Paneles que se abren desde otro lado y vuelven a él: tu IA, desde Conexiones. Importar un plan ahora vive en Mi plan.
+const VUELVE_A = { ia: ['Conexiones', 'conexiones'] };
 const POR_ID = { cuenta: 'cuenta', recordatorios: 'recordatorios', pantalla: 'pantalla', conexiones: 'conexiones', 'tu-ia': 'ia', 'conectar-ia': 'ia' };
 
 function recogerBorradores(raiz, estado) {

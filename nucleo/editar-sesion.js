@@ -9,6 +9,7 @@ import { ajusteDeSemana, textoAjuste } from './semana-del-plan.js';
 import { grupos, ordenSinPartirSuperseries, soltar, vueltas } from './superseries.js';
 import { seriesRetiradas } from './series-retiradas.js';
 import { calentamientoDeSesion } from './calentamiento-sesion.js';
+import { enOrden } from './orden-fijo.js';
 import { ordenarBanco, textoMusculo, tienePalabra, tipoDeCarga } from './orden-banco.js';
 
 /**
@@ -189,16 +190,16 @@ export function editarSesion(accion, ctx) {
     // Cada carga va a su lugar nuevo (nucleo/fatiga-sesion.js: cargasAlReordenar): cuenta lo que queda antes del mismo
     // músculo, aunque salga con la reserva pedida. Lo que ya se empezó hoy (una serie hecha o algo escrito) no cambia.
     const empezado = e => (ctx.registro?.[hoy]?.[e.ejercicio_id] || []).some(x => x?.hecho || x?.kg != null || x?.reps != null);
-    const ordenar = (x, tocar) => {
+    const ordenar = (x, tocar, pedido = accion.orden || []) => {
       const antes = [...x.ejercicios];
       // Una superserie se mueve entera: mover uno de sus ejercicios lleva a los demás (nucleo/superseries.js).
       const clave = (e, i) => e.ejercicio_id || `i${i}`, porClave = new Map(x.ejercicios.map((e, i) => [clave(e, i), e]));
-      x.ejercicios = ordenSinPartirSuperseries(x.ejercicios, accion.orden || [], clave).map(k => porClave.get(k));
+      x.ejercicios = ordenSinPartirSuperseries(x.ejercicios, pedido, clave).map(k => porClave.get(k));
       sinSuperseriesSueltas(x);
       x.ejercicios = cargasAlReordenar(antes, x.ejercicios, indice.porId, ej => incrementoPara(ej, lugarDe(x)), esAsistido, tocar);
     };
     ordenar(dia, e => !empezado(e));
-    for (const x of siguientes(nuevo, dia, accion)) { const antes = x.ejercicios.map(e => e.ejercicio_id).join(); ordenar(x); if (x.ejercicios.map(e => e.ejercicio_id).join() !== antes) afectados++; }
+    for (const x of siguientes(nuevo, dia, accion)) { const antes = x.ejercicios.map(e => e.ejercicio_id).join(); ordenar(x, undefined, enOrden(x.ejercicios, accion.orden).map((e, i) => e.ejercicio_id || `i${i}`)); if (x.ejercicios.map(e => e.ejercicio_id).join() !== antes) afectados++; }
   } else return { error: 'No reconozco ese cambio.' };
   // La preparación y sus minutos siguen a los ejercicios elegidos; las indicaciones importadas se conservan.
   if (accion.tipo === 'agregar' || accion.tipo === 'quitar') for (const x of [dia, ...siguientes(nuevo, dia, accion)]) {

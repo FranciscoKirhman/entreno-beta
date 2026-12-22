@@ -65,3 +65,18 @@ export function resumenSesion({ sesion, dia = null, historial = [], asistidos = 
     ejercicios: porEjercicio.length, records, bien, mal, porEjercicio,
   };
 }
+
+/** Series de trabajo que pedía el día del plan. */
+export const seriesPedidas = dia => (dia?.ejercicios || []).reduce((n, e) => n + (Number(e.series) || 0), 0);
+
+/** Se marcaron todas las series que pedía el plan (o más). */
+export const sesionCompleta = (r, dia) => Boolean(dia) && r.seriesTrabajo >= seriesPedidas(dia);
+
+/** Lo que dice el asistente al abrir el resumen: no puede felicitar por cumplir el plan si quedaron series sin hacer. */
+export function fraseResumen(r, dia) {
+  const n = r.records.length;
+  if (n) return `¡${n} ${n === 1 ? 'récord' : 'récords'} hoy! Mira abajo cuáles.`;
+  if (!dia) return '¡Sesión registrada! Abajo está cada ejercicio.';
+  if (sesionCompleta(r, dia)) return '¡Sesión terminada! Hiciste lo que pedía el plan.';
+  return `Sesión guardada: ${r.seriesTrabajo} de las ${seriesPedidas(dia)} series del plan.`;
+}

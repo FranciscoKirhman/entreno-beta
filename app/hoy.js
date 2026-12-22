@@ -4,7 +4,7 @@
 // (calentamiento, normal, al fallo, drop set), lo de la vez anterior, cronómetro de descanso y superseries.
 import { conNombres } from '../nucleo/series-retiradas.js';
 import { datoCambiado, cicloCambiado } from './datos-nube.js';
-import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, recordarReemplazo, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo } from './comun.js';
+import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, recordarReemplazo, recordarOrden, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo } from './comun.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { sesionesPorRevisar } from '../nucleo/sin-registro.js';
 import { recordsDeSerie, recordAlAlcance, textoRecordAlAlcance } from '../nucleo/records.js';
@@ -92,6 +92,8 @@ import { proponerEdicion, ordenarSesion } from './editar-sesion-ui.js';
 import { aplicarTamanoTexto } from './tamano-texto.js';
 import { enlazarDeslizarSeries } from './deslizar-serie.js';
 import { protegerDialogo } from './modal.js';
+import { ofrecerAccion } from './deshacer-ui.js';
+import { ordenFijoDe } from '../nucleo/orden-fijo.js';
 import { siguienteSerie } from '../nucleo/siguiente-serie.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
 import { serieCompleta } from '../nucleo/serie-completa.js';
@@ -100,7 +102,7 @@ import { IMAGENES, TECNICA } from './comun.js';
 import { faltaEnLaSemana } from '../nucleo/sesion-a-medias.js';
 import { elegirCardio } from './cardio-ui.js';
 import { abrirMetaCardio, proximaMeta } from './meta-cardio.js';
-import { CARDIOS, registroCardio, esEscalera, cardioDeTexto, cardioDelDia, sinRitmo } from '../nucleo/cardio.js';
+import { registroCardio, esEscalera, cardioDeTexto, esDeCardio, cardioDelDia, sinRitmo } from '../nucleo/cardio.js';
 import { metaCardio } from '../nucleo/progreso-cardio.js';
 import { hayImagen, srcMiniatura } from './imagenes.js';
 import { abrirAjustesSesion, ajuste } from './ajustes-sesion.js';
@@ -108,6 +110,24 @@ import { cuerpoHtml, intensidades } from './cuerpo.js';
 
 
 const app = () => $('app');
+/**
+ * Arrastrar cambia solo el orden de hoy. Con un toque queda para siempre en ese día de la semana: en lo que falta del
+ * bloque y en los planes nuevos (nucleo/orden-fijo.js). Sin tocar nada, la próxima vez vuelve el orden del plan.
+ */
+function ofrecerSiempreAsi(f, repintar) {
+  const dia = E.plan?.dias.find(d => d.fecha === f);
+  const ids = (dia?.ejercicios || []).map(e => e.ejercicio_id).filter(Boolean);
+  if (!dia?.plantilla || E.plan.libre || ids.length < 2 || ordenFijoDe(R(), dia.plantilla).join() === ids.join()) return;
+  ofrecerAccion(`Orden de hoy guardado. ¿Lo dejo así en cada ${dia.foco}?`, 'Siempre así', async () => {
+    const r = editarSesion({ tipo: 'ordenar', orden: ids, alcance: 'adelante' }, { ...ctxNucleo(), hoy: f, registro: E.registro, sesiones: E.sesiones });
+    if (r.error) return avisar(r.error);
+    recordarOrden(dia.plantilla, ids, nube);
+    const aviso = r.siguientes ? await cambiarPlan(r.plan, `Orden fijo en ${dia.foco}.`, nube) : null;
+    E.mensaje = null; guardar();
+    avisar(aviso || `Listo: ${dia.foco} irá siempre en este orden. Se quita en Plan, Ejercicios.`);
+    repintar();
+  });
+}
 /** Lo que quedó sin hacer en la semana (una sesión hecha en parte), en una línea al abrir la sesión que tiene espacio. No cambia nada. */
 function faltaSemanaHtml(plan, f) {
   if (enCurso(f)) return '';
@@ -977,21 +997,23 @@ function correrSolapa() {
 function filaCardioPlan(texto, marca, totalPlan, escalera) {
   const c = cardioDeTexto(texto), f = hoy();
   const previa = [...E.sesiones].filter(s => s.fecha < f).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.hora || '').localeCompare(a.hora || ''))
-    .flatMap(s => s.series || []).find(x => (c?.id && x.ejercicio_id === c.id) || (!x.ejercicio_id && x.ejercicio_nombre === (c?.nombre || 'Cardio')));
+    .flatMap(s => s.series || []).find(x => (c ? esDeCardio(x, c) : !x.ejercicio_id && x.ejercicio_nombre === 'Cardio'));
   const distPrev = previa ? (escalera ? previa.reps ?? null : previa.distancia_m != null ? previa.distancia_m / 1000 : null) : null;
   const antes = previa ? [distPrev != null ? (escalera ? `${distPrev}` : `${coma(distPrev)} km`) : '', relojTexto(previa.duracion_seg)].filter(Boolean).join('\n') : '';
   // Los km o pisos de la vez anterior solo van en gris si hoy es el mismo tiempo: 15 minutos con los km de 10 sería un
   // registro falso (7 de diciembre de 2026).
   const mismoTiempo = Boolean(previa) && (!totalPlan || Math.abs(totalPlan - previa.duracion_seg) <= 60);
+  // En un baile o un partido no hay kilómetros que anotar: la fila pide solo el tiempo.
+  const conDist = !c || Boolean(c.mide);
   const dist = escalera ? marca.pisos : marca.distancia_km, hecho = Boolean(marca.hecho);
   // La meta de hoy (nucleo/progreso-cardio.js): con el tiempo del plan, un poco más que el ritmo de las 2 últimas veces.
   const meta = c?.id ? metaCardio(E.sesiones.filter(s => s.fecha < f).flatMap(s => (s.series || []).map(x => ({ ...x, fecha: s.fecha }))), c.id, totalPlan) : null;
-  return `<div class="tabla-series cardio cardio-plan">
-      <div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span><span aria-hidden="true">${escalera ? 'Pisos' : 'Km'}</span><span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>
+  return `<div class="tabla-series cardio cardio-plan${conDist ? '' : ' solo-tiempo'}">
+      <div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span>${conDist ? `<span aria-hidden="true">${escalera ? 'Pisos' : 'Km'}</span>` : ''}<span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>
       <div class="serie cardio tipo-normal${hecho ? ' hecha' : ''}">
         <span class="tipo-serie" aria-hidden="true">1</span>
         <span class="antes num">${esc(antes)}</span>
-        <input type="text" inputmode="${escalera ? 'numeric' : 'decimal'}" autocomplete="off" id="cardio-dist" value="${esc(dist != null ? coma(dist) : '')}" placeholder="${esc(distPrev != null && mismoTiempo ? coma(distPrev) : '')}" data-seg="${previa?.duracion_seg || ''}" aria-label="${escalera ? 'Pisos' : 'Kilómetros'}">
+        ${conDist ? `<input type="text" inputmode="${escalera ? 'numeric' : 'decimal'}" autocomplete="off" id="cardio-dist" value="${esc(dist != null ? coma(dist) : '')}" placeholder="${esc(distPrev != null && mismoTiempo ? coma(distPrev) : '')}" data-seg="${previa?.duracion_seg || ''}" aria-label="${escalera ? 'Pisos' : 'Kilómetros'}">` : ''}
         <input type="text" inputmode="numeric" autocomplete="off" id="cardio-tiempo" data-tiempo value="${esc(marca.minutos ? relojTexto(Math.round(marca.minutos * 60)) : '')}" placeholder="${esc(relojTexto(totalPlan || previa?.duracion_seg || null))}" aria-label="Tiempo, en minutos y segundos">
         <button type="button" class="check" id="cardio-hecho" aria-pressed="${hecho}" aria-label="Cardio hecho">${hecho ? icono('visto', 'visto-serie') : ''}</button>
       </div>
@@ -1012,7 +1034,7 @@ function cardioHtml(texto) {
   const escalera = esEscalera(texto);
   const marca = E.cardioHecho?.[hoy()]?.texto === texto ? E.cardioHecho[hoy()] : {};
   const porRpe = tramos.length > 1 && tramos.every(t => t.rpe);
-  const imagen = [...CARDIOS].sort((a, b) => b.nombre.length - a.nombre.length).find(c => texto.toLowerCase().startsWith(c.nombre.toLowerCase().replace(/ estática| al aire libre/g, '')))?.imagen;
+  const imagen = cardioDeTexto(texto)?.imagen;
   return `<section class="tarjeta cardio">
     <div class="cab-tarjeta"><h3>Cardio</h3><button type="button" class="boton chico" data-elegir-cardio>Cambiar</button>${total ? `<button type="button" class="boton chico reloj-paso" data-tramos="${esc(JSON.stringify(tramos))}" data-final="¡Cardio listo!">▶ ${reloj(total)}</button>` : ''}</div>
     ${premiosCardioHtml(cuentaCardio(marca.hecho ? marca : null, hoy(), texto))}
@@ -1713,7 +1735,8 @@ function enlazar(ir, dia) {
     E.mensaje = null;
     repintar();
     const aviso = await guardando;
-    if (aviso) avisar(aviso);
+    if (aviso) return avisar(aviso);
+    ofrecerSiempreAsi(f, repintar);
   });
   const repintar = () => vistaHoyMantener(ir);
   raiz.querySelector('[data-mi-semana]')?.addEventListener('click', ev => elegirSesionDeMiSemana({ volver: ev.currentTarget, alCambiar: repintar }));
@@ -2544,28 +2567,22 @@ function enlazar(ir, dia) {
   }
 
   // No volver a hacer un ejercicio: queda en "prohibidos" (los planes nuevos no lo usan) y se cambia desde hoy en
-  // adelante por el que elija la persona. Elegir el reemplazo es la confirmación del cambio.
+  // adelante por el que elija la persona. Va directo a elegir el reemplazo (46, 18 de diciembre de 2026): la opción
+  // de antes ya decía «Lo cambio por otro desde hoy», así que la hoja «¿No volver a hacer…?» preguntaba dos veces.
+  // Elegir el reemplazo es la confirmación; Cancelar deja todo como estaba.
   const noVolver = (e, b) => {
     const nombre = nombreDe(e);
-    abrirHoja({
-      titulo: `¿No volver a hacer ${nombre}?`, volver: b,
-      nota: 'Lo cambio por otro parecido desde hoy en adelante y no vuelve a aparecer en tus planes nuevos. Puedes volver a permitirlo en Mi plan, Ejercicios.',
-      opciones: [{ valor: 'si', icono: icono('cerrar'), clase: 'quitar', nombre: 'Sí, no volver a hacerlo', peligro: true }, { valor: 'no', icono: icono('flecha'), nombre: 'No, dejarlo' }],
-      alElegir: v => {
-        if (v !== 'si') return;
-        // Queda fuera de los planes nuevos recién cuando se confirma el reemplazo (o si no hay con qué reemplazarlo).
-        const prohibir = () => {
-          const r = R();
-          r.prohibidos = [...new Set([...(r.prohibidos || []), e.ejercicio_id])];
-          guardar();
-          if (nube.conectado()) nube.guardarCuestionario(r).catch(() => {});
-        };
-        const alt = aplicarOpcion({ tipo: 'elegir_alternativa', fecha: f, ejercicio: e.ejercicio_id }, ctxNucleo());
-        if (!alt.opciones?.length) { prohibir(); avisar(`${nombre} no vuelve a aparecer en tus planes nuevos. ${alt.texto}`); return; }
-        seguir({ texto: `Desde hoy en adelante, en vez de ${nombre}:`, opciones: alt.opciones.map(o => ({ etiqueta: o.etiqueta, accion: { tipo: 'confirmar', accion: { ...o.accion, alcance: 'adelante' } } })) },
-          { titulo: `En vez de ${nombre}`, volver: b, alCambiar: () => { prohibir(); repintar(); } });
-      },
-    });
+    // Queda fuera de los planes nuevos recién cuando se confirma el reemplazo (o si no hay con qué reemplazarlo).
+    const prohibir = () => {
+      const r = R();
+      r.prohibidos = [...new Set([...(r.prohibidos || []), e.ejercicio_id])];
+      guardar();
+      if (nube.conectado()) nube.guardarCuestionario(r).catch(() => {});
+    };
+    const alt = aplicarOpcion({ tipo: 'elegir_alternativa', fecha: f, ejercicio: e.ejercicio_id }, ctxNucleo());
+    if (!alt.opciones?.length) { prohibir(); avisar(`${nombre} no vuelve a aparecer en tus planes nuevos. ${alt.texto}`); return; }
+    seguir({ titulo: `En vez de ${nombre}`, texto: 'Desde hoy en adelante, y no vuelve en tus planes nuevos. Puedes volver a permitirlo en Mi plan, Ejercicios.', opciones: alt.opciones.map(o => ({ etiqueta: o.etiqueta, accion: { tipo: 'confirmar', accion: { ...o.accion, alcance: 'adelante' } } })) },
+      { titulo: `En vez de ${nombre}`, volver: b, alCambiar: () => { prohibir(); repintar(); } });
   };
 
   // Ajustar hoy: lo mismo que contarle al entrenador, con la vista previa y la confirmación en hojas.
@@ -2915,6 +2932,8 @@ export function empezarHoy() {
   if (empezarSesion(f)) guardar();
   actualizarPantalla();
 }
+/** El peso que la sesión de hoy muestra en gris para un ejercicio, en kg. Lo usa la pantalla antes de empezar. */
+export const pesoDeHoy = (e, dia) => cargaPlanDe(e, dia, dia.fecha);
 export { transcurrido, enPausa };
 
 /** Vuelve a dibujar Hoy sin mover la pantalla ni perder el campo o el botón donde estaba el foco. */
