@@ -15,7 +15,7 @@ export async function recuperarCuentaPrincipal() {
     nube.cargarRespuestas(), nube.cargarPlan(), nube.cargarSesiones(), nube.cargarBienestar(),
     nube.cargarIndicaciones(), nube.cargarPreferencias(), nube.cargarSuplementos(), nube.cargarTomas(), nube.cargarConsentimientos(),
   ]); comprobar();
-  if (JSON.stringify(E) !== firma) throw new Error('Tus datos cambiaron mientras se recuperaba la cuenta. Reintenta la sincronización.');
+  if (JSON.stringify(E) !== firma) throw new Error('Tus datos cambiaron mientras se recuperaba la cuenta. Se intenta de nuevo solo.');
   if (!respuestas || !plan || !sesiones.length) throw new Error('La cuenta no tiene un plan e historial completos para recuperar.');
   // Conservar la copia antigua por separado; nunca enviarla automáticamente a la cuenta. Va a IndexedDB: en el
   // almacenamiento principal ocupaba otra copia completa y lo llenaba.

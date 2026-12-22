@@ -134,7 +134,7 @@ export function resumenPlan({ plan, respuestas: r, derivados: d, indice, hoy }) 
         : `${zona[0].toUpperCase()}${zona.slice(1)}: molestia leve; se calienta antes y, si duele, el coach te da una alternativa.`,
     });
   }
-  if (d.alerta === 'sin_datos_salud') cumple.push({ tema: 'Salud', estado: 'parcial', texto: 'No respondiste las preguntas de salud: el plan deja 3 repeticiones de reserva por seguridad. Puedes completarlas en tu perfil.' });
+  if (d.alerta === 'sin_datos_salud') cumple.push({ tema: 'Salud', estado: 'parcial', texto: 'Sin tus respuestas de salud, el plan deja 3 repeticiones de reserva por seguridad. Si quieres, las contestas en tu perfil.' });
   else if (d.alerta === 'aviso' || d.alerta === 'autorizado') cumple.push({ tema: 'Salud', estado: 'si', texto: 'Por lo que contestaste en salud, las dos primeras semanas van más suaves. Consulta a tu médico antes de empezar.' });
 
   return {

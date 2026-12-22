@@ -11,6 +11,9 @@ const ORDEN_EQUIPO = ['rueda_abdominal', 'banco_predicador', 'barra_ez', 'prensa
 export const hayImagen = ruta => IMAGENES.has(ruta);
 export const dibujoEjercicio = id => (hayImagen(`img/ejercicios/${id}.webp`) ? `img/ejercicios/${id}.webp` : null);
 
+/** La misma ilustración en cuatro cuadros, para que se mueva en la ficha (nucleo/cuadros-movimiento.js), o null. */
+export const tiraEjercicio = id => (hayImagen(`img/movimiento/${id}.webp`) ? { src: `img/movimiento/${id}.webp`, mini: srcMiniatura(id) } : null);
+
 /** Ícono de la máquina principal de un ejercicio, o null si no usa ninguna. */
 export function maquinaDe(ej) {
   const eq = ORDEN_EQUIPO.find(q => ej.equipamiento?.includes(q) && hayImagen(`img/equipos/${q}.webp`));

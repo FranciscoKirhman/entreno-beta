@@ -82,6 +82,7 @@ try {
 <link rel="modulepreload" href="entrenador.js">
 <link rel="modulepreload" href="entrenar.js">
 <link rel="modulepreload" href="esta-semana.js">
+<link rel="modulepreload" href="estado-cuenta.js">
 <link rel="modulepreload" href="estados-visuales.js">
 <link rel="modulepreload" href="estiramiento-hoy.js">
 <link rel="modulepreload" href="feed.js">
@@ -102,6 +103,7 @@ try {
 <link rel="modulepreload" href="imagenes.js">
 <link rel="modulepreload" href="importar-plan-ui.js">
 <link rel="modulepreload" href="inicio.js">
+<link rel="modulepreload" href="maquinas-foto-ui.js">
 <link rel="modulepreload" href="maquinas-ui.js">
 <link rel="modulepreload" href="mas-paneles.js">
 <link rel="modulepreload" href="mas.js">
@@ -141,6 +143,7 @@ try {
 <link rel="modulepreload" href="temporada.js">
 <link rel="modulepreload" href="tiempo-ui.js">
 <link rel="modulepreload" href="tu-semana.js">
+<link rel="modulepreload" href="validacion.js">
 <link rel="modulepreload" href="../nucleo/actividades-cardio.js">
 <link rel="modulepreload" href="../nucleo/agenda.js">
 <link rel="modulepreload" href="../nucleo/alargar-bloque.js">
@@ -182,6 +185,7 @@ try {
 <link rel="modulepreload" href="../nucleo/copia-en-cuenta.js">
 <link rel="modulepreload" href="../nucleo/copia-segura.js">
 <link rel="modulepreload" href="../nucleo/corregir-historial.js">
+<link rel="modulepreload" href="../nucleo/cuadros-movimiento.js">
 <link rel="modulepreload" href="../nucleo/cuenta-viva.js">
 <link rel="modulepreload" href="../nucleo/cuidado.js">
 <link rel="modulepreload" href="../nucleo/derivar.js">
@@ -199,6 +203,7 @@ try {
 <link rel="modulepreload" href="../nucleo/ejercicios-mencionados.js">
 <link rel="modulepreload" href="../nucleo/escaleras-calentamiento.js">
 <link rel="modulepreload" href="../nucleo/esfuerzo.js">
+<link rel="modulepreload" href="../nucleo/estado-cuenta.js">
 <link rel="modulepreload" href="../nucleo/estado-sesion.js">
 <link rel="modulepreload" href="../nucleo/estiramiento-sesion.js">
 <link rel="modulepreload" href="../nucleo/explicar.js">
@@ -219,6 +224,7 @@ try {
 <link rel="modulepreload" href="../nucleo/lados.js">
 <link rel="modulepreload" href="../nucleo/lugar-menu.js">
 <link rel="modulepreload" href="../nucleo/lugar-sesion.js">
+<link rel="modulepreload" href="../nucleo/maquinas-foto.js">
 <link rel="modulepreload" href="../nucleo/maquinas.js">
 <link rel="modulepreload" href="../nucleo/mcp.js">
 <link rel="modulepreload" href="../nucleo/medidas-mes.js">
@@ -232,6 +238,7 @@ try {
 <link rel="modulepreload" href="../nucleo/nota-al-coach.js">
 <link rel="modulepreload" href="../nucleo/nota-corta.js">
 <link rel="modulepreload" href="../nucleo/notas.js">
+<link rel="modulepreload" href="../nucleo/numero-posible.js">
 <link rel="modulepreload" href="../nucleo/opcionales.js">
 <link rel="modulepreload" href="../nucleo/orden-banco.js">
 <link rel="modulepreload" href="../nucleo/orden-fijo.js">
@@ -267,6 +274,7 @@ try {
 <link rel="modulepreload" href="../nucleo/rendimiento-sesion.js">
 <link rel="modulepreload" href="../nucleo/reserva-minima.js">
 <link rel="modulepreload" href="../nucleo/respaldo.js">
+<link rel="modulepreload" href="../nucleo/respuestas-cuenta.js">
 <link rel="modulepreload" href="../nucleo/resumen-ciclo.js">
 <link rel="modulepreload" href="../nucleo/resumen-periodo.js">
 <link rel="modulepreload" href="../nucleo/resumen-plan.js">
@@ -284,6 +292,7 @@ try {
 <link rel="modulepreload" href="../nucleo/semanas-mi-plan.js">
 <link rel="modulepreload" href="../nucleo/semanas-plan.js">
 <link rel="modulepreload" href="../nucleo/serie-completa.js">
+<link rel="modulepreload" href="../nucleo/serie-escrita.js">
 <link rel="modulepreload" href="../nucleo/series-retiradas.js">
 <link rel="modulepreload" href="../nucleo/series.js">
 <link rel="modulepreload" href="../nucleo/sesion-a-medias.js">
@@ -307,6 +316,7 @@ try {
 <link rel="modulepreload" href="../nucleo/tiempo-sesion.js">
 <link rel="modulepreload" href="../nucleo/una-vuelta.js">
 <link rel="modulepreload" href="../nucleo/unidades.js">
+<link rel="modulepreload" href="../nucleo/validacion.js">
 <link rel="modulepreload" href="../nucleo/validador.js">
 <link rel="modulepreload" href="../nucleo/viaje.js">
 <link rel="modulepreload" href="../nucleo/volumen-semana.js">
@@ -324,7 +334,6 @@ try {
   <button type="button" data-ir="progreso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>Progreso</button>
   <button type="button" data-ir="coach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-10L5.5 21v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5z"/></svg>Coach</button>
 </nav>
-<button type="button" class="coach-flotante" id="coach-flotante" aria-label="Preguntarle al Coach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-10L5.5 21v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5z"/></svg></button>
 <script>
 // Si la app no termina de abrir (un archivo que no llega, un error al cargar, el navegador que no deja guardar datos),
 // en vez de quedarse en "Cargando…" para siempre dice qué pasó y ofrece reintentar o reparar. Reparar borra la copia de

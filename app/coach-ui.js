@@ -8,7 +8,7 @@
 // hoy, campo redondo con ＋ (herramientas, app/herramientas-coach.js) y lo escrito sin señal queda en espera.
 import { pausaActual } from './esta-semana.js';
 import { propuestaChatHtml, confirmarCambioChat } from './propuesta-chat.js';
-import { E, R, guardar, esc, $, ctxNucleo, cambiarPlan, hoy, avisar, IMAGENES, indice, recordarReemplazo } from './comun.js';
+import { E, R, guardar, esc, $, ctxNucleo, cambiarPlan, hoy, avisar, IMAGENES, indice, recordarReemplazo, subirRespuestas } from './comun.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
 import * as nube from './nube.js';
 import { abrirEntrar } from './cuenta-ui.js';
@@ -156,7 +156,7 @@ export function vistaCoach(ir, mensajeInicial) {
           <span class="adjunto-pildora" id="adjunto-pildora" ${adjunto ? '' : 'hidden'}>${icono('libro', 'icono icono-chico')}<span id="archivo-chat-nombre" role="status">${borrador.leyendo ? 'Leyendo el archivo…' : esc(borrador.archivo?.nombre || '')}</span><button type="button" id="quitar-archivo" aria-label="Quitar archivo">${icono('cerrar', 'icono icono-chico')}</button></span>
           <span class="adjunto-pildora tema-pildora" id="tema-pildora" hidden>${icono('pesa', 'icono icono-chico')}<span id="tema-nombre" role="status"></span><button type="button" id="quitar-tema" aria-label="Quitar el ejercicio: va como pregunta general">${icono('cerrar', 'icono icono-chico')}</button></span>
           <div class="dictado" id="dictado" hidden role="group" aria-label="Dictado"><span class="dictado-punto" aria-hidden="true"></span><span class="dictado-barras" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="dictado-tiempo" data-dictado-tiempo>0:00 de 2:00</span><p class="dictado-parcial" data-dictado-parcial aria-live="polite"></p><div class="dictado-botones"><button type="button" class="enlace" data-dictado-cancelar>Cancelar</button><button type="button" class="boton secundario" data-dictado-pausa>Pausa</button><button type="button" class="boton" data-dictado-listo>Listo</button></div></div>
-          <div class="fila-entrada"><textarea id="mensaje" rows="1" maxlength="30000" placeholder="Escríbele a ${esc(quien)}" aria-label="Mensaje"></textarea><button type="button" class="coach-mic" id="coach-mic" aria-label="Dictar: lo que digas se escribe aquí">${icono('microfono')}</button><button type="submit" class="coach-enviar" id="enviar-chat" aria-label="Enviar">${icono('enviar')}</button></div>
+          <div class="fila-entrada"><textarea id="mensaje" rows="1" maxlength="30000" placeholder="${iaSinCuenta() ? 'Entra a tu cuenta para conversar' : `Escríbele a ${esc(quien)}`}" aria-label="Mensaje"></textarea><button type="button" class="coach-mic" id="coach-mic" aria-label="Dictar: lo que digas se escribe aquí">${icono('microfono')}</button><button type="submit" class="coach-enviar" id="enviar-chat" aria-label="Enviar">${icono('enviar')}</button></div>
         </div>
       </form>
       <input id="archivo-chat" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
@@ -427,12 +427,14 @@ function holaHtml() {
   const h = new Date().getHours(), saludo = h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
   const conPlan = Array.isArray(E.plan?.dias) && !E.plan.bloqueado;
   const dia = conPlan ? sesionDe(E.plan, hoy()) : null, proxima = conPlan && !dia ? E.plan.dias.find(d => d.fecha > hoy()) : null;
+  const registrada = Boolean(dia) && E.sesiones.some(s => s.fecha === dia.fecha && !s.origen);
   const linea = !E.plan ? 'Cuéntame qué quieres entrenar. Para armar tu primer plan, completa tu edad y acepta los términos en tu perfil.'
     : !conPlan ? 'Revisa las indicaciones de tu perfil antes de armar un plan.'
+    : dia && registrada ? `Hoy registraste ${dia.foco}.`
     : dia ? `Hoy toca ${dia.foco}: ${dia.ejercicios.length} ${dia.ejercicios.length === 1 ? 'ejercicio' : 'ejercicios'}, unos ${minutosDe(dia)} min.`
     : proxima ? `Hoy descansas. La próxima es ${proxima.foco}, el ${diaCorto(proxima.fecha)}.` : 'Hoy descansas.';
   const acciones = !E.plan ? '<button type="button" class="boton primario" id="perfil-chat">Completar mi perfil</button>'
-    : dia ? '<button type="button" class="boton primario" data-coach-ir="hoy">Empezar</button><button type="button" class="boton" data-coach-ir="semana">Ver la semana</button>'
+    : dia ? '<button type="button" class="boton primario" data-coach-ir="hoy">' + (registrada ? 'Ver la sesión' : 'Empezar') + '</button><button type="button" class="boton" data-coach-ir="semana">Ver la semana</button>'
     : conPlan ? '<button type="button" class="boton" data-coach-ir="semana">Ver la semana</button>' : '';
   const nota = iaSinCuenta() ? '<div class="coach-sin-cuenta"><p class="pequeno">Para conversar con el coach con IA necesitas tu cuenta. Las herramientas del ＋ funcionan igual.</p><button type="button" class="boton" id="entrar-chat">Entrar o crear cuenta</button></div>'
     : sinSenal() ? '<p class="pequeno">Sin señal: lo que escribas queda en espera y las herramientas del ＋ funcionan igual.</p>' : '';
@@ -788,7 +790,7 @@ async function decidir(accion, etiqueta, ir, { deNota } = {}) {
     try {
       if (accion.tipo === 'confirmar_ia') {
         if (!await confirmarCambioChat(accion.id)) return false;
-        r = { texto: E.chatPorTraer ? 'Aceptaste estos cambios y se guardaron en tu cuenta. Falta traerlos a este teléfono. Sincroniza cuando tengas señal.' : 'Listo, aceptaste estos cambios. Ya están guardados en tu cuenta.', ir: 'semana', opciones: irA('semana') };
+        r = { texto: E.chatPorTraer ? 'Aceptaste estos cambios y se guardaron en tu cuenta. Llegan solos a este teléfono cuando haya señal.' : 'Listo, aceptaste estos cambios. Ya están guardados en tu cuenta.', ir: 'semana', opciones: irA('semana') };
       } else {
         await nube.descartarPropuestaIA(accion.id);
         if (!vigente()) return false;
@@ -808,8 +810,9 @@ async function decidir(accion, etiqueta, ir, { deNota } = {}) {
   if (r.descartar) (E.sobrecargaNo ||= {})[r.descartar] = true; // "Ahora no": esta semana no se vuelve a proponer
   // El tiempo por sesión que la persona aceptó subir: va a sus respuestas y a la cuenta, como cualquier cambio del perfil.
   if (r.duracion_min && R()) {
+    const antes = structuredClone(R());
     R().duracion_min = typeof R().duracion_min === 'number' ? r.duracion_min : String(r.duracion_min);
-    if (nube.conectado()) nube.guardarCuestionario(structuredClone(R())).catch(() => {});
+    subirRespuestas(nube, { antes });
   }
   if (r.consentimiento) {
     E.consentimientos[r.consentimiento] = true;
@@ -958,7 +961,7 @@ const confirmarIA = id => [{ etiqueta: 'Aceptar estos cambios', accion: { tipo: 
 function opcionesMensaje(m) {
   const pendiente = m.propuesta?.id && E.chatPorTraer?.id === m.propuesta.id;
   if (pendiente || (m.estadoPropuesta === 'por_comprobar' && m.propuesta?.id)) return [
-    { etiqueta: 'Revisar y sincronizar en Perfil', accion: { tipo: 'ir', vista: 'mas' } },
+    { etiqueta: 'Revisar mi cuenta en Perfil', accion: { tipo: 'ir', vista: 'mas' } },
     ...(!pendiente || !E.chatPorTraer.confirmado ? [{ etiqueta: 'Descartar', accion: { tipo: 'descartar_ia', id: m.propuesta.id } }] : []),
   ];
   if (['aplicada', 'descartada', 'no_disponible'].includes(m.estadoPropuesta)) return null;

@@ -2,6 +2,8 @@
 // pasos de Hoy, los calentamientos y los estiramientos) la figura es la anatómica: de lado, app/figura-anatomica.js; de
 // frente, app/figura-anatomica-frente.js. Los músculos del catálogo van en rojo (nunca como medición de activación) y el
 // ritmo es el de nucleo/ritmo-animacion.js. Las miniaturas siguen siendo imágenes.
+// Un ejercicio con su ilustración en cuatro cuadros (app/img/movimiento, herramientas/movimiento.mjs) mueve esa misma
+// ilustración en vez de la figura: la foto que se tocó en la lista es la que se mueve (Francisco, 22 de diciembre de 2026).
 // La figura es de hombre o de mujer según el sexo del perfil, se encuadra sola y se mueve únicamente mientras está a la
 // vista (un solo reloj para todas). Si el teléfono pide reducir movimiento, queda quieta y se puede ver con un toque.
 import { R, esc, indice } from './comun.js';
@@ -12,6 +14,7 @@ import { proyectarPose } from '../nucleo/animaciones-frente.js';
 import { medidas } from '../nucleo/animacion-ejercicios.js';
 import { enElTiempo } from '../nucleo/ritmo-animacion.js';
 import { encuadre, musculosDePaso } from '../nucleo/animaciones.js';
+import { CUADROS, cuadroEn, mezclaDe, ritmoDe } from '../nucleo/cuadros-movimiento.js';
 import { sinMovimiento } from './movimiento.js';
 
 const K = 100; // píxeles por metro dentro del dibujo
@@ -29,8 +32,17 @@ function pintar(a) {
       a.barra.setAttribute('aria-valuetext', fase.nombre);
     }
   }
+  if (a.cuadros) return pintarCuadros(a);
   const p = a.anim.pose(s, a.m, fase, enFase);
   a.figura.dibujar({ ...(a.anim.vista === 'frente' ? proyectarPose(p, a.anim.camara) : p), radioCabeza: a.m.cabeza }, { aire });
+}
+/** La tira de cuatro cuadros: el de abajo y, un instante, el siguiente encima. Solo toca lo que cambió. */
+function pintarCuadros(a) {
+  const { abajo, encima, opacidad } = mezclaDe(cuadroEn(a.anim, a.tiempo)), lugar = n => `${(100 * n) / (CUADROS - 1)}% 0`;
+  const poner = (el, prop, v) => { if (el.style[prop] !== v) el.style[prop] = v; };
+  poner(a.cuadros[0], 'backgroundPosition', lugar(abajo));
+  poner(a.cuadros[1], 'backgroundPosition', lugar(encima));
+  poner(a.cuadros[1], 'opacity', opacidad.toFixed(2));
 }
 function seguir() {
   activas = activas.filter(a => {
@@ -56,21 +68,17 @@ function seguir() {
 
 /**
  * Pone la animación dentro de "caja". nombre: para el lector de pantalla. musculos: { primarios, secundarios } del
- * catálogo, que se pintan en rojo; sin músculos, la figura queda gris.
+ * catálogo, que se pintan en rojo; sin músculos, la figura queda gris. tira: { src, mini } si el ejercicio tiene su
+ * ilustración en cuatro cuadros; mientras baja, se ve la miniatura, que es el mismo dibujo. desde: el
+ * segundo en que parte la tira (nucleo/cuadros-movimiento.js, parteEn).
  */
-export function montarAnimacion(caja, anim, { nombre = '', musculos = null, controles = null } = {}) {
-  if (!caja || !anim) return;
+export function montarAnimacion(caja, anim, { nombre = '', musculos = null, controles = null, tira = null, desde = 0 } = {}) {
+  if (!caja || !anim && !tira) return;
   // Una caja puede reutilizarse al cambiar de ejercicio sin salir de la pantalla.
   activas = activas.filter(a => a.caja !== caja);
   mirar?.unobserve(caja);
-  const variante = varianteDe(R()), m = medidas(VARIANTES[variante].estatura), e = encuadre(anim, m);
-  const x = e.x * K, y = -(e.y + e.lado) * K, lado = e.lado * K;
-  caja.innerHTML = `<svg viewBox="${x.toFixed(1)} ${y.toFixed(1)} ${lado.toFixed(1)} ${lado.toFixed(1)}" role="img" aria-label="${esc(`Cómo se mueve: ${nombre}`)}">
-    ${anim.suelo === false ? '' : `<line x1="${(x - 10).toFixed(1)}" y1="0" x2="${(x + lado + 10).toFixed(1)}" y2="0" stroke="var(--line)" stroke-width="1.5"/>`}<g></g></svg>`;
-  const crear = anim.vista === 'frente' ? crearFiguraAnatomicaFrente : crearFiguraAnatomica;
-  caja.classList.add('figura-anatomica');
-  const figura = crear(caja.querySelector('g'), { escala: K, variante, musculos: musculos || {}, sombra: anim.suelo !== false });
-  const a = { caja, anim, m, figura, visible: !mirar, corre: !sinMovimiento(), tiempo: 0, ultimo: null, velocidad: 1 };
+  const a = { caja, visible: !mirar, corre: !sinMovimiento(), tiempo: tira ? desde : 0, ultimo: null, velocidad: 1, ...(tira ? montarTira(caja, anim, tira, nombre) : montarFigura(caja, anim, nombre, musculos)) };
+  anim = a.anim;
   if (controles || !a.corre) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -108,6 +116,30 @@ export function montarAnimacion(caja, anim, { nombre = '', musculos = null, cont
   pintar(a);
   mirar?.observe(caja);
   seguir();
+}
+
+/** La ilustración en cuatro cuadros, dentro de la caja. */
+function montarTira(caja, anim, { src, mini }, nombre) {
+  caja.classList.remove('figura-anatomica');
+  caja.classList.add('con-tira');
+  caja.innerHTML = `<div class="tira" role="img" aria-label="${esc(`Cómo se mueve: ${nombre}`)}"${mini ? ` style="background-image:url('${esc(mini)}')"` : ''}><i></i><i></i></div>`;
+  const marco = caja.firstElementChild, cuadros = [...marco.children], img = new Image();
+  img.onload = () => { for (const c of cuadros) c.style.backgroundImage = `url('${src}')`; marco.style.backgroundImage = ''; };
+  img.src = src;
+  return { anim: ritmoDe(anim), cuadros };
+}
+
+/** La figura anatómica dibujada con el movimiento de nucleo/animaciones.js. */
+function montarFigura(caja, anim, nombre, musculos) {
+  caja.classList.remove('con-tira');
+  const variante = varianteDe(R()), m = medidas(VARIANTES[variante].estatura), e = encuadre(anim, m);
+  const x = e.x * K, y = -(e.y + e.lado) * K, lado = e.lado * K;
+  caja.innerHTML = `<svg viewBox="${x.toFixed(1)} ${y.toFixed(1)} ${lado.toFixed(1)} ${lado.toFixed(1)}" role="img" aria-label="${esc(`Cómo se mueve: ${nombre}`)}">
+    ${anim.suelo === false ? '' : `<line x1="${(x - 10).toFixed(1)}" y1="0" x2="${(x + lado + 10).toFixed(1)}" y2="0" stroke="var(--line)" stroke-width="1.5"/>`}<g></g></svg>`;
+  const crear = anim.vista === 'frente' ? crearFiguraAnatomicaFrente : crearFiguraAnatomica;
+  caja.classList.add('figura-anatomica');
+  const figura = crear(caja.querySelector('g'), { escala: K, variante, musculos: musculos || {}, sombra: anim.suelo !== false });
+  return { anim, m, figura };
 }
 
 /**

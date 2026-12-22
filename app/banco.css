@@ -2,7 +2,7 @@
 .banco-lista{list-style:none;margin:0;padding:0}
 .banco-fila{display:flex;align-items:center;gap:8px}
 .banco-ficha{display:flex;flex:1;align-items:center;gap:10px;min-width:0;min-height:64px;text-align:left;border:0;padding:0;background:none;cursor:pointer}
-.banco-ficha .miniatura{flex:0 0 52px;width:52px;height:52px}
+.banco-ficha .miniatura{flex:0 0 64px;width:64px;height:64px}
 .banco-ficha>span{min-width:0;overflow-wrap:anywhere}
 .banco-ficha strong,.banco-ficha .pequeno{display:block}
 .banco-ficha strong{font-size:15px;line-height:1.25}
@@ -58,7 +58,7 @@
 .banco-item{display:flex;align-items:center;gap:4px;padding:0 6px 0 12px}
 .banco-item+.banco-item{border-top:1px solid var(--line)}
 .banco-item-ficha{display:flex;flex:1;align-items:center;gap:12px;min-width:0;min-height:64px;padding:8px 0;border:0;background:none;color:var(--ink);text-align:left;cursor:pointer}
-.banco-item-ficha .miniatura{flex:0 0 48px;width:48px;height:48px;border-radius:10px}
+.banco-item-ficha .miniatura{flex:0 0 64px;width:64px;height:64px;border-radius:12px}
 .banco-item-texto{display:flex;flex-direction:column;min-width:0;gap:1px;overflow-wrap:anywhere}
 .banco-item-texto strong{font-size:16px;font-weight:500;line-height:1.3}
 .banco-item-texto .banco-motivo{color:var(--warning,var(--ink-muted))}
@@ -118,3 +118,17 @@
 .banco-tipo[aria-checked="true"]{background:var(--accent-soft);color:var(--accent)}
 #hoja .crear-ejercicio{background:none;border-radius:0;overflow:visible;margin:0 0 6px}
 #hoja .crear-ejercicio .crear-nombre{border:0;border-radius:12px;background:var(--fill);padding:14px;font-size:17px;min-height:50px}
+/* Por foto de la máquina (app/maquinas-foto-ui.js) */
+.banco-por-foto{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin:0 0 10px;padding:6px 12px 6px 6px;border:0;border-radius:14px;background:var(--surface);color:var(--ink);font:600 15px/1.25 var(--f-texto);text-align:left;cursor:pointer}
+.banco-por-foto img,.banco-por-foto .banco-por-foto-icono{flex:0 0 44px;width:44px;height:44px;border-radius:10px;background:#F2F2F5;display:grid;place-items:center}
+.banco-por-foto .banco-por-foto-icono{background:var(--fill);color:var(--ink)}
+.banco-por-foto span:not([class]){flex:1;min-width:0}
+.banco-por-foto .banco-por-foto-quitar{color:var(--accent);font-weight:600}
+.banco-por-foto:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.maquinas-foto{max-height:70vh;overflow-y:auto;padding:0 2px 8px}
+.maquinas-foto h4{margin:14px 0 8px;font:600 15px/1.2 var(--f-titulo)}
+.maquinas-foto section:first-child h4{margin-top:0}
+.maquinas-foto-grilla{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.maquinas-foto-grilla button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 4px 10px;border:0;border-radius:14px;background:var(--surface);color:var(--ink);font:500 13px/1.25 var(--f-texto);text-align:center;cursor:pointer}
+.maquinas-foto-grilla img{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:10px;background:#F2F2F5}
+.maquinas-foto-grilla button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}

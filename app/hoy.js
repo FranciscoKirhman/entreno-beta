@@ -4,7 +4,7 @@
 // (calentamiento, normal, al fallo, drop set), lo de la vez anterior, cronómetro de descanso y superseries.
 import { conNombres } from '../nucleo/series-retiradas.js';
 import { datoCambiado, cicloCambiado } from './datos-nube.js';
-import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, recordarReemplazo, recordarOrden, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo } from './comun.js';
+import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, recordarReemplazo, recordarOrden, subirRespuestas, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo } from './comun.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { sesionesPorRevisar } from '../nucleo/sin-registro.js';
 import { recordsDeSerie, recordAlAlcance, textoRecordAlAlcance } from '../nucleo/records.js';
@@ -97,6 +97,7 @@ import { ordenFijoDe } from '../nucleo/orden-fijo.js';
 import { siguienteSerie } from '../nucleo/siguiente-serie.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
 import { serieCompleta } from '../nucleo/serie-completa.js';
+import { errorEscrito, esMismoToque } from '../nucleo/serie-escrita.js';
 import { ilustracionesCalentamiento } from '../nucleo/imagenes-calentamiento.js';
 import { IMAGENES, TECNICA } from './comun.js';
 import { faltaEnLaSemana } from '../nucleo/sesion-a-medias.js';
@@ -135,6 +136,7 @@ function faltaSemanaHtml(plan, f) {
   return r ? `<p class="aviso-semana pequeno" role="note">${esc(r.texto)}</p>` : '';
 }
 
+let ultimaMarca = null; // la última marca tocada, para no contar dos veces un doble toque (nucleo/serie-escrita.js)
 // Cada llegada desde el banco se anima una vez: repintar la pantalla con lo mismo no la repite.
 const volteados = new WeakSet();
 export function vistaHoy(ir, extra) {
@@ -962,6 +964,7 @@ function cabSesionHtml(dia) {
     <div class="cab-sesion-fila">
       <button type="button" class="cab-sesion-boton" data-minimizar aria-label="${corriendo ? 'Minimizar la sesión' : 'Volver a Entrenar'}">${icono('flecha', 'icono icono-abajo')}</button>
       <h1 class="cab-sesion-titulo"><button type="button" class="cab-sesion-menu" data-menu-sesion aria-haspopup="dialog" aria-label="${esc(`${dia.foco}: ajustar hoy, detalles y más`)}"><span>${esc(dia.foco)}</span>${icono('flecha', 'icono cab-sesion-chevron')}</button></h1>
+      <button type="button" class="cab-sesion-boton" data-coach-sesion aria-label="Preguntarle al Coach">${icono('chat')}</button>
       <button type="button" class="cab-sesion-boton" data-temporizador aria-label="Tiempo: ajustar la sesión o un temporizador" aria-haspopup="dialog">${icono('reloj')}</button>
       ${accion}
     </div>
@@ -1294,7 +1297,7 @@ function rescateHtml(dia) {
   const nombres = fuera.map(x => indice.porId.get(x.ejercicio_id)?.nombre || x.ejercicio_id);
   const lista = nombres.length < 2 ? nombres.join('') : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
   return `<div class="aviso ojo rescate-series" role="status"><p><strong>${total === 1 ? '1 serie anotada no se ve' : `${total} series anotadas no se ven`}</strong></p>
-    <p class="pequeno">${esc(lista)} ${nombres.length === 1 ? 'quedó' : 'quedaron'} fuera de la sesión al sincronizar. Siguen guardadas en este teléfono.</p>
+    <p class="pequeno">${esc(lista)} ${nombres.length === 1 ? 'quedó' : 'quedaron'} fuera de la sesión al traer tu cuenta. Siguen guardadas en este teléfono.</p>
     <button type="button" class="boton primario" data-rescatar-series>Traerlas de vuelta</button></div>`;
 }
 
@@ -1532,7 +1535,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   // descanso de trabajo está apagado, se calcula con el típico del ejercicio (nucleo/descanso-ejercicio.js).
   const nCal = filas.filter(x => tipoDe(x) === 'calentamiento').length, rCal = rangoDescansoCalentamiento(nCal, baseCalentamiento(desc, ej, e.prioridad));
   const descTexto = g && g.pos < g.total ? 'Sin descanso, sigue la superserie'
-    : `Descanso: ${desc ? largo(desc) : 'apagado'}${rCal && rCal[1] ? ` · calentamiento ${rCal[0] === rCal[1] ? largo(rCal[0]) : `${largo(rCal[0])} a ${largo(rCal[1])}`}` : ''}`;
+    : `Descanso ${desc ? relojTexto(desc) : 'apagado'}${rCal && rCal[1] ? ` · calentamiento ${rCal[0] === rCal[1] ? relojTexto(rCal[0]) : `${relojTexto(rCal[0])} a ${relojTexto(rCal[1])}`}` : ''}`;
   const nombre = e.nombre || ej?.nombre || id;
   return `<li class="ej tarjeta${g ? ` en-superserie ss-${g.letra}${g.pos === 1 ? ' ss-inicio' : ''}${g.pos === g.total ? ' ss-fin' : ''}` : ''}" id="ej-${id}" data-orden-id="${e.ejercicio_id || `i${k}`}"${g ? ` aria-label="${esc(nombre)}, superserie ${g.letra}, ejercicio ${g.pos} de ${g.total}"` : ''}>
     <div class="ej-cab">
@@ -1563,7 +1566,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     </div>
     ${nivel ? nivelHtml(id, nivel) : ''}
     ${conCierre ? cierreEjercicioHtml({ nombre: e.nombre || ej?.nombre || id, series: filas.filter(x => x.hecho && deTrabajo(tipoDe(x))).map(x => ({ ...comoUnaSerie(x), kg: visto(x.kg) })), porBrazo: brazos === 'uno', consejo: filas[ultimaHecha].consejo, estilo: ajuste('estiloCierre'), peso: !seg && !queEs, id }) : ''}
-    <div class="fila-agregar"><button type="button" class="boton agregar-serie" data-agregar="${id}">+ Agregar serie</button><button type="button" class="boton" data-agregar-despues="${e.ejercicio_id}">+ Agregar ejercicio aquí</button></div>
+    <div class="fila-agregar"><button type="button" class="boton agregar-serie" data-agregar="${id}">+ Agregar serie</button><button type="button" class="boton" data-agregar-despues="${e.ejercicio_id}" aria-label="${esc(`Agregar un ejercicio después de ${e.nombre || ej?.nombre || id}`)}">+ Agregar ejercicio</button></div>
 
   </li>`;
 }
@@ -2003,9 +2006,10 @@ function enlazar(ir, dia) {
     const { e, k } = ejercicioDe(id);
     const g = grupos(dia.ejercicios);
     const otros = dia.ejercicios.map((x, j) => ({ x, j })).filter(({ x, j }) => j !== k && x.ejercicio_id && !(g[k] && g[j]?.letra === g[k].letra));
+    const seRepite = E.plan.dias.some(x => x.plantilla && x.plantilla === dia.plantilla && x.fecha > f);
     abrirHoja({
       titulo: g[k] ? `Superserie ${g[k].letra}` : 'Hacer superserie',
-      nota: 'Dos o más ejercicios seguidos, sin descanso entre ellos: descansas al terminar la vuelta. Ahorra tiempo y va mejor con ejercicios que no usan los mismos músculos, como bíceps con tríceps o pecho con espalda.',
+      nota: `Dos o más ejercicios seguidos, sin descanso entre ellos: descansas al terminar la vuelta. Ahorra tiempo y va mejor con ejercicios que no usan los mismos músculos, como bíceps con tríceps o pecho con espalda.${seRepite ? ' Queda así también en las próximas semanas.' : ''}`,
       volver: b,
       opciones: [
         ...otros.map(({ x, j }) => ({ valor: String(j), letra: g[j] ? etiquetaSuperserie(g[j]) : '+', nombre: `${g[k] ? 'Sumar' : 'Con'} ${nombreDe(x)}` })),
@@ -2313,7 +2317,18 @@ function enlazar(ir, dia) {
     // Superserie, como el desplazamiento inteligente de Hevy: la pantalla baja sola al ejercicio que sigue.
     if (siguienteSS != null && ajuste('superserieSigue')) requestAnimationFrame(() => document.getElementById(`ej-${idDe(dia.ejercicios[siguienteSS], siguienteSS)}`)?.scrollIntoView({ block: 'start', behavior: sinMovimiento() ? 'auto' : 'smooth' }));
   }
-  raiz.querySelectorAll('[data-hecho]').forEach(b => b.onclick = () => marcarSerie(b.dataset.hecho, Number(b.dataset.i)));
+  raiz.querySelector('[data-coach-sesion]')?.addEventListener('click', () => ir('coach'));
+  raiz.querySelectorAll('[data-hecho]').forEach(b => b.onclick = () => {
+    const id = b.dataset.hecho, i = Number(b.dataset.i), clave = `${f}|${id}|${i}`, ahora = Date.now();
+    if (esMismoToque(ultimaMarca, clave, ahora)) return;
+    const campo = c => document.querySelector(`#vista-hoy input[data-ej="${CSS.escape(id)}"][data-i="${i}"][data-c="${c}"]`);
+    if (b.getAttribute('aria-pressed') !== 'true') {
+      const mal = errorEscrito(Object.fromEntries(['kg', 'reps', 'reps2', 'dist'].map(c => [c, campo(c)?.dataset.tiempo === undefined ? campo(c)?.value : ''])), numero);
+      if (mal) { avisar(mal.texto, 'ojo'); campo(mal.campo)?.focus(); return; }
+    }
+    ultimaMarca = { clave, t: ahora };
+    marcarSerie(id, i);
+  });
   // La máquina de hoy: queda en la nota de hoy y, al guardar, es la de la próxima vez (app/maquinas-ui.js).
   raiz.querySelectorAll('[data-maquina]').forEach(b => b.onclick = () => {
     const { e } = ejercicioDe(b.dataset.maquina);
@@ -2574,10 +2589,9 @@ function enlazar(ir, dia) {
     const nombre = nombreDe(e);
     // Queda fuera de los planes nuevos recién cuando se confirma el reemplazo (o si no hay con qué reemplazarlo).
     const prohibir = () => {
-      const r = R();
+      const r = R(), antes = structuredClone(r);
       r.prohibidos = [...new Set([...(r.prohibidos || []), e.ejercicio_id])];
-      guardar();
-      if (nube.conectado()) nube.guardarCuestionario(r).catch(() => {});
+      subirRespuestas(nube, { antes });
     };
     const alt = aplicarOpcion({ tipo: 'elegir_alternativa', fecha: f, ejercicio: e.ejercicio_id }, ctxNucleo());
     if (!alt.opciones?.length) { prohibir(); avisar(`${nombre} no vuelve a aparecer en tus planes nuevos. ${alt.texto}`); return; }
@@ -2845,6 +2859,7 @@ function enlazar(ir, dia) {
     const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     const duracion = { hora: anterior?.hora || (inicioDe(f) ? hhmm(inicioDe(f)) : null), minutos };
     // Con el cardio de hoy sin marcar se pregunta ahí mismo: antes se guardaba la sesión sin él y sin decir nada.
+    const errorAlGuardar = () => (duracion.minutos != null && errorDuracion(duracion.minutos)) || cardioSesion.leer().error || null;
     const cardioSesion = preguntaCardio({ texto: cardioHecho ? null : dia.cardio, marca: E.cardioHecho?.[f], sesiones: E.sesiones });
     abrirHoja({
       titulo: anterior ? 'Guardar de nuevo' : 'Guardar sesión', volver: b,
@@ -2854,7 +2869,7 @@ function enlazar(ir, dia) {
           <span><small>Volumen</small><strong class="num">${esc(volumenTexto(a.cifras.volumen))}</strong></span>
           <span><small>Series</small><strong class="num">${a.hechas}</strong></span>
         </div>
-        ${sinMarcar > 0 ? `<p class="aviso ojo pequeno">${sinMarcar === 1 ? 'Queda 1 serie sin marcar' : `Quedan ${sinMarcar} series sin marcar`}: la sesión se guarda igual, ${a.hechas === 0 ? 'con el cardio' : a.hechas === 1 ? 'con la serie marcada' : `con las ${a.hechas} series marcadas`}. ${sinMarcar === 1 ? 'Si la hiciste, vuelve y márcala.' : 'Si hiciste alguna, vuelve y márcala.'}</p>` : ''}
+        ${sinMarcar > 0 ? `<p class="aviso ojo pequeno">${sinMarcar === 1 ? 'Queda 1 serie sin marcar' : `Quedan ${sinMarcar} series sin marcar`}. ${a.hechas === 0 ? 'Se guarda solo el cardio.' : a.hechas === 1 ? 'Se guarda la que marcaste.' : `Se guardan las ${a.hechas} que marcaste.`}</p>` : ''}
         ${cardioSesion.html}
         <p class="pequeno suave guardar-cuando">${icono('calendario', 'icono icono-chico')} ${esc(mayuscula(cuando))}</p>
         ${camposDuracionHtml(duracion)}
@@ -2866,11 +2881,12 @@ function enlazar(ir, dia) {
         { valor: 'volver', icono: icono('flecha'), nombre: 'Volver a la sesión' },
         ...(anterior ? [] : [{ valor: 'descartar', icono: icono('basurero'), clase: 'quitar', nombre: 'Descartar sesión', peligro: true }]),
       ],
+      // Con algo mal escrito la hoja queda abierta: antes se cerraba sin guardar y se perdían el título y la nota.
+      sigue: v => v === 'guardar' && Boolean(errorAlGuardar()),
       alElegir: v => {
         if (v === 'guardar') {
-          if (duracion.minutos != null && errorDuracion(duracion.minutos)) { avisar(errorDuracion(duracion.minutos)); return; }
-          const { marca, error } = cardioSesion.leer();
-          if (error) { avisar(error); return; }
+          if (errorAlGuardar()) return avisar(errorAlGuardar(), 'ojo');
+          const { marca } = cardioSesion.leer();
           if (marca) (E.cardioHecho ||= {})[f] = marca;
           terminarSesion({ titulo: titulo.trim() || dia.foco, comentario: comentario.trim(), sensacion, minutos: duracion.minutos, horaInicio: duracion.hora });
         }

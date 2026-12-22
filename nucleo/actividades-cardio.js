@@ -72,6 +72,14 @@ export function cardioDeTexto(texto) {
   return m && !/^(intervalos|cardio)\b/i.test(m[1]) ? propio(limpiarActividad(m[1])) : null;
 }
 
+/** Las actividades que calzan con lo buscado en el banco: "baile", "spinning", "trotar no", "eliptica". Hasta 3. */
+export function buscarCardio(texto) {
+  const t = sinTildes(String(texto || '').trim());
+  if (t.length < 3) return [];
+  if (esEscalera(t)) return CARDIOS.filter(c => c.id === 'escaladora');
+  return CARDIOS.filter(c => sinTildes(c.nombre).split(/\s+/).some(p => p.startsWith(t)) || sinTildes(c.nombre).startsWith(t)).slice(0, 3);
+}
+
 /** Cómo se guarda en una serie: con el id del catálogo si lo tiene; si no, por el nombre. */
 export const serieDeCardio = c => ({ ejercicio_id: c && !c.sinId ? c.id : null, ejercicio_nombre: c?.propio ? MARCA + c.nombre : c?.nombre || 'Cardio' });
 

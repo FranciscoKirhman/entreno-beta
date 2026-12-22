@@ -5,8 +5,9 @@ import { firmaPerfil } from '../nucleo/firma-perfil.js';
 //    Lo básico que más cambia el plan va acá: días, tiempo, máquinas del lugar, zonas a priorizar, favoritos y salud.
 //  · Perfil (Más → Completar mi perfil): cada sección completa del cuestionario, para agregar lo adicional cuando
 //    se quiera. Nada es obligatorio; al cambiar algo, se ofrece aplicarlo al plan.
-import { C, E, guardar, R, esc, $, hoy, indice, numero, coma, chk, mostrarMensaje, IMAGENES } from './comun.js';
+import { C, E, guardar, R, esc, $, hoy, indice, numero, coma, chk, mostrarMensaje, avisar, IMAGENES } from './comun.js';
 import { abreTuSemana } from './tu-semana.js';
+import { numeroImposible } from '../nucleo/numero-posible.js';
 import { derivar, nivelDeclarado } from '../nucleo/derivar.js';
 import { tieneEquipo, nivelAlcanza } from '../nucleo/catalogo.js';
 import { buscarEjercicios } from '../nucleo/editar-sesion.js';
@@ -124,6 +125,10 @@ function textoDiasFirmes(r) {
   return n ? `${firmes} firmes y ${n} ${n === 1 ? 'opcional' : 'opcionales'}: tus sesiones no cambian, y si no vas a ${n === 1 ? 'esa' : 'esas'}, no ${n === 1 ? 'queda pendiente' : 'quedan pendientes'}.`
     : 'Todos firmes. Si alguno no es seguro, baja el número y queda como opcional.';
 }
+
+// Tocar de nuevo lo elegido no lo borra: quien vuelve atrás y lo toca para confirmar perdía sus días sin darse cuenta.
+const NO_SE_QUITAN = new Set(['objetivo_principal', 'tiempo_entrenando', 'dias_meta', 'dias_firmes', 'duracion_min']);
+let porAvanzar = 0, sinTocarHasta = 0; // el avance solo que viene, y hasta cuándo otro toque en Siguiente es el mismo toque
 
 function pasoSemana(r) {
   const dur = pregunta('duracion_min').opciones;
@@ -289,6 +294,15 @@ function enlazarRapido(ir, armarPlan) {
     entrarPaso($('rapido'), direccion);
     if (conTeclado) enfocarTitulo($('rapido'));
   };
+  // Elegir el objetivo o el nivel avanza solo. Quien además toca Siguiente, que queda en el mismo lugar, se saltaba el paso
+  // que sigue sin verlo (los días: "No elegiste cuántos: partimos con 3"). Ese toque cuenta como el mismo.
+  const avanzarSolo = () => { clearTimeout(porAvanzar); porAvanzar = setTimeout(() => { porAvanzar = 0; sinTocarHasta = Date.now() + 1200; avanzar(); }, 260); };
+  const tocoAvanzar = boton => {
+    if (Date.now() < sinTocarHasta) return;
+    sinTocarHasta = Date.now() + (porAvanzar ? 1200 : 400);
+    clearTimeout(porAvanzar); porAvanzar = 0;
+    avanzar(boton);
+  };
   const avanzar = boton => {
     const id = PASOS[pasoActual()];
     if (LISTO[id] && !LISTO[id](R())) return;
@@ -305,23 +319,23 @@ function enlazarRapido(ir, armarPlan) {
     if (!b) return;
     tocado = b;
     const d = b.dataset;
-    if (d.atras !== undefined) { E.paso = Math.max(0, pasoActual() - 1); guardar(); irAPaso(-1); return; }
-    if (d.saltar !== undefined || d.siguiente !== undefined) return avanzar(b);
-    if (d.asistente) { E.asistente = d.asistente; guardar(); repintar(); setTimeout(avanzar, 260); return; }
+    if (d.atras !== undefined) { clearTimeout(porAvanzar); porAvanzar = 0; E.paso = Math.max(0, pasoActual() - 1); guardar(); irAPaso(-1); return; }
+    if (d.saltar !== undefined || d.siguiente !== undefined) return tocoAvanzar(b);
+    if (d.asistente) { E.asistente = d.asistente; guardar(); repintar(); avanzarSolo(); return; }
     if (d.avatar !== undefined && avatarValido(d.avatar)) {
       E.avatar = d.avatar; guardar(); repintar();
       restaurarSelectorAvatar($('rapido'), d.avatar); return;
     }
     if (d.set) {
       const v = d.bool !== undefined ? d.v === 'true' : d.num !== undefined ? Number(d.v) : d.v;
-      r[d.set] = r[d.set] === v && d.set !== 'objetivo_principal' && d.set !== 'tiempo_entrenando' ? undefined : v;
+      r[d.set] = r[d.set] === v && !NO_SE_QUITAN.has(d.set) ? undefined : v;
       if (d.set === 'tiempo_entrenando' && !['2_5a', 'mas_5a'].includes(v)) delete r.constancia;
       guardar();
       // Avance solo: el objetivo y el nivel, si no tienen una pregunta que sigue.
       const auto = (d.set === 'objetivo_principal' && !SIGUE_OBJETIVO.includes(v)) || (d.set === 'tiempo_entrenando' && NIVEL_DE_TIEMPO[v])
         || (d.set === 'constancia') || (d.set === 'prioridad_recomposicion') || (d.set === 'pausa_meses');
       repintar();
-      if (auto) setTimeout(avanzar, 260);
+      if (auto) avanzarSolo();
       return;
     }
     if (d.toggle) {
@@ -566,6 +580,9 @@ function alCambiar(ev, estructural, repintar) {
     else l[el.dataset.c] = valor;
     r[pid] = lista.map((x, j) => (j === i ? l : x));
   } else {
+    // Un número imposible (estatura negativa, en metros) avisa y deja lo que había.
+    const imposible = el.dataset.num !== undefined && numeroImposible(pregunta(pid), valor);
+    if (imposible) { avisar(imposible, 'ojo'); el.value = coma(r[pid]); return; }
     r[pid] = valor;
     reestructura = el.type === 'radio';
   }

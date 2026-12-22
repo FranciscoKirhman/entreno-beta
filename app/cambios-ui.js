@@ -42,7 +42,7 @@ export async function seguir(r, { titulo, alCambiar, volver = null }) {
   const ultimas = ultimasDelUsuario();
   abrirHoja({
     titulo: r.titulo || (confirma ? '¿Lo cambio?' : titulo),
-    nota: r.texto,
+    nota: confirma && !r.titulo ? r.texto?.replace(/\s*¿Lo cambio\?$/, '') : r.texto, // el título ya lo pregunta
     // Cómo quedaría la semana, día por día, con lo que cambia.
     contenido: r.semana?.length ? `<ul class="semana-chat">${r.semana.map(d => `<li class="${d.libre ? 'libre' : d.cambio ? 'cambia' : ''}"><span class="num">${esc(fechaCorta(d.fecha))}</span><strong>${esc(d.foco)}</strong>${d.cambio ? `<small>${esc(d.cambio)}</small>` : ''}</li>`).join('')}</ul>` : '',
     volver,
@@ -95,7 +95,7 @@ export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } =
     opciones: [
       ...opciones.map((o, i) => ({ valor: String(i), imagen: o.ejercicios?.[0]?.ejercicio_id ? srcMiniatura(o.ejercicios[0].ejercicio_id) : null, icono: icono('pesa'), nombre: mayuscula(nombreSimple(o.foco)),
         detalle: o.tipo === 'recuperar' ? `Quedó pendiente del ${fechaEnPalabras(o.fecha)}${o.corridas?.length ? `. ${mayuscula(nombreSimple(o.corridas[0].foco))} pasa al ${fechaEnPalabras(o.corridas[0].a)}` : ''}`
-          : conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasa al ${fechaEnPalabras(o.fecha)}` : `Estaba para el ${fechaEnPalabras(o.fecha)}` })),
+          : conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasa al ${fechaEnPalabras(o.fecha)}` : `Adelantas la del ${fechaEnPalabras(o.fecha)}` })),
       ...(alVacia ? [{ valor: 'vacia', icono: icono('mas'), nombre: 'Sesión vacía', detalle: 'Eliges los ejercicios tú' }] : []),
     ],
     alElegir: async v => {

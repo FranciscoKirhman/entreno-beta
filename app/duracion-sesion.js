@@ -30,6 +30,7 @@ export function editarDuracionGuardada(sesion, { volver = null, alCambiar } = {}
     nota: 'Si apretaste Empezar tarde o terminaste después, corrige aquí cuándo empezaste y cuánto duró.',
     contenido: camposDuracionHtml(estado),
     opciones: [{ valor: 'guardar', icono: icono('visto'), clase: 'confirmar', nombre: 'Guardar' }],
+    sigue: v => v === 'guardar' && Boolean(errorDuracion(estado.minutos)), // mal escrita, la hoja queda abierta para corregirla
     alElegir: async v => {
       if (v !== 'guardar') return;
       const error = errorDuracion(estado.minutos);

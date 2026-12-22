@@ -16,6 +16,11 @@ const promedio = xs => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / 
 // esfuerzo, para que la IA no las lea como una baja de rendimiento. Se reconocen por el título (las de Hevy) o porque
 // ese día del plan es de descarga: las anotadas en Entreno se titulan con el foco del día ("Torso A").
 const tituloDescarga = s => /^descarga\b/i.test(String(s.titulo || s.foco || '').trim());
+/** Dice si una sesión fue de descarga: por su título o porque ese día del plan lo es. La usa también el panel del entrenador. */
+export function reconocerDescarga(plan) {
+  const fechas = new Set((plan?.dias || []).filter(d => (plan.semana_descarga && d.semana === plan.semana_descarga) || d.racional === TEXTO_DESCARGA || tituloDescarga(d)).map(d => d.fecha));
+  return s => tituloDescarga(s) || fechas.has(fechaDe(s));
+}
 const rpeDe = x => (x.rpe != null ? Number(x.rpe) : x.rir != null ? 10 - Number(x.rir) : null);
 
 /**
@@ -28,8 +33,7 @@ const rpeDe = x => (x.rpe != null ? Number(x.rpe) : x.rir != null ? 10 - Number(
 export function contextoIA({ historial = [], sensaciones = {}, checkins = [], notas = [], comentarios = [], indice, hoy, respuestas = {}, plan = null }) {
   const nombre = id => indice?.porId.get(id)?.nombre || id;
   const diasPlan = plan?.dias || [];
-  const fechasDescarga = new Set(diasPlan.filter(d => (plan.semana_descarga && d.semana === plan.semana_descarga) || d.racional === TEXTO_DESCARGA || tituloDescarga(d)).map(d => d.fecha));
-  const esDescarga = s => tituloDescarga(s) || fechasDescarga.has(fechaDe(s));
+  const esDescarga = reconocerDescarga(plan);
   // La reserva que pedía el plan ese día: una serie al fallo que el plan pedía (semana 3 de aislados) no es un exceso.
   const rirPlan = new Map(diasPlan.flatMap(d => (d.ejercicios || []).map(e => [`${d.fecha}|${e.ejercicio_id}`, e.rir])));
   const sesiones = [...historial].sort((a, b) => fechaDe(b).localeCompare(fechaDe(a)));

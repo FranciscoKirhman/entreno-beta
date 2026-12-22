@@ -11,7 +11,7 @@ import { ritmoHoy } from './ritmo.js';
 //      diciembre de 2026: "los menús son un despelote, hay cosas repetidas"). Progreso está en Perfil.
 // Nada cambia el plan sin que la persona lo vea antes (AGENTS.md, regla 10): las prioridades muestran cómo queda y el
 // siguiente ciclo guarda un borrador que se aplica al armar el bloque (nucleo/ciclo-siguiente.js).
-import { E, R, D, C, guardar, esc, $, hoy, indice, fechaCorta, cambiarPlan, avisar, mostrarMensaje, peso, ctxNucleo } from './comun.js';
+import { E, R, D, C, guardar, esc, $, hoy, indice, fechaCorta, cambiarPlan, avisar, mostrarMensaje, peso, ctxNucleo, subirRespuestas } from './comun.js';
 import { semanaPorMusculo } from '../nucleo/volumen-semana.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { NOMBRE_MUSCULO, mayuscula } from './musculos.js';
@@ -41,6 +41,7 @@ import { abrirHoja } from './hoja.js';
 import { abrirMusculosPrimero } from './musculos-primero.js';
 import { vistaTuSemana, tarjetaTuSemanaHtml, configurarTuSemana, cambiarQueEntrenas, zonaDelDia } from './tu-semana.js';
 import { importarHtml, enlazarImportar } from './importar-plan-ui.js';
+import { vistaValidacion } from './validacion.js';
 import { seguir, elegirDiaPara } from './cambios-ui.js';
 import { enlazarOrdenSesiones } from './ordenar-sesiones.js';
 import { ordenarSesiones } from '../nucleo/arrastre-semana.js';
@@ -101,6 +102,7 @@ export function vistaMiPlan(ir, extra = {}) {
   // Músculos primero ya no es una pantalla: un enlace viejo abre la hoja sobre Ajustes del plan.
   if (panel === 'prioridades') { vistaSub(ir, 'ajustes'); return abrirPrioridades(null, { alTerminar: () => vistaSub(ir, 'ajustes') }); }
   if (panel === 'importar') return vistaImportar(ir);
+  if (panel === 'validacion') return vistaValidacion(ir);
   if (panel === 'tu-semana') return vistaTuSemana(ir, { desde: extra?.desde });
   if (panel === 'ciclo') return vistaCiclo(ir);
   if (panel === 'entrenador') return vistaAceptarEntrenador(ir);
@@ -391,8 +393,7 @@ function resultadosHtml(valor, lista, accion) {
 }
 
 function guardarRespuestas(nuevas) {
-  E.respuestas = nuevas; guardar();
-  if (nube.conectado()) nube.guardarCuestionario(structuredClone(R())).catch(() => {});
+  E.respuestas = nuevas; subirRespuestas(nube);
 }
 
 function enlazarEjercicios(repintar) {
@@ -461,6 +462,10 @@ function ajustesHtml() {
     ${fila('importar', 'bajar', 'Importar un plan que ya tengo')}
     ${fila('rehacer', 'cambiar', 'Rehacer el plan con mis respuestas', 'Sigue tu semana; lo registrado no cambia')}
   </div>
+  <h2 class="titulo-seccion">Más</h2>
+  <div class="mp-lista">
+    ${fila('validacion', 'libro', 'Validación', 'Cómo decide Entreno y en qué estudios se basa')}
+  </div>
   <div id="mp-compartido"></div>`;
 }
 
@@ -484,6 +489,7 @@ function enlazarAjustes(ir, raiz) {
     if (v === 'ciclo' || v === 'cuidados') return ir('miplan', { panel: v });
     if (v === 'deshacer') return abrirCambiosPlan(b, { alCambiar: () => vistaMiPlan(ir) });
     if (v === 'importar') return ir('miplan', { panel: 'importar' });
+    if (v === 'validacion') return ir('miplan', { panel: 'validacion' });
     if (v === 'rehacer') return abrirHoja({
       titulo: '¿Rehago el plan?', volver: b,
       nota: `Se arma de nuevo con tus respuestas${borradorCiclo(R()) ? ' y lo que elegiste para el siguiente ciclo' : ''}, desde el próximo lunes. Sigues en la semana en que vas. Lo que ya registraste no cambia, y puedes deshacerlo.`,

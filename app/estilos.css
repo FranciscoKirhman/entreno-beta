@@ -42,6 +42,7 @@ input[type=file]{max-width:100%;font-size:14px}
 .barra:not(:has(#modo:not([hidden]), #campana:not([hidden]))){display:none}
 /* Campanita de sincronización: a la derecha de la barra, con punto rojo si algo falló y no se ha mirado. */
 .barra:has(#campana:not([hidden])){min-height:calc(env(safe-area-inset-top,0px) + 34px)}
+.campana::after{content:"";position:absolute;inset:-7px}
 .campana{position:absolute;right:10px;bottom:2px;width:30px;height:30px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--ink-muted);cursor:pointer}
 .campana svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .campana-punto{position:absolute;top:3px;right:4px;width:9px;height:9px;border-radius:50%;background:var(--critical);box-shadow:0 0 0 2px var(--bg)}
@@ -53,8 +54,28 @@ input[type=file]{max-width:100%;font-size:14px}
 .campana-lista li.reciente.problema{background:var(--critical-soft)}
 .campana-lista li .pequeno{color:var(--ink-muted)}
 .campana-cola{margin:0 0 12px}
-.campana-ahora{width:100%;margin:0 0 14px}
-.campana-cola+.campana-ahora{margin-top:12px}
+/* Cómo está la cuenta, igual en Perfil, Cuenta y la campanita (app/estado-cuenta.js). */
+.cuenta-estado{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:14px 16px;margin:0 0 14px;border-radius:14px;background:var(--surface)}
+.tarjeta .cuenta-estado{padding:12px 14px;background:var(--bg)}
+.mas-perfil+.cuenta-estado{margin-top:12px}
+.cuenta-estado-icono{flex:0 0 32px;height:32px;display:grid;place-items:center;border-radius:50%;background:var(--good-soft);color:var(--good)}
+.cuenta-estado-icono svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cuenta-estado[data-clave=falta] .cuenta-estado-icono{background:var(--warning-soft);color:var(--warning)}
+.cuenta-estado[data-clave=guardando] .cuenta-estado-icono{background:var(--accent-soft);color:var(--accent)}
+.cuenta-estado[data-clave=guardando] svg{animation:cuenta-gira 1.1s linear infinite}
+@keyframes cuenta-gira{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.cuenta-estado[data-clave=guardando] svg{animation:none}}
+.cuenta-estado-texto{flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.cuenta-estado-texto strong{font-weight:600}
+.cuenta-estado-texto small{font-size:14px;line-height:1.4;color:var(--ink-muted)}
+.cuenta-estado .boton{flex:1 1 100%;margin:0}
+.cuenta-avanzadas{margin-top:16px;border-top:1px solid var(--line)}
+.cuenta-avanzadas summary{min-height:48px;display:flex;align-items:center;cursor:pointer;color:var(--ink-muted);list-style:none}
+.cuenta-avanzadas summary::-webkit-details-marker{display:none}
+.cuenta-avanzadas summary::after{content:"›";margin-left:auto;font-size:20px;transition:transform .15s}
+.cuenta-avanzadas[open] summary::after{transform:rotate(90deg)}
+.cuenta-avanzadas .boton{width:100%;margin:0 0 8px}
+#borrar-cuenta{color:var(--critical)}
 .campana-vacia{text-align:center;color:var(--ink-muted);margin:0 0 14px}
 .marca{display:none}
 .demo{font:600 12px/1 var(--f-texto);color:var(--ink-muted);background:var(--fill);padding:5px 10px;border-radius:999px;min-width:0;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -126,7 +147,7 @@ textarea{min-height:90px;resize:vertical}
 .ejercicios .nombre{font-weight:500}
 .ejercicios .presc{font-size:14px;color:var(--ink-muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .ejercicios .detalle{grid-column:1 / -1;font-size:12.5px;color:var(--ink-muted)}
-details.extra summary{cursor:pointer;color:var(--ink-muted);font-size:13px;margin-top:8px}
+details.extra summary{cursor:pointer;color:var(--ink-muted);font-size:14px;margin-top:0;padding-block:12px}
 .panel{background:var(--surface-2);border-radius:10px;padding:12px;margin-top:10px;display:flex;flex-direction:column;gap:8px}
 pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--fill);border:0;border-radius:10px;padding:10px;font:12.5px/1.5 ui-monospace,Menlo,monospace;max-height:260px;overflow:auto}
 .cargando{color:var(--ink-muted)}
@@ -355,7 +376,7 @@ body.con-descanso main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 170
 .fila-unidad{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
 .segmentos{display:inline-flex;padding:2px;border:0;border-radius:10px;background:var(--fill)}
 .segmentos button{min-width:72px;min-height:40px;border:0;border-radius:9px;background:none;font-weight:500;cursor:pointer}
-.segmentos button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.segmentos button:is([aria-pressed="true"],[aria-selected="true"]){background:var(--accent);color:var(--accent-ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
 
 /* Conexiones con otras apps */
 .conexiones{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
@@ -429,7 +450,7 @@ body.con-descanso main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 170
 .pasos-rapido{flex:1;display:flex;gap:4px}
 .pasos-rapido i{flex:1;height:5px;border-radius:5px;background:var(--fill)}
 .pasos-rapido i.hecho,.pasos-rapido i.actual{background:var(--accent)}
-.saltar{white-space:nowrap}
+.saltar{white-space:nowrap;min-height:44px;padding:0 8px;margin-right:-8px}
 .paso-n{margin:0}
 .sub-rapido{color:var(--ink-muted);margin:0 0 16px}
 .grid-opciones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -614,7 +635,9 @@ input[type=search]{margin:6px 0 8px}
 .boton-icono{width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--accent);cursor:pointer}
 .boton-icono:active{background:var(--fill)}
 .boton-icono .icono{vertical-align:0}
-.miniatura{display:block;width:48px;height:48px;border-radius:12px;object-fit:cover;background:var(--surface-2)}
+/* Fondo claro también en modo oscuro: las máquinas son negras y ahí no se reconocían. */
+.miniatura{display:block;width:48px;height:48px;border-radius:12px;object-fit:cover;background:#F2F2F5}
+.miniatura.sin-imagen{background:var(--surface-2)}
 .miniatura.maquina{object-fit:contain;padding:4px;background:var(--fondo-icono)}
 .ej.tarjeta > .pequeno.suave{margin:8px 0 0}
 .tabla-series{margin-top:10px;display:flex;flex-direction:column;gap:4px}
@@ -953,7 +976,8 @@ span.ej-semana{cursor:default}
 .opcion-inicio .pequeno{color:var(--ink-muted)}
 .opcion-accion{margin-top:6px;color:var(--accent);font-weight:600}
 .opcion-minis{display:flex;gap:6px;margin-bottom:4px}
-.inicio-otros{display:flex;flex-wrap:wrap;gap:4px 18px}
+.inicio-otros{display:flex;flex-wrap:wrap;gap:0 18px}
+.inicio-otros .enlace{min-height:44px}
 .inicio-sub{margin:22px 0 0;font:600 17px/1.3 var(--f-titulo)}
 .cuenta-proveedores{display:grid;gap:8px;margin:8px 0}
 .cuenta-proveedores:empty{display:none}
@@ -986,6 +1010,11 @@ span.ej-semana{cursor:default}
 .ficha-animacion svg,.paso-animacion svg{display:block;width:100%;height:100%}
 .paso-animacion{width:min(100%,240px);aspect-ratio:1;margin:8px 0;background:var(--bg)}
 .paso-animacion{--fig-borde:var(--bg)}
+/* La ilustración en movimiento: una tira de cuatro cuadros, sobre blanco como las demás ilustraciones. */
+.ficha-animacion.con-tira{background:#FFFFFF}
+.tira{position:absolute;inset:0;background:center/100% no-repeat}
+.tira i{position:absolute;inset:0;background-size:400% 100%;background-repeat:no-repeat}
+.tira i+i{opacity:0}
 /* Figura anatómica (app/figura-anatomica.js de lado y app/figura-anatomica-frente.js de frente): cuerpo gris con los músculos a la vista. En rojo, los
    músculos principales del ejercicio según el catálogo, y en rojo claro los secundarios. No mide activación. */
 :root{
@@ -1335,15 +1364,13 @@ body.en-sesion.con-descanso #barra-deshacer{bottom:calc(env(safe-area-inset-bott
 .barra{min-height:44px}
 .ir-perfil{position:absolute;right:12px;bottom:4px;width:40px;height:40px;border:0;border-radius:50%;background:var(--surface-2);color:var(--ink-muted);display:grid;place-items:center;cursor:pointer}
 .ir-perfil::after{content:"";position:absolute;inset:-4px}
+/* Con cuenta, la campana va a la izquierda del botón de perfil: quedaba encima y le tapaba la mitad (22 de diciembre). */
+.barra:has(#ir-perfil:not([hidden])) .campana{right:60px;bottom:9px}
+.barra:has(#ir-perfil:not([hidden])):has(#campana:not([hidden])){min-height:calc(env(safe-area-inset-top,0px) + 48px)}
+.barra:has(#ir-perfil:not([hidden])):has(#campana:not([hidden])) #modo{max-width:calc(100% - 180px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ir-perfil svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .ir-perfil svg circle{fill:currentColor;stroke:none}
 .ir-perfil[aria-current="true"]{background:var(--accent-soft);color:var(--accent)}
-/* El Coach en la sesión (40): sin pestañas a la vista, queda en un botón flotante. */
-/* A la izquierda: a la derecha tapaba el visto de las series, que es lo que más se toca (21 de diciembre de 2026). */
-.coach-flotante{display:none;position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);z-index:7;width:52px;height:52px;border:0;border-radius:50%;background:var(--surface);color:var(--accent);box-shadow:0 4px 16px rgba(0,0,0,.18);place-items:center;cursor:pointer}
-.coach-flotante svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
-body.en-sesion:has(#vista-hoy) .coach-flotante{display:grid}
-body.en-sesion.con-descanso .coach-flotante{bottom:calc(env(safe-area-inset-bottom,0px) + 190px)}
 body:has(#hoja) .coach-flotante,body:has(#barra-deshacer.visible) .coach-flotante{opacity:0;pointer-events:none}
 
 /* Músculos primero (alternativas 56 y 48, 18 de diciembre de 2026): la hoja de Plan y Siguiente ciclo (app/musculos-primero.js). */
@@ -1405,3 +1432,43 @@ body:has(#hoja) .coach-flotante,body:has(#barra-deshacer.visible) .coach-flotant
 .ts-pills button[aria-pressed="true"]{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);font-weight:600}
 .ts-barra{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:5;padding:10px 16px;background:var(--bg)}
 .ts-barra .boton{width:100%;max-width:560px;margin:0 auto;display:block}
+
+/* Validación (app/validacion.js): cómo decide Entreno y en qué estudios se basa. */
+.val .val-resumen strong{display:block;font-size:17px}
+.val-barra{display:flex;height:10px;border-radius:6px;overflow:hidden;margin:10px 0 6px;background:var(--fill)}
+.val-barra i{display:block;height:100%}
+.val-niveles summary{color:var(--accent);min-height:44px;display:flex;align-items:center;cursor:pointer}
+.val-niveles dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 4px}
+.val-niveles dt{font-weight:700}.val-niveles dd{margin:0}
+.val-vistas{margin:14px 0 6px;display:flex}
+.val-vistas button{flex:1}
+.val-vistas button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.val-etapa .titulo-seccion{margin-bottom:2px}
+.val-flujo{list-style:none;counter-reset:paso;margin:8px 0 0;padding:0}
+.val-flujo li{counter-increment:paso;position:relative;padding:0 0 14px 40px}
+.val-flujo li::before{content:counter(paso);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:13px;font-weight:700}
+.val-flujo li:not(:last-child)::after{content:"";position:absolute;left:13px;top:30px;bottom:2px;width:2px;background:var(--line)}
+.val-flujo p{margin:3px 0 6px}
+.val-enlaces{display:flex;flex-wrap:wrap;gap:6px}
+.val-chip{display:inline-flex;align-items:center;min-height:36px;gap:5px;padding:6px 11px;border:0;font-size:13px;line-height:1.3;color:var(--ink);text-align:left;white-space:normal;cursor:pointer}
+.val-estado{display:inline-flex;gap:4px;align-items:center;font-size:13px;font-weight:600;padding:3px 9px;border-radius:999px}
+.val-validado.val-estado,.val-chip.val-validado span{color:var(--good)}.val-validado.val-estado{background:var(--good-soft)}
+.val-parcial.val-estado,.val-chip.val-parcial span{color:var(--warning)}.val-parcial.val-estado{background:var(--warning-soft)}
+.val-sin_estudios.val-estado,.val-chip.val-sin_estudios span{color:var(--ink-muted)}.val-sin_estudios.val-estado{background:var(--fill)}
+.val-nivel{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--fill)}
+.val-marcas{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.val-decision h3{margin:0;font-size:17px;line-height:1.25}
+.val-decision dl{margin:0}.val-decision dt{font-size:13px;font-weight:600;color:var(--ink-muted);margin-top:10px}.val-decision dd{margin:2px 0 0}
+.val-papers{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--line)}
+.val-papers li a{display:block;padding:10px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.val-papers li:last-child a{border-bottom:0}
+.val-papers strong,.val-papers span,.val-papers em{display:block}
+.val-papers strong{font-size:14px}.val-papers span{font-size:14px;color:var(--ink-muted)}.val-papers em{font-style:normal;font-size:13px;color:var(--accent)}
+.val-papers .retractado strong{text-decoration:line-through}
+.val-hace{background:var(--accent-soft)}.val-hace h2{font-size:13px;color:var(--accent);margin:0 0 4px}.val-hace p{margin:0}
+.val-num{width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;flex:none}
+.val-siguiente{width:100%;justify-content:space-between;margin-top:6px}
+.val-paso{margin:4px 0 0}
+#vista-miplan.val .val-etapa .titulo-seccion{font:700 20px/1.25 var(--f-titulo);color:var(--ink);margin:26px 0 2px}
+/* El título de Tu semana parte arriba de su tarjeta, como los demás. */
+#semana-alumno{margin-top:0}

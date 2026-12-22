@@ -53,7 +53,7 @@ export function enlazarPropuestas(raiz, repintar) {
           E.retirados = retiradosAlCambiar(anterior, E.plan, { registro: E.registro, sesiones: E.sesiones, retirados: E.retirados || {} });
           guardar();
         }
-        if (listo) aviso = E.chatPorTraer ? 'Aceptado. Falta traerlo a este teléfono: sincroniza cuando tengas señal.' : 'Listo, tu plan quedó cambiado.';
+        if (listo) aviso = E.chatPorTraer ? 'Aceptado. Llega solo a este teléfono cuando haya señal.' : 'Listo, tu plan quedó cambiado.';
       } else {
         await nube.descartarPropuestaIA(id);
         if (E === estado) {

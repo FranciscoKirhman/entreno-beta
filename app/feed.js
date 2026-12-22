@@ -1,5 +1,5 @@
 import { responderSalud } from '../nucleo/preguntas-seguimiento.js';
-import { E, R, hoy, indice, esc, guardar, fechaCorta, peso, ctxNucleo, cambiarPlan, avisar } from './comun.js';
+import { E, R, hoy, indice, esc, guardar, fechaCorta, peso, ctxNucleo, cambiarPlan, avisar, subirRespuestas } from './comun.js';
 import { armarFeed, verTarjeta, seleccionarTarjetasFeed } from '../nucleo/feed.js';
 import { efectoPregunta, responderPregunta } from '../nucleo/preguntas-coach.js';
 import { aplicarOpcion } from '../nucleo/coach.js';
@@ -92,11 +92,7 @@ async function guardarRespuesta(p, o, efecto, original) {
   if (p.salud) { E.saludFeed = responderSalud(E.saludFeed, p, o, hoy()); datoCambiado('seguimiento_molestias'); return; }
   if (efecto.respuestas) E.respuestas = efecto.respuestas;
   E.respuestas = responderPregunta(R(), p, o, hoy());
-  guardar();
-  if (nube.conectado()) {
-    try { await nube.guardarCuestionario(structuredClone(R())); }
-    catch { avisar('Tu respuesta quedó en este teléfono. No pude subirla a la cuenta; revisa la conexión antes de cambiar de equipo.'); }
-  }
+  if (!await subirRespuestas(nube) && E === original) avisar('Tu respuesta quedó en este teléfono. Se sube sola a tu cuenta cuando haya señal.');
 }
 function responder(t, opcion, volver, repintar, ir) {
   const original = E, p = t.pregunta, ctx = contexto(), efecto = efectoPregunta(p, opcion, ctx);

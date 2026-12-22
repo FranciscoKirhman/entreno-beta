@@ -23,6 +23,8 @@ import { retiradosAlCambiar } from '../nucleo/series-retiradas.js';
 import { baseParaGuardar } from '../nucleo/base-plan.js';
 import { anotarReemplazo } from '../nucleo/reemplazos-fijos.js';
 import { anotarOrden } from '../nucleo/orden-fijo.js';
+import { firmaAlPreferir, respuestasSubidas } from '../nucleo/respuestas-cuenta.js';
+import { FALTA_CHAT, faltaSenal } from '../nucleo/estado-cuenta.js';
 import { tocaAvisoGuardado, textoAvisoGuardado, ESPERA_AVISO_GUARDADO_MS } from '../nucleo/aviso-guardado.js';
 
 // La portada de la versión de prueba ya pidió estos archivos (herramientas/beta.mjs, precargas): se usa esa respuesta.
@@ -40,7 +42,9 @@ anotarApertura('contenido');
 // Se carga aparte (asegurarExtras), no al abrir la app: pesa 200 KB. Al abrir solo si ya usaste alguno.
 export const EXTRAS = [];
 export const indice = crearIndice(catalogo);
-let cargaExtras = null;
+let cargaExtras = null, cargaMaquinas = null;
+/** Las máquinas del gimnasio y sus ejercicios (nucleo/maquinas-foto.js): se piden al abrir "Por foto de la máquina". */
+export function asegurarMaquinas() { return (cargaMaquinas ||= cargar('../contenido/maquinas.json').then(d => d.maquinas).catch(e => { cargaMaquinas = null; throw e; })); }
 /** Carga el banco ampliado una vez y lo suma al índice (sin pisar nombres del catálogo revisado). */
 export function asegurarExtras() {
   return (cargaExtras ||= cargar('../contenido/ejercicios-extra.json').then(d => {
@@ -323,7 +327,7 @@ export function cuentaVaciaParaTraslado() {
     && !Object.keys(E.notasFijas || {}).length && !E.ejerciciosPropios?.length && !E.medidas?.length;
 }
 export function traerPerfilLocal(usuario) {
-  if (!cuentaRecuperada(usuario)) throw new Error('Recupera primero los datos de esta cuenta con Sincronizar ahora.');
+  if (!cuentaRecuperada(usuario)) throw new Error('Primero hay que revisar qué tiene tu cuenta: Perfil, Cuenta.');
   if (CLAVE === CLAVE_PERSONAL || !cuentaVaciaParaTraslado()) throw new Error('La cuenta debe estar vacía para copiar el perfil local.');
   const d = JSON.parse(localStorage.getItem(CLAVE_PERSONAL) || '{}');
   const revision = revisarTrasladoCuenta(d, hoy());
@@ -452,22 +456,20 @@ export const alGuardarPlanCuenta = new Set();
  */
 export function recordarReemplazo(fijo, nube) {
   if (!fijo?.de || !fijo?.a || !E.respuestas) return;
-  const nuevas = anotarReemplazo(E.respuestas, fijo.de, fijo.a);
-  if (nuevas === E.respuestas) return;
-  E.respuestas = nuevas; guardar();
-  if (nube?.conectado?.()) nube.guardarCuestionario(structuredClone(nuevas)).catch(() => {});
+  const antes = E.respuestas, nuevas = anotarReemplazo(antes, fijo.de, fijo.a);
+  if (nuevas === antes) return;
+  E.respuestas = nuevas; subirRespuestas(nube, { antes });
 }
 /** Guarda el cardio fijado "desde hoy, siempre" (o lo quita con null) para que los planes nuevos lo mantengan. */
 export function recordarCardioFijo(fijo, nube) {
   if (!E.respuestas || fijo === undefined) return;
-  const { cardio_fijo: _, ...resto } = E.respuestas;
-  E.respuestas = fijo ? { ...resto, cardio_fijo: fijo } : resto; guardar();
-  if (nube?.conectado?.()) nube.guardarCuestionario(structuredClone(E.respuestas)).catch(() => {});
+  const antes = E.respuestas, { cardio_fijo: _, ...resto } = antes;
+  E.respuestas = fijo ? { ...resto, cardio_fijo: fijo } : resto; subirRespuestas(nube, { antes });
 }
 export async function cambiarPlan(plan, mensaje, nube) {
   const estado = E, usuario = nube?.usuarioId?.();
   if (E.chatPorTraer) {
-    const aviso = 'Sincroniza los cambios del chat antes de modificar el plan.';
+    const aviso = FALTA_CHAT;
     E.mensaje = aviso; guardar();
     for (const fn of alGuardarPlanCuenta) fn({ bloqueado: aviso });
     return aviso;
@@ -508,13 +510,13 @@ export async function cambiarPlan(plan, mensaje, nube) {
     // El plan cambió en la cuenta: no es un rechazo del plan. Queda pendiente y la sincronización lo resuelve mostrando
     // cuál queda (app/app.js), sin cambiarle la sesión a media serie.
     if (e.status === 409 && e.datos?.conflicto) {
-      const aviso = 'Tu plan cambió en tu cuenta. El cambio quedó en este teléfono; al sincronizar te digo cuál queda.';
+      const aviso = 'Tu plan cambió desde otro teléfono. Lo que hiciste quedó guardado aquí, y al revisar tu cuenta te digo cuál queda.';
       E.mensaje = aviso; E.planPendiente = structuredClone(plan); guardar();
       for (const fn of alGuardarPlanCuenta) fn({ sinSenal: aviso });
       return aviso;
     }
     const motivo = e.datos?.errores?.map(x => x.mensaje).join(' ') || e.message;
-    const aviso = `Se cambió en este teléfono, pero el servidor no lo aceptó: ${motivo}`;
+    const aviso = faltaSenal(e) ? 'Listo en este teléfono. Se guarda solo en tu cuenta cuando haya señal.' : `Se cambió en este teléfono, pero tu cuenta no lo aceptó: ${motivo}`;
     E.mensaje = aviso; guardar();
     E.planPendiente = structuredClone(plan);
     // Con respuesta del servidor es un rechazo; sin respuesta, falta de señal (se sube al sincronizar).
@@ -601,8 +603,29 @@ export const cuentaAlDia = () => cuentaConDatos() && !(E.pendientes || []).lengt
 /** El orden "siempre así" de un día queda en las respuestas (nucleo/orden-fijo.js) y en la cuenta: lo usan los planes nuevos. */
 export function recordarOrden(plantilla, ids, nube) {
   if (!E.respuestas) return;
-  const nuevas = anotarOrden(E.respuestas, plantilla, ids);
-  if (nuevas === E.respuestas) return;
-  E.respuestas = nuevas; guardar();
-  if (nube?.conectado?.()) nube.guardarCuestionario(structuredClone(nuevas)).catch(() => {});
+  const antes = E.respuestas, nuevas = anotarOrden(antes, plantilla, ids);
+  if (nuevas === antes) return;
+  E.respuestas = nuevas; subirRespuestas(nube, { antes });
+}
+
+/**
+ * Las respuestas cambiaron: se guardan aquí y van a la cuenta. Si no llegan (sin señal o un error), quedan marcadas y
+ * suben primero en la próxima sincronización, así las viejas de la cuenta no las borran (nucleo/respuestas-cuenta.js).
+ * `antes`: las respuestas de antes, solo cuando el plan ya cumple lo nuevo; así el Perfil no pide rehacerlo.
+ * @returns {Promise<boolean>} true si quedaron en la cuenta (o si no hay cuenta donde guardarlas).
+ */
+export async function subirRespuestas(nube, { antes = null } = {}) {
+  if (antes && E.firmaPlan) E.firmaPlan = firmaAlPreferir(E.firmaPlan, antes, E.respuestas);
+  const estado = E, deCuenta = !modoEjemplo && ambitoDatos !== AMBITO_LOCAL;
+  if (deCuenta) E.respuestasPendientes = true;
+  guardar();
+  if (!deCuenta) return true;
+  if (!nube?.conectado?.()) return false;
+  const enviadas = structuredClone(E.respuestas);
+  try { await nube.guardarCuestionario(enviadas); }
+  catch { return false; }
+  if (E !== estado) return false;
+  const listas = respuestasSubidas(E, enviadas);
+  if (listas) guardar();
+  return listas;
 }

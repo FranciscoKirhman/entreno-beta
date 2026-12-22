@@ -11,21 +11,25 @@ import { agruparBanco, comunesDelBanco, usosDe, esNombreCompleto, tipoDeCarga, T
 import { nombreIngles } from '../nucleo/maquinas.js';
 import { medidaDe } from '../nucleo/motor-plan.js';
 import { semanaAlAgregar } from '../nucleo/semana-del-plan.js';
-import { miniatura } from './imagenes.js';
+import { miniatura, hayImagen } from './imagenes.js';
 import { NOMBRE_MUSCULO, mayuscula, nombresMusculos } from './musculos.js';
 import { icono } from './iconos.js';
 import { proponerEdicion, agregarVarios } from './editar-sesion-ui.js';
 import { elegirCardio } from './cardio-ui.js';
+import { CARDIOS, buscarCardio } from '../nucleo/actividades-cardio.js';
 import { pintarRecomendaciones, textoRazones } from './recomendaciones-ui.js';
 import { recomendarEjercicios } from '../nucleo/recomendar-ejercicios.js';
 import { sesionLibrePrevia, empezarSesionLibre } from './sesion-libre-ui.js';
 import { selloDatos, ultimasDelUsuario } from './sello-datos.js';
 import { agregarARutina } from './rutinas.js';
+import { elegirMaquina } from './maquinas-foto-ui.js';
 
 let despuesDe = null;
 // Reemplazar desde la sesión ({ id, fecha }): el banco elige uno y destaca los que trabajan los mismos músculos.
 let reemplazo = null;
 // tipo: con qué se carga (polea, con ayuda, con lastre…), los botones bajo el buscador.
+// maquina: la que se eligió por su foto ({ nombre, foto, ejercicios }), o null.
+let maquina = null;
 let texto = '', musculo = '', equipo = '', tipo = '', ultimoDesde = 'miplan', soloFuera = true, conAmpliado = true;
 // Agregar a la sesión (alternativas 24 y 26): pestañas Para hoy, Recientes y Todos; en Todos, los músculos en una fila y
 // lo demás (equipo, tipo de carga, banco ampliado, los que ya están hoy) detrás de Filtros (lineamientos L4 y L5).
@@ -44,7 +48,7 @@ export function vistaBanco(ir, entrada = {}) {
   // parte sin la búsqueda ni los filtros de la vez anterior. Volver de una ficha o cambiar un filtro conserva las dos cosas: antes, el
   // "aquí" de una vez anterior se quedaba y "Agregar ejercicio" metía el ejercicio en medio, no al final.
   if ('vuelve' in entrada) vuelveLibre = entrada.vuelve;
-  if ('despues' in entrada) { texto = musculo = equipo = tipo = ''; pestana = desde === 'libre' ? 'recientes' : 'hoy'; reemplazo = entrada.reemplazar || null; if (reemplazo) elegidos.clear(); }
+  if ('despues' in entrada) { maquina = null; texto = musculo = equipo = tipo = ''; pestana = desde === 'libre' ? 'recientes' : 'hoy'; reemplazo = entrada.reemplazar || null; if (reemplazo) elegidos.clear(); }
   despuesDe = despues;
   if (desde !== ultimoDesde) elegidos.clear();
   ultimoDesde = desde;
@@ -62,7 +66,7 @@ export function vistaBanco(ir, entrada = {}) {
   const propios = E.ejerciciosPropios?.length || 0, conTecnica = indice.ejercicios.filter(e => !e.propio && !e.extra).length;
   // En la sesión van abajo: Cardio y Crear ya tienen su botón, y arriba quedan los ejercicios.
   const accesos = `<div class="banco-accesos">
-      <button type="button" class="banco-acceso-fila" id="banco-cardio">${icono('pulso')}<span><strong>Cardio</strong><small>9 actividades con imágenes</small></span>${icono('flecha', 'icono banco-chevron')}</button>
+      <button type="button" class="banco-acceso-fila" id="banco-cardio">${icono('pulso')}<span><strong>Cardio</strong><small>${CARDIOS.length} actividades con imágenes</small></span>${icono('flecha', 'icono banco-chevron')}</button>
       <button type="button" class="banco-acceso-fila" id="crear-propio">${icono('mas')}<span><strong>Crear tu ejercicio</strong><small>Si no está en el banco</small></span>${icono('flecha', 'icono banco-chevron')}</button>
     </div>`;
   // Al agregar a la sesión, la semana del plan se ve de entrada: descarga, partida, semana 3 o un día fuera de la semana
@@ -82,6 +86,7 @@ export function vistaBanco(ir, entrada = {}) {
       <label for="banco-buscar" class="sr-only">Buscar por nombre en español o inglés, músculo o equipo</label>
       <input type="search" id="banco-buscar" placeholder="${sesion ? 'Buscar ejercicio' : 'Nombre (también en inglés), músculo o equipo'}" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
     </div>
+    <div id="banco-por-foto"></div>
     ${conPestanas ? `<div class="segmentos banco-pestanas" role="tablist" aria-label="Qué ejercicios ver">${[...(libre ? [] : [['hoy', 'Para hoy']]), ['recientes', 'Recientes'], ['todos', 'Todos']].map(([v, t]) => `<button type="button" role="tab" data-pestana="${v}" aria-selected="${v === pestana}">${t}</button>`).join('')}</div>` : ''}
     ${sesion ? `<div class="banco-barra-musculos" id="banco-barra-musculos"><div class="banco-musculos" id="banco-musculos" role="group" aria-label="Músculo"></div><button type="button" class="banco-filtros-boton" id="banco-filtros-boton" aria-haspopup="dialog">Filtros</button></div>` : ''}
     ${sesion ? '' : `<div class="banco-tipos" id="banco-tipos" role="group" aria-label="Con qué se hace"></div>
@@ -90,6 +95,7 @@ export function vistaBanco(ir, entrada = {}) {
       <button type="button" class="banco-filtro${musculo ? ' activo' : ''}" data-filtro="musculo" aria-haspopup="dialog">${esc(musculo ? mayuscula(NOMBRE_MUSCULO[musculo] || musculo) : 'Todos los músculos')}</button>
     </div>`}
     ${sesion ? '' : accesos}
+    <div id="banco-cardio-hallado" hidden></div>
     <div id="banco-recientes"></div>
     <section class="banco-recomendaciones" id="banco-recomendaciones" aria-label="Recomendaciones de ejercicios"></section>
     <section id="banco-mismos" class="banco-mismos" aria-label="Ejercicios que trabajan los mismos músculos" hidden></section>
@@ -141,8 +147,9 @@ export function vistaBanco(ir, entrada = {}) {
     const motivos = new Map(), disponible = e => { if (!motivos.has(e.id)) motivos.set(e.id, motivoNoAgregar(e, ctx)); return !motivos.get(e.id); };
     const usos = usosDe(E.sesiones), favoritos = E.respuestas?.favoritos || [];
     ultimas = ultimasDelUsuario();
-    const visible = e => (!(soloFuera || base) || !enHoy.has(e.id)) && (conAmpliado || !e.extra);
-    const sinTipo = buscarEjercicios(indice, { texto, musculo, equipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).filter(visible);
+    // Con una máquina elegida se ve todo lo que se hace en ella, también lo que ya está hoy (dice que ya está).
+    const visible = e => (!(soloFuera && !maquina || base) || !enHoy.has(e.id)) && (conAmpliado || !e.extra);
+    const sinTipo = buscarEjercicios(indice, { texto, musculo, equipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).filter(e => visible(e) && (!maquina || maquina.ejercicios.has(e.id)));
     let xs = tipo ? sinTipo.filter(e => tipoDeCarga(e) === tipo) : sinTipo;
     // Solo los tipos que tienen algo con lo escrito: "dominadas" deja Peso corporal, Con ayuda y Con lastre.
     const revisados = sinTipo.filter(e => !e.extra), hay = new Set((revisados.length ? revisados : sinTipo).map(tipoDeCarga));
@@ -151,7 +158,10 @@ export function vistaBanco(ir, entrada = {}) {
     // Mientras escribes, los resultados van justo bajo el buscador, como Hevy: sin los accesos ni las recomendaciones,
     // que los dejaban unos 900 px más abajo, detrás del teclado.
     // Con un filtro, igual: directo a la lista.
-    const buscando = Boolean(texto.trim()), filtrando = Boolean(buscando || musculo || equipo || tipo);
+    const buscando = Boolean(texto.trim()), filtrando = Boolean(buscando || musculo || equipo || tipo || maquina);
+    pintarPorFoto();
+    const halladoCardio = buscando && !base && desde !== 'rutina' ? buscarCardio(texto) : [];
+    pintarCardioHallado(halladoCardio);
     $('vista-banco').classList.toggle('buscando', buscando);
     $('vista-banco').classList.toggle('filtrando', filtrando);
     if (!filtrando && !base && !sesion) pintarRecomendaciones(xs, ir, despuesDe);
@@ -196,9 +206,9 @@ export function vistaBanco(ir, entrada = {}) {
     const sinLista = Boolean(enPestana && enPestana !== 'todos');
     for (const id of ['banco-lista', 'banco-titulo-todos', 'banco-cantidad', 'banco-tapados']) if (sinLista) $(id).hidden = true;
     if (!sinLista) { $('banco-lista').hidden = false; $('banco-cantidad').hidden = false; if (!base) $('banco-titulo-todos').hidden = false; }
-    $('banco-cantidad').textContent = `${xs.length} ${xs.length === 1 ? 'ejercicio' : 'ejercicios'}`;
+    $('banco-cantidad').textContent = !xs.length && halladoCardio.length ? '' : `${xs.length} ${xs.length === 1 ? 'ejercicio' : 'ejercicios'}`;
     document.querySelectorAll('#vista-banco .banco-filtro-casilla').forEach(l => l.classList.toggle('activo', Boolean(l.querySelector('input:checked'))));
-    if (!xs.length) { $('banco-lista').innerHTML = base && !$('banco-mismos').hidden ? '' : '<p class="banco-vacio">No encontré ejercicios con esos filtros. Prueba otra palabra o elige Todos.</p>'; return; }
+    if (!xs.length) { $('banco-lista').innerHTML = base && !$('banco-mismos').hidden ? '' : halladoCardio.length ? '' : '<p class="banco-vacio">No encontré ejercicios con esos filtros. Prueba otra palabra o elige Todos.</p>'; return; }
     // Con algo escrito o un filtro, lo común primero; sin nada, todo el banco por letra.
     if (filtrando) { $('banco-lista').innerHTML = gruposHtml(grupos(xs), ctx); return; }
     const letras = new Map();
@@ -229,10 +239,25 @@ export function vistaBanco(ir, entrada = {}) {
     if (!enHoy) { caja.innerHTML = ''; return; }
     const recs = recomendarEjercicios({ ...ctx, sesiones: E.sesiones, registro: E.registro }, { candidatos: xs });
     caja.innerHTML = recs.length
-      ? `<ul class="banco-grupo">${recs.map(({ ejercicio: e, razones, minutos }) => fila(e, ctx, `<small class="banco-razon">${esc(textoRazones(razones))} La sesión quedaría en unos ${minutos} min.</small>`)).join('')}</ul>`
+      ? `<ul class="banco-grupo">${recs.map(({ ejercicio: e, razones, minutos }) => fila(e, ctx, `<small class="banco-razon">${esc(textoRazones(razones.slice(0, 1)))} La sesión quedaría en unos ${minutos} min.</small>`)).join('')}</ul>`
       : '<p class="banco-vacio">Hoy no hay recomendados que quepan en tu sesión. Mira Recientes o Todos.</p>';
   }
   // La barra de abajo con lo elegido: "Agregar N ejercicios" y, con dos o más, "Como superserie".
+  /** El acceso a las máquinas por foto; con una elegida, cuál es y cómo quitarla. */
+  function pintarPorFoto() {
+    $('banco-por-foto').innerHTML = maquina
+      ? `<button type="button" class="banco-por-foto" data-quitar-maquina aria-label="${esc(`Ver todos los ejercicios, no solo los de ${maquina.nombre}`)}"><img src="${esc(maquina.foto)}" alt="" width="44" height="44"><span>${esc(maquina.nombre)}</span><span class="banco-por-foto-quitar">Ver todos</span></button>`
+      : `<button type="button" class="banco-por-foto" data-ver-maquinas aria-haspopup="dialog"><span class="banco-por-foto-icono">${icono('camara')}</span><span>Buscar por la foto de la máquina</span>${icono('flecha', 'icono banco-chevron')}</button>`;
+  }
+  $('banco-por-foto').onclick = ev => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.quitarMaquina !== undefined) { maquina = null; return pintar(); }
+    elegirMaquina({ volver: b, alElegir: m => {
+      maquina = m; texto = musculo = equipo = tipo = ''; if (conPestanas) pestana = 'todos';
+      vistaBanco(ir, { desde }); scrollTo(0, 0);
+    } });
+  };
   function pintarElegidos() {
     const barra = $('banco-elegidos');
     if (!barra) return;
@@ -253,7 +278,10 @@ export function vistaBanco(ir, entrada = {}) {
     // planes nuevos (nucleo/reemplazos-fijos.js). "Solo hoy" es para la máquina ocupada (Francisco, 4 de diciembre de
     // 2026: "le pido que lo cambie para todos los días y me vuelve a dar el mismo de antes").
     const veces = siguen ? E.plan.dias.filter(d => d.fecha > reemplazo.fecha && d.ejercicios.some(e => e.ejercicio_id === base.id)).length : 0;
-    return `<p class="banco-reemplazo-nota">${esc(r.error || r.propone)}${esc(guardadas)}</p>
+    // Se puede igual (regla 12), pero se dice: por la foto se eligió una máquina de hombro en vez de una de pecho sin notarlo.
+    const nuevo = indice.porId.get(id), otroMusculo = !r.error && nuevo?.musculos_primarios?.length && base.musculos_primarios.length && !musculosEnComun(base, nuevo).length
+      ? ` Trabaja ${nombresMusculos(nuevo.musculos_primarios)}, no ${nombresMusculos(base.musculos_primarios)}.` : '';
+    return `<p class="banco-reemplazo-nota">${esc(r.error || r.propone)}${esc(otroMusculo)}${esc(guardadas)}</p>
       ${r.error ? '' : `${siguen ? `<button type="button" class="boton primario" data-reemplazar="adelante">Desde hoy, siempre<small>Hoy, ${veces === 1 ? 'la próxima sesión' : `las ${veces} sesiones que vienen`} y tus planes nuevos</small></button>` : ''}<button type="button" class="boton${siguen ? '' : ' primario'}" data-reemplazar="hoy">Solo hoy</button>`}`;
   }
   $('banco-elegidos')?.addEventListener('click', async ev => {
@@ -283,7 +311,7 @@ export function vistaBanco(ir, entrada = {}) {
   });
   $('banco-crear')?.addEventListener('click', ev => abrirCrear(ev.currentTarget));
   $('vista-banco').addEventListener('click', ev => {
-    if (ev.target.closest('[data-banco-sin-filtros]')) { musculo = equipo = tipo = ''; conAmpliado = true; vistaBanco(ir, { desde }); }
+    if (ev.target.closest('[data-banco-sin-filtros]')) { musculo = equipo = tipo = ''; maquina = null; conAmpliado = true; vistaBanco(ir, { desde }); }
     else if (ev.target.closest('[data-banco-ver-hoy]')) { soloFuera = false; pintar(); }
   });
   $('vista-banco').addEventListener('click', ev => {
@@ -402,6 +430,17 @@ export function vistaBanco(ir, entrada = {}) {
     }
     abrirHoja(paso1());
   }
+  // Buscar "baile" o "escaladora" en el banco decía que no hay ejercicios: el cardio vive en su propia lista.
+  function pintarCardioHallado(cs) {
+    const caja = $('banco-cardio-hallado');
+    caja.hidden = !cs.length;
+    caja.innerHTML = !cs.length ? '' : libre ? `<p class="aviso pequeno">${esc(cs.map(c => c.nombre).join(', '))} ${cs.length === 1 ? 'es' : 'son'} cardio: empieza la sesión y ${cs.length === 1 ? 'agrégalo' : 'agrégalos'} abajo, en Cardio.</p>`
+      : cs.map(c => `<button type="button" class="banco-acceso-fila" data-cardio-hallado="${esc(c.id)}">${hayImagen(c.imagen) ? `<img src="${esc(c.imagen)}" alt="" width="40" height="40">` : icono('pulso')}<span><strong>${esc(c.nombre)}</strong><small>Agregar como cardio</small></span>${icono('flecha', 'icono banco-chevron')}</button>`).join('');
+  }
+  $('banco-cardio-hallado').onclick = ev => {
+    const b = ev.target.closest('[data-cardio-hallado]');
+    if (b) elegirCardio({ volver: b, id: b.dataset.cardioHallado, alCambiar: () => ir('hoy') });
+  };
   $('crear-propio')?.addEventListener('click', ev => abrirCrear(ev.currentTarget));
   if ($('banco-cardio')) $('banco-cardio').onclick = () => elegirCardio({ volver: $('banco-cardio'), alCambiar: () => ir('hoy') });
   $('banco-buscar').oninput = ev => { texto = ev.target.value; pintar(); };
@@ -481,7 +520,7 @@ export function vistaBanco(ir, entrada = {}) {
     });
     const aplicar = () => { if (filtro === 'equipo') equipo = elegido; else musculo = elegido; cerrarHoja(); vistaBanco(ir, { desde }); };
     mostrar.onclick = aplicar;
-    hoja.querySelector('[data-filtro-limpiar]').onclick = () => { elegido = ''; musculo = equipo = tipo = ''; cerrarHoja(); vistaBanco(ir, { desde }); };
+    hoja.querySelector('[data-filtro-limpiar]').onclick = () => { elegido = ''; musculo = equipo = tipo = ''; maquina = null; cerrarHoja(); vistaBanco(ir, { desde }); };
   });
   $('banco-lista').onclick = ev => {
     const ver = ev.target.closest('[data-banco-ver]');

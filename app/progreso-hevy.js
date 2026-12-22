@@ -45,7 +45,7 @@ export function graficoSemanasHtml() {
     const v = x[metrica], pct = prom ? Math.round(((v - prom) / prom) * 100) : null;
     return { t: valorTexto(metrica, v), f: i === xs.length - 1 ? 'esta semana' : `semana del ${corta(x.desde)}`,
       // La semana actual está en curso: se dice cuánto llevas, sin rojo.
-      c: pct == null ? '' : i === xs.length - 1 ? `<span class="suave">Llevas ${Math.round((v / prom) * 100)} % de tu promedio</span>` : !v ? '' : `<span class="gh-cambio ${pct >= 0 ? 'sube' : 'baja'}">${pct >= 0 ? '▲' : '▼'} ${Math.abs(pct)} %</span> <span class="suave">vs. tu promedio</span>` };
+      c: pct == null ? '' : i === xs.length - 1 ? !v ? '' : `<span class="suave">Llevas ${Math.round((v / prom) * 100)} % de tu promedio</span>` : !v ? '' : `<span class="gh-cambio ${pct >= 0 ? 'sube' : 'baja'}">${pct >= 0 ? '▲' : '▼'} ${Math.abs(pct)} %</span> <span class="suave">vs. tu promedio</span>` };
   });
   const ult = datos.at(-1);
   return `<section class="tarjeta grafico-semanas" aria-label="Tus últimas ${SEMANAS} semanas" data-semanas='${esc(JSON.stringify(datos))}'>

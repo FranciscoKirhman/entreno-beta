@@ -8,6 +8,7 @@ import { conPropios, idsPropios } from '../nucleo/propios.js';
 import { planAlSincronizar } from '../nucleo/plan-al-sincronizar.js';
 import { unirSesiones } from '../nucleo/sincronizacion.js';
 import { firmaPerfil } from '../nucleo/firma-perfil.js';
+import { anotarEnCuenta, conPreferenciasDeAqui } from '../nucleo/respuestas-cuenta.js';
 
 // El descanso como lo hará la sesión (nucleo/descanso-ejercicio.js): un 0 que sobró de una superserie no es "0 s".
 const descansoTexto = e => { const d = descansoDelPlan(e, indice.porId.get(e.ejercicio_id), { enSuperserie: Boolean(e.superserie) }); return d ? `descanso ${d} s` : d === 0 ? 'sin descanso' : 'descanso por defecto'; };
@@ -57,8 +58,8 @@ export async function confirmarCambioChat(id) {
     if (!vigente()) return false;
     if ((E.chatPorTraer || impide()) && E.sincronizacionCuenta?.mensaje) throw bloqueado(`Todavía no pude aceptar el cambio. ${E.sincronizacionCuenta.mensaje}`);
   }
-  if (E.chatPorTraer) throw bloqueado('Sincroniza los cambios aceptados en tu cuenta antes de aceptar otra propuesta.');
-  if (impide()) throw bloqueado('Sincroniza lo pendiente en tu cuenta antes de aceptar esta propuesta.');
+  if (E.chatPorTraer) throw bloqueado('Falta traer el cambio que aceptaste antes. Después puedes aceptar este.');
+  if (impide()) throw bloqueado('Falta guardar en tu cuenta algo que cambiaste aquí. Después puedes aceptar esta propuesta.');
   // También protege una confirmación cuyo recibo se pierde: no se suben copias
   // antiguas mientras no se compruebe qué pasó en la cuenta. Guarda huellas, no copias: una copia de todo el historial
   // duplicaba lo guardado y el iPhone se quedaba sin espacio justo al aceptar.
@@ -77,11 +78,11 @@ export async function confirmarCambioChat(id) {
     if (!vigente()) return false;
     let recibo;
     try { recibo = await nube.estadoPropuestaIA(id); }
-    catch { throw new Error('No pude comprobar si estos cambios se guardaron. Sincroniza tu cuenta antes de reintentar.'); }
+    catch { throw new Error('No pude comprobar si estos cambios se guardaron. Se revisa solo cuando haya señal; no hace falta aceptarlos otra vez.'); }
     if (!vigente()) return false;
     if (recibo.propuesta?.estado !== 'aplicada') {
       const rechazoDefinitivo = [400, 401, 403, 404, 409, 422].includes(error.status);
-      if (recibo.propuesta?.estado === 'pendiente' && !rechazoDefinitivo) throw new Error('La confirmación sigue pendiente de comprobar. Sincroniza más tarde o descarta esta propuesta antes de reintentar.');
+      if (recibo.propuesta?.estado === 'pendiente' && !rechazoDefinitivo) throw new Error('Todavía no puedo comprobar si se guardó. Espera un momento o descarta esta propuesta antes de intentarlo de nuevo.');
       delete E.chatPorTraer; guardar(); throw error;
     }
   }
@@ -91,7 +92,7 @@ export async function confirmarCambioChat(id) {
   try { return await actualizarChatConfirmado(); }
   catch {
     if (!vigente()) return false;
-    E.mensaje = 'Los cambios se guardaron en tu cuenta. Falta traerlos a este teléfono. Sincroniza cuando tengas señal.';
+    E.mensaje = 'Los cambios se guardaron en tu cuenta. Llegan solos a este teléfono cuando haya señal.';
     guardar(); return true;
   }
 }
@@ -106,7 +107,7 @@ export async function actualizarChatConfirmado() {
   if (!pendiente.confirmado) {
     const recibo = await nube.estadoPropuestaIA(pendiente.id);
     if (!vigente()) return false;
-    if (recibo.propuesta?.estado === 'pendiente') throw new Error('La confirmación sigue pendiente de comprobar. Sincroniza más tarde o descarta esa propuesta.');
+    if (recibo.propuesta?.estado === 'pendiente') throw new Error('La confirmación sigue pendiente de comprobar. Espera un momento o descarta esa propuesta.');
     if (recibo.propuesta?.estado !== 'aplicada') { resolverMensajeChat(pendiente.id, recibo.propuesta?.estado === 'descartada' ? 'descartada' : 'no_disponible'); delete E.chatPorTraer; guardar(); return true; }
     pendiente.confirmado = true; resolverMensajeChat(pendiente.id, 'aplicada'); guardar();
   }
@@ -120,8 +121,9 @@ export async function actualizarChatConfirmado() {
   // Como al sincronizar: en un día con datos de la persona, el cambio del chat se suma a su sesión y quedan sus ejercicios
   // con datos, con lo que anotó (nucleo/plan-al-sincronizar.js).
   if (planVigente) { const r = planAlSincronizar(conPropios(plan, E.plan), E); E.plan = r.plan; E.retirados = r.retirados; }
-  if (respuestasVigentes) E.respuestas = { ...respuestas, unidad: E.respuestas?.unidad, escala_esfuerzo: E.respuestas?.escala_esfuerzo, mancuernas: E.respuestas?.mancuernas };
+  if (respuestasVigentes) E.respuestas = { ...(E.respuestasPendientes ? conPreferenciasDeAqui(respuestas, E.respuestas, E) : respuestas), unidad: E.respuestas?.unidad, escala_esfuerzo: E.respuestas?.escala_esfuerzo, mancuernas: E.respuestas?.mancuernas };
   if (planVigente && respuestasVigentes) E.firmaPlan = firmaPerfil(E.respuestas);
+  if (respuestasVigentes && !E.respuestasPendientes) anotarEnCuenta(E);
   const anteriores = k => previas[k] || {};
   const unidas = unirSesiones(E.sesiones, idsPropios(sesiones, [...(E.ejerciciosPropios || []), ...EXTRAS]), E.pendientes || []);
   E.sesiones = unirEdicionesLista(unidas, E.sesiones, anteriores('sesiones'), CLAVES.sesiones).sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.hora || '').localeCompare(b.hora || ''));

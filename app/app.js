@@ -11,7 +11,10 @@ import { conPropios, idsPropios } from '../nucleo/propios.js';
 import { planAlSincronizar } from '../nucleo/plan-al-sincronizar.js';
 import { reservaEnEscala } from '../nucleo/esfuerzo.js';
 import { baseParaGuardar, conservarPlanLocal, MENSAJE_CONFLICTO } from '../nucleo/base-plan.js';
-import { C, E, guardar, R, esc, $, hoy, indice, mostrarMensaje, empezarDeNuevo, entrarEjemplo, salirEjemplo, modoEjemplo, errorGuardado, errorRetornoCuenta, activarCuenta, perfilDePrueba, recuperarCopia, claveSesionCuenta, marcarCuentaRecuperada, ordenarCopias, EXTRAS, asegurarExtras, usaExtras } from './comun.js';
+import { C, E, guardar, R, esc, $, hoy, indice, mostrarMensaje, empezarDeNuevo, entrarEjemplo, salirEjemplo, modoEjemplo, errorGuardado, errorRetornoCuenta, activarCuenta, perfilDePrueba, recuperarCopia, claveSesionCuenta, marcarCuentaRecuperada, ordenarCopias, EXTRAS, asegurarExtras, usaExtras, subirRespuestas } from './comun.js';
+import { anotarEnCuenta, hayBorrador, huellaRespuestas, firmaAlPreferir, respuestasSubidas, unirConCuenta } from '../nucleo/respuestas-cuenta.js';
+import { motivoCuenta, porGuardar, resultadoCuenta } from '../nucleo/estado-cuenta.js';
+import { conEstado } from './estado-cuenta.js';
 import { prepararSesion, unirSesiones } from '../nucleo/sincronizacion.js';
 import { historialDeEjemplo } from '../nucleo/historial-ejemplo.js';
 import { derivar } from '../nucleo/derivar.js';
@@ -171,7 +174,7 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
     E.firmaPlan = firmaRespuestas(); E.paso = 0;
     // La cuenta valida el plan con las respuestas que tiene: van primero, como en el camino del servidor.
     if (nube.conectado()) {
-      try { await nube.guardarCuestionario(structuredClone(r)); } catch { /* el plan queda pendiente y se sube al sincronizar */ }
+      await subirRespuestas(nube); // sin señal quedan marcadas y suben antes que el plan al sincronizar
       if (E !== estado || nube.usuarioId() !== usuario) return;
     }
     const fin = p.plan.dias.map(d => d.fecha).sort().at(-1);
@@ -196,8 +199,10 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
   E.firmaPlan = firmaRespuestas();
   if (nube.conectado()) {
     try {
-      await nube.guardarCuestionario(r);
+      const enviadas = structuredClone(r);
+      await nube.guardarCuestionario(enviadas);
       if (E !== estado || nube.usuarioId() !== usuario) return;
+      respuestasSubidas(E, enviadas);
       const res = await nube.generarPlan();
       if (E !== estado || nube.usuarioId() !== usuario) return;
       await alAvanzar(3);
@@ -208,6 +213,7 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
       // nada (nucleo/plan-al-sincronizar.js; antes el plan de la cuenta entraba tal cual, auditoría 14 de diciembre de 2026).
       const junto = plan ? planAlSincronizar(conPropios(plan, E.plan), E) : null;
       if (junto) { E.plan = junto.plan; E.retirados = junto.retirados; E.planBase = plan.id; } else E.plan = plan;
+      bloqueElegido(); // recién lo armó: Entrenar no le pide elegirlo de nuevo
       E.mensaje = [mensaje, ...(res.notas || [])].filter(Boolean).join(' ') || null;
       guardar();
       await alAvanzar('listo');
@@ -230,6 +236,7 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
     await alAvanzar(3);
     const junto = planAlSincronizar(conDiasQueQuedan(E.plan, nuevo, hoy(), { respuestas: r, derivados, indice, ...(noPuedoAntes ? { noPuedoAntes } : {}) }), E);
     E.plan = junto.plan; E.retirados = junto.retirados;
+    bloqueElegido();
   }
   guardar();
   await alAvanzar(4);
@@ -251,6 +258,7 @@ function previaSemana(cambios) {
 
 const TEXTO_REINICIO = 'Con lo que cambiaste, las semanas que quedan de este bloque ya no calzan con el plan nuevo. Si sigues, el plan nuevo parte el lunes como bloque 1 de una temporada nueva y se pierde la fase en que ibas.';
 
+let quedoPorSenal = false; // volvió la señal a media sesión y falta ponerse al día (alDiaPorSenal, abajo)
 /** Al entrar: si la cuenta ya tiene plan, se usa ese; si no, se sube lo de este teléfono. */
 async function sincronizarAlEntrar({ forzar = false } = {}) {
   activarCuenta(nube.usuarioId());
@@ -284,11 +292,28 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
     if (JSON.stringify(E.preferenciasPendientes) === firma) delete E.preferenciasPendientes;
     guardar(); // cualquier preferencia nueva conserva su pendiente hasta que se confirme su propia subida
   }
+  // Las preferencias de la persona van antes de leer las de la cuenta: si no, las viejas de allá las borraban.
+  // Si otro teléfono contestó algo mientras tanto, se juntan las dos: aquí solo manda lo que cambió aquí.
+  const enviarRespuestas = async () => {
+    const antes = R(), junto = E.respuestasCampos ? unirConCuenta(E, await consultar(() => nube.cargarRespuestas())) : antes;
+    if (junto !== antes && E.respuestas === antes) {
+      E.respuestas = junto;
+      if (E.firmaPlan) E.firmaPlan = firmaAlPreferir(E.firmaPlan, antes, junto);
+      respuestasAlEntrar = JSON.stringify(junto); guardar();
+    }
+    const enviadas = structuredClone(R());
+    await consultar(() => nube.guardarCuestionario(enviadas));
+    respuestasSubidas(E, enviadas);
+  };
+  if (E.respuestasPendientes) {
+    try { await enviarRespuestas(); guardar(); }
+    catch (e) { avisar('Tus preferencias', e); }
+  }
   if (E.planPendiente) {
     const enviado = structuredClone(E.planPendiente), firma = JSON.stringify(enviado);
     planIntentado = true;
     try {
-      await consultar(() => nube.guardarCuestionario(structuredClone(R())));
+      await enviarRespuestas();
       const r = await consultar(() => nube.guardarPlan(enviado, baseParaGuardar(E)));
       if (JSON.stringify(E.plan) === firma) { E.plan = { ...E.plan, id: r.id }; planAlEntrar = JSON.stringify(E.plan); }
       if (JSON.stringify(E.planPendiente) === firma) delete E.planPendiente;
@@ -309,8 +334,12 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
   }
   const [respuestas, plan] = await consultar(() => Promise.all([nube.cargarRespuestas(), nube.cargarPlan()]));
   if (respuestas) {
-    const borrador = E.firmaPlan && firmaRespuestas(E.firmaPlan) !== firmaRespuestas();
-    if (!E.planPendiente && !borrador && JSON.stringify(E.respuestas) === respuestasAlEntrar) E.respuestas = { ...respuestas, escala_esfuerzo: R().escala_esfuerzo ?? respuestas.escala_esfuerzo, mancuernas: R().mancuernas ?? respuestas.mancuernas };
+    if (!E.planPendiente && !hayBorrador(E) && JSON.stringify(E.respuestas) === respuestasAlEntrar) {
+      const antes = E.respuestas;
+      E.respuestas = { ...respuestas, escala_esfuerzo: R().escala_esfuerzo ?? respuestas.escala_esfuerzo, mancuernas: R().mancuernas ?? respuestas.mancuernas };
+      if (E.firmaPlan) E.firmaPlan = firmaAlPreferir(E.firmaPlan, antes, E.respuestas);
+      anotarEnCuenta(E, respuestas);
+    } else if (!E.respuestasPendientes && huellaRespuestas(respuestas) === huellaRespuestas(E.respuestas)) anotarEnCuenta(E, respuestas);
   }
   if (plan) {
     // Lo que tiene la persona se guarda: en cada día con datos suyos se juntan su sesión y la de la cuenta (se suman los
@@ -326,7 +355,7 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
     // Perfil local copiado a una cuenta vacía: se sube su plan tal cual (el servidor lo valida), sin armar otro.
     const enviado = structuredClone(E.plan), firma = JSON.stringify(enviado);
     try {
-      await consultar(() => nube.guardarCuestionario(structuredClone(R())));
+      await enviarRespuestas();
       const r = await consultar(() => nube.guardarPlan(enviado));
       if (JSON.stringify(E.plan) === firma) E.plan.id = r.id;
     }
@@ -378,20 +407,12 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
   try { if (await consultar(() => revisarSesionEnCuenta())) E.mensaje = SESION_REPUESTA; }
   catch { comprobar(); /* sin señal: se mira antes de la primera subida */ }
   const pendientes = E.pendientes?.length || 0;
-  const partes = avisos.map(x => `${x.parte}: ${x.mensaje}`);
-  if (E.planPendiente && !avisos.some(x => x.parte === 'Plan')) partes.push('plan pendiente');
-  if (E.preferenciasPendientes) partes.push('preferencias pendientes');
-  if (pendientes) partes.push(pendientes === 1 ? '1 elemento pendiente' : `${pendientes} elementos pendientes`);
-  if (Object.entries(E.nubeDatos || {}).some(([k, v]) => v.pendiente && (k !== 'medidas_cuerpo' || E.consentimientos?.medidas_cuerpo === true)) && !avisos.some(x => x.parte === 'Datos del teléfono')) partes.push('datos del teléfono pendientes');
-  const completa = !partes.length;
-  const textoPlan = planGuardado ? ' Tu plan quedó guardado en la cuenta.' : '';
-  const mensaje = completa ? `Todo sincronizado.${textoPlan} ${E.sesiones.length} sesiones en tu cuenta.`
-    : `Sincronización incompleta.${textoPlan} ${partes.join('. ')}. La copia del teléfono se conserva.`;
+  const { completa, mensaje } = resultadoCuenta({ falta: porGuardar(E), avisos, planGuardado, sesiones: E.sesiones.length });
   // Va a la campanita, no a un aviso flotante (el de una versión anterior que haya quedado guardado se descarta).
   if (E.mensaje === E.sincronizacionCuenta?.mensaje) E.mensaje = null;
   // Con el plan ya guardado, el rechazo anterior del plan deja de marcar el punto aunque falte otra cosa.
+  E.sincronizacionCuenta = { completa, pendientes, avisos, mensaje, cuando: new Date().toISOString() };
   anotarSinc(mensaje, completa ? { resuelve: true } : { problema: true, ...(planGuardado ? { resuelve: 'plan' } : {}) });
-  E.sincronizacionCuenta = { completa, pendientes, avisos, mensaje };
   comprobar();
   if (completa) marcarCuentaRecuperada(usuario);
   guardar();
@@ -474,11 +495,12 @@ function ir(vista, extra) {
   const vistas = {
     inicio: vistaInicio, eleccion: () => vistaEleccion(ir), cuestionario: () => vistaRapido(ir, armarPlan), perfil: () => vistaPerfil(ir, armarPlan), seccion: () => vistaSeccion(ir),
     plan: () => vistaPlan(ir, { armarPlan, nuevo: extra?.nuevo }), hoy: () => vistaHoy(ir, extra), entrenar: () => vistaEntrenar(ir, { armarPlan }), rutina: () => vistaRutina(ir), ejercicio: () => vistaFicha(ir, extra || {}), semana: () => vistaSemana(ir),
-    banco: () => vistaBanco(ir, extra || {}), coach: () => vistaCoach(ir, extra), checkin: () => vistaCheckin(ir, extra), resumen: () => vistaResumen(ir, extra || {}), progreso: () => vistaProgreso(ir, extra || {}), miplan: () => vistaMiPlan(ir, extra), pasado: () => vistaDiaPasado(ir, extra || {}), datos: () => ir('mas', { panel: 'respaldo' }), entrenador: () => vistaEntrenador(ir, extra || {}), mas: () => vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel: extra?.panel }),
+    banco: () => vistaBanco(ir, extra || {}), coach: () => vistaCoach(ir, extra), checkin: () => vistaCheckin(ir, extra), resumen: () => vistaResumen(ir, extra || {}), progreso: () => vistaProgreso(ir, extra || {}), miplan: () => vistaMiPlan(ir, extra), pasado: () => vistaDiaPasado(ir, extra || {}), datos: () => ir('mas', { panel: 'respaldo' }), entrenador: () => vistaEntrenador(ir, extra || {}), mas: () => vistaMas(ir, { armarPlan, sincronizarAlEntrar: o => conEstado(() => sincronizarAlEntrar(o)), panel: extra?.panel }),
   };
   // Al volver atrás, la pantalla queda a la altura donde se dejó (la misma que se vio debajo al deslizar).
   const vuelta = vista !== anterior && (esVuelta(anterior, vista) || volviendoConGesto());
   if (vista !== anterior) recordarPantalla(anterior, $('app'));
+  if (quedoPorSenal && !sesionEnCurso()) setTimeout(alDiaPorSenal, 1500);
   // Si una pantalla falla, se dice: antes el menú marcaba la pestaña nueva y se seguía viendo la anterior (7 dic 2026).
   try { (vistas[vista] || vistaInicio)(); }
   catch (error) { console.error(error); vistaConError(() => ir(vista, extra)); }
@@ -513,7 +535,6 @@ function ir(vista, extra) {
 // Tocar una pestaña abre su portada (en Progreso, sin la subpantalla que quedó abierta), como Hevy.
 // Con una sesión en curso, tocar Entrenar vuelve a ella.
 $('ir-perfil')?.addEventListener('click', () => { cerrarPanelMas(); ir('mas'); });
-$('coach-flotante')?.addEventListener('click', () => ir('coach'));
 $('nav').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (!b) return; if (b.dataset.ir === 'progreso') elegirSeccionProgreso(null); if (b.dataset.ir === 'mas') cerrarPanelMas(); if (b.dataset.ir === 'entrenar' && sesionEnCurso()) return ir('hoy', { sesion: true }); ir(b.dataset.ir); });
 
 /** La barra del bloque (Francisco, 5 de diciembre de 2026): semana, qué toca y un tramo por semana; el de hoy se llena
@@ -631,7 +652,7 @@ const guardarPantalla = () => { E.pantallaGuardada = pantallaGuardada(E.vista, e
 alOcultar(guardarPantalla);
 
 // Lo que se ve en pantalla, sin lo que cambia en cada sincronización aunque no cambie nada visible.
-const volatiles = new Set(['guardadoEn', 'avisosSinc', 'sincronizacionCuenta', 'sincSesiones', 'pantallaGuardada', 'firmaPreferenciasCuenta']);
+const volatiles = new Set(['guardadoEn', 'avisosSinc', 'sincronizacionCuenta', 'sincSesiones', 'pantallaGuardada', 'firmaPreferenciasCuenta', 'respuestasPendientes', 'respuestasEnCuenta', 'respuestasCampos']);
 const firmaVisible = () => JSON.stringify(E, (k, v) => (volatiles.has(k) ? undefined : v));
 async function iniciarEnSegundoPlano() {
   const alIniciar = E, usuarioAlIniciar = nube.usuarioId();
@@ -652,11 +673,13 @@ async function iniciarEnSegundoPlano() {
   if (document.getElementById('vista-inicio')) repintarSinMover();
   // Si no se pudo verificar la cuenta sin señal, se conserva su copia local. No cambia a otro perfil.
   if (iniciado) { delete E.errorAccesoCuenta; activarCuenta(nube.usuarioId()); await avisarRecuperado(); }
+  // Perfil se pintó antes de saber si había cuenta: sin esto seguía diciendo "Versión de prueba" a quien ya había entrado.
+  if (document.getElementById('vista-mas') && nube.hay()) repintarSinMover();
   if (nube.conectado()) {
     const estado = E, usuario = nube.usuarioId(), vigente = () => E === estado && nube.usuarioId() === usuario;
     let resultado;
     try { resultado = await sincronizarAlEntrar(); }
-    catch (e) { if (vigente()) anotarSinc(`No pude sincronizar al abrir (${e.message}). Sigues con la copia de este teléfono.`, { problema: navigator.onLine }); }
+    catch (e) { if (vigente()) anotarSinc(`No pude revisar tu cuenta al abrir: ${motivoCuenta(e)} Sigues con lo de este teléfono.`, { problema: navigator.onLine }); }
     if (!vigente()) return;
     anotarApertura('cuenta');
     // Con la cuenta al día: la revisión de la semana que terminó y las notas que quedaron sin enviar.
@@ -675,8 +698,9 @@ async function iniciarEnSegundoPlano() {
   hevyAlAbrir(() => { if (['hoy', 'semana', 'progreso', 'miplan'].includes(E.vista)) repintarSinMover(); });
 }
 // Dejar que la copia llegue a la pantalla antes de cargar el cliente de cuentas o hacer consultas.
-configurarCampana({ sincronizar: () => sincronizarAlEntrar({ forzar: true }) });
-configurarAceptar({ sincronizar: () => sincronizarAlEntrar({ forzar: true }), alBloquear: pedirSincronizar });
+const ponerAlDia = () => conEstado(() => sincronizarAlEntrar({ forzar: true }));
+configurarCampana({ sincronizar: ponerAlDia });
+configurarAceptar({ sincronizar: ponerAlDia, alBloquear: motivo => pedirSincronizar(motivo, { yaIntentado: true }) });
 configurarMiPlan({ armarPlan, previaSemana });
 requestAnimationFrame(() => setTimeout(() => iniciarEnSegundoPlano().catch(e => console.warn('No pude iniciar la cuenta', e)).finally(() => { ultimaSinc = Date.now(); }), 0));
 // Al volver a la app después de un rato se pone al día con la cuenta, como al abrir: otro dispositivo pudo guardar una
@@ -686,8 +710,8 @@ requestAnimationFrame(() => setTimeout(() => iniciarEnSegundoPlano().catch(e => 
 // abierta (repintarSinMover).
 const RATO_SINC_MS = 3 * 60000;
 let ultimaSinc = 0, poniendoAlDia = false;
-async function ponerAlDiaAlVolver() {
-  if (document.visibilityState !== 'visible' || poniendoAlDia || !ultimaSinc || Date.now() - ultimaSinc < RATO_SINC_MS) return;
+async function ponerAlDiaAlVolver({ yaMismo = false } = {}) {
+  if (document.visibilityState !== 'visible' || poniendoAlDia || !ultimaSinc || !yaMismo && Date.now() - ultimaSinc < RATO_SINC_MS) return;
   if (!nube.conectado() || navigator.onLine === false || sesionEnCurso()) return;
   poniendoAlDia = true;
   const estado = E, usuario = nube.usuarioId(), firmaAntes = firmaVisible();
@@ -699,3 +723,12 @@ async function ponerAlDiaAlVolver() {
   try { completarCierres(ir); } catch (e) { console.warn('No pude completar el cierre de la sesión', e); }
 }
 document.addEventListener('visibilitychange', () => { ponerAlDiaAlVolver().catch(e => console.warn('No pude poner la app al día', e)); });
+// Volvió la señal y quedaba algo que la cola de sesiones no sube (el plan, las preferencias, un cambio aceptado en el chat):
+// se resuelve sin pedir nada. A media sesión manda este teléfono: queda anotado y se hace al cambiar de pantalla después
+// de terminarla.
+function alDiaPorSenal() {
+  if (!porGuardar(E).length && !E.chatPorTraer) { quedoPorSenal = false; return; }
+  quedoPorSenal = sesionEnCurso();
+  if (!quedoPorSenal) ponerAlDiaAlVolver({ yaMismo: true }).catch(e => console.warn('No pude poner la app al día', e));
+}
+addEventListener('online', alDiaPorSenal);

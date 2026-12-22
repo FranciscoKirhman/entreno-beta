@@ -73,13 +73,13 @@ export function vistaSemana(ir) {
   const dias = p.dias.filter(x => x.semana === E.semana);
   const resumen = resumenSemana(p.dias, E.semana);
   const reg = estadoDelPlan(p, E.sesiones, { hoy: f, marcas: E.marcasPlan || {} });
-  const diasSemana = resumen.dias, hechas = new Set(E.sesiones.map(s => s.fecha));
+  const hechas = new Set(E.sesiones.map(s => s.fecha));
   // La nota "elige un peso" se repite en cada ejercicio: en el plan se dice una vez, arriba.
   const eligePeso = dias.some(x => x.ejercicios.some(e => /^Elige un peso/.test(e.nota || '')));
   $('app').innerHTML = `<div id="vista-semana">
     <button type="button" class="volver" id="semana-volver" data-vuelve-a="miplan">${icono('flecha', 'icono flecha-atras')} Mi plan</button>
     <h1>Semana</h1>
-    <p class="resumen-plan">${p.semanas} semanas · ${resumen.sesiones} sesiones en ${diasSemana.length} días: ${esc(diasSemana.map(d => DIAS_CORTOS[d]).join(', '))}</p>
+    <p class="resumen-plan">${p.semanas} semanas · ${resumen.sesiones} ${resumen.sesiones === 1 ? 'sesión' : 'sesiones'}${resumen.fechas.length < resumen.sesiones ? ` en ${resumen.fechas.length} días` : ''}: ${esc(resumen.fechas.map(diaCorto).join(', '))}</p>
     <button type="button" class="enlace" id="ver-plan">Ver tu plan explicado&nbsp;›</button>
     ${calendarioHtml({ arrastrable: true })}
     ${tarjetaDescarga()}

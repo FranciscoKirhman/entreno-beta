@@ -1,7 +1,7 @@
 // Lo que tiene que subir a la cuenta y no pudo (nucleo/cola.js): sesiones e indicaciones médicas. Se reintenta
 // solo al abrir la app, al volver la señal, al volver a la app y después de una espera que va creciendo.
 import { E, guardar, ambitoDatos, modoEjemplo, indice } from './comun.js';
-import { encolar, procesarCola, juntarCola, proximoIntento, detenidos } from '../nucleo/cola.js';
+import { encolar, procesarCola, juntarCola, proximoIntento } from '../nucleo/cola.js';
 import { conNombres } from '../nucleo/series-retiradas.js';
 import { leerArchivoLocal, borrarArchivoLocal } from './fotos-local.js';
 import * as nube from './nube.js';
@@ -88,13 +88,6 @@ function anotarVuelta({ subidos, fallidos }) {
   if (!fallidos.length) return;
   if (navigator.onLine === false || fallidos.every(x => /fetch|network|load failed|conexi/i.test(x.error || ''))) anotarSinc(`Sin señal: ${quedan === 1 ? '1 cosa espera' : `${quedan} cosas esperan`} en este teléfono y se suben solas.`);
   else anotarSinc(`No pude subir ${contar(fallidos)}: ${fallidos[0].error}. Se reintenta sola.`, { problema: true });
-}
-
-/** Resumen para mostrar: cuántos esperan y el último error. */
-export function estadoCola() {
-  const c = E.pendientes || [];
-  return { total: c.length, sesiones: c.filter(x => x.tipo === 'sesion').length, indicaciones: c.filter(x => x.tipo === 'indicacion').length, bienestar: c.filter(x => x.tipo === 'bienestar').length,
-    detenidos: detenidos(c).length, error: c.find(x => x.error)?.error || null };
 }
 
 addEventListener('online', () => subirPendientes({ forzar: true }));

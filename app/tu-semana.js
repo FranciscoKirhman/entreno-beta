@@ -11,7 +11,7 @@
 // dos formas de esos días y cómo queda cada uno.
 //
 // El reparto lo decide el motor (nucleo/division.js); aquí solo se eligen las respuestas y se muestra lo que sale.
-import { E, R, esc, $, hoy, fechaCorta, guardar, mostrarMensaje, avisar } from './comun.js';
+import { E, R, esc, $, hoy, fechaCorta, guardar, mostrarMensaje, avisar, subirRespuestas } from './comun.js';
 import { abrirHoja } from './hoja.js';
 import { avanceEnBoton } from './boton-avance.js';
 import { ofrecerDeshacer } from './deshacer-ui.js';
@@ -153,8 +153,7 @@ async function usar(boton, ir, desde) {
 }
 
 function guardarRespuestas(nuevas) {
-  E.respuestas = nuevas; guardar();
-  if (nube.conectado()) nube.guardarCuestionario(structuredClone(R())).catch(() => {});
+  E.respuestas = nuevas; subirRespuestas(nube);
 }
 
 /** El día de una sesión de pierna o de tren superior que se puede cambiar (58), o null. */

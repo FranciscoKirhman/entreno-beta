@@ -14,7 +14,7 @@ import * as nube from './nube.js';
  * (nucleo/cardio.js, minutosAlElegir) y el tiempo real se anota al hacerlo. Antes eran tres hojas seguidas: actividad,
  * minutos y alcance (Francisco, 18 de diciembre de 2026: "no veo necesario marcarle un minuto antes de hacer el cardio").
  */
-export function elegirCardio({ volver, alCambiar }) {
+export function elegirCardio({ volver, alCambiar, id = null }) {
   const cuenta = { estado: E, usuario: nube.usuarioId() };
   // Si el cardio de hoy ya está marcado, cambiarlo corrige lo hecho: se quedan los minutos anotados.
   const minutosPara = v => {
@@ -80,6 +80,7 @@ export function elegirCardio({ volver, alCambiar }) {
       alElegir: v => v === 'siempre' ? aplicar({ ...accion, alcance: 'adelante' }, siempre, alCambiar, cuenta) : aplicar(accion, r, alCambiar, cuenta) };
   };
   abrirHoja(paso1());
+  if (id) pasoHoja(paso2({ id, minutos: minutosPara(id) })); // ya se eligió en el buscador del banco: directo a cuándo
 }
 
 /** Guarda el cambio elegido, si el plan no cambió mientras la hoja estaba abierta. */

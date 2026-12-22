@@ -7,7 +7,7 @@ import { checklist } from '../nucleo/suplementos.js';
 import { avisoCheckin } from './checkin.js';
 import { avisoPausa, enlazarPausa } from './esta-semana.js';
 import { avisoDescargaCorto } from './temporada.js';
-import { descansoHtml } from './estados-visuales.js';
+import { descansoHtml, planPorPartir } from './estados-visuales.js';
 import { estadoHoy, empezarHoy, descartarSesion } from './hoy.js';
 import { novedadesDeHoy, mostrarAntes } from './antes-de-entrenar.js';
 import { volarAlDestino, plegarCarpeta } from './movimiento.js';
@@ -80,7 +80,7 @@ function hoyHtml(s) {
   if (s.hechaEnHevy) return `${s.registradoHtml}<button type="button" class="boton primario grande" data-ir-sesion>Ver la sesión del plan</button>`;
   // Hoy en solo cardio (Ajustar tiempo, sin pesas): se ve el cardio y se puede volver a ajustar.
   const a = s.avance, hay = d.ejercicios.length > 0, soloCardio = soloCardioHoy(d);
-  const estado = s.enCurso ? `En curso · ${a.hechas} de ${a.total} series` : s.guardada ? 'Guardada hoy' : soloCardio ? 'Hoy solo cardio' : `${d.ejercicios.length} ejercicio${d.ejercicios.length === 1 ? '' : 's'}`;
+  const estado = s.enCurso ? `En curso · ${a.hechas} de ${a.total} series` : s.guardada ? `Guardada hoy · ${a.hechas} de ${a.total} series` : soloCardio ? 'Hoy solo cardio' : `${d.ejercicios.length} ejercicio${d.ejercicios.length === 1 ? '' : 's'}`;
   const cambio = ultimoCambioDeHoy();
   return `<section class="tarjeta hoy-entrenar">
     <div class="hoy-entrenar-cab">
@@ -98,10 +98,13 @@ function hoyHtml(s) {
       ${!s.enCurso && hayOtraSesionParaHoy() ? `<button type="button" class="boton hoy-cambiar" id="hoy-otra-sesion" aria-haspopup="dialog">${icono('cambiar')}<span>Cambiar sesión</span></button>` : ''}
       ${!s.enCurso ? `<button type="button" class="boton hoy-mover" id="hoy-mover" aria-haspopup="dialog">${icono('flecha')}<span>Mover a otro día</span></button>` : ''}
     </div>` : ''}
-    ${hay || soloCardio ? `<ol class="hoy-entrenar-lista">${d.ejercicios.map(e => `<li><button type="button" data-ir-sesion="${esc(e.ejercicio_id || '')}" aria-label="${esc(`Ver ${nombreEj(e)} en la sesión de hoy`)}">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<span><strong>${esc(nombreEj(e))}</strong><small class="num">${esc(dosisDe(e))}</small></span></button></li>`).join('')}
+    ${hay || soloCardio ? `<ol class="hoy-entrenar-lista">${(s.guardada && hechosHoy(d, s.f).length ? hechosHoy(d, s.f) : d.ejercicios).map(e => `<li><button type="button" data-ir-sesion="${esc(e.ejercicio_id || '')}" aria-label="${esc(`Ver ${nombreEj(e)} en la sesión de hoy`)}">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<span><strong>${esc(nombreEj(e))}</strong><small class="num">${esc(dosisDe(e))}</small></span></button></li>`).join('')}
       ${cardio ? `<li class="hoy-entrenar-cardio pequeno suave">${esc(cardio)}</li>` : ''}</ol>` : ''}
   </section>`;
 }
+
+/** Ya guardada, la tarjeta muestra lo que se hizo, no lo que decía el plan. */
+const hechosHoy = (d, f) => d.ejercicios.filter(e => (E.registro[f]?.[e.ejercicio_id] || []).some(x => x?.hecho));
 
 function cumplimientoHtml(s) {
   const [lunes, domingo] = semanaDe(hoy());
@@ -118,10 +121,10 @@ function cumplimientoHtml(s) {
     (!d.ejercicios?.length && d.fecha < hoy() && !hecha(d) && !E.cardioHecho?.[d.fecha]?.hecho);
   const sinRegistro = sesiones.filter(faltaRegistro);
   const hechas = sesiones.filter(hecha).length;
-  let resumen = 'Esta semana no tienes sesiones fijas programadas.';
+  let resumen = planPorPartir() ? `Tu primera semana parte el ${esc(fechaCorta(E.plan.inicio))}.` : 'Esta semana no tienes sesiones fijas programadas.';
   if (sesiones.length) {
     resumen = sinRegistro.length === sesiones.length ? 'Todavía no hay datos de cumplimiento para esta semana.'
-      : `Sesiones del plan completadas: <strong>${hechas} de ${sesiones.length}</strong>`;
+      : `Sesiones del plan registradas: <strong>${hechas} de ${sesiones.length}</strong>`;
   }
   const avanceCardio = !conCardio.length && cardio.every(faltaRegistro) ? 'Sin datos' : `${conCardio.length} de ${cardio.length}`;
   return `<section class="tarjeta" aria-labelledby="semana-alumno">

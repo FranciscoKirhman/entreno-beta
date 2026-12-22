@@ -5,7 +5,7 @@
 import { E, avisar, cambiarPlan, guardar } from './comun.js';
 import * as nube from './nube.js';
 
-const DURA = 8000; // ms: lo bastante para leerla y decidir; tocarla o enfocarla la deja quieta
+const DURA = 8000; // ms: lo bastante para leerla y decidir; mientras se toca o se enfoca, espera; al soltarla vuelve a contar
 let reloj = null;
 
 function quitar() {
@@ -28,6 +28,8 @@ export function ofrecerAccion(texto, boton, alTocar) {
   el.lastChild.addEventListener('click', () => { quitar(); alTocar(); });
   const seguir = () => { clearTimeout(reloj); reloj = setTimeout(quitar, DURA); };
   el.addEventListener('pointerenter', () => clearTimeout(reloj));
+  // Sin esto, un toque en el texto la dejaba para siempre, encima de los botones de abajo (persona de prueba, 22 de diciembre).
+  el.addEventListener('pointerleave', seguir);
   el.addEventListener('focusin', () => clearTimeout(reloj));
   el.addEventListener('focusout', seguir);
   document.body.append(el);

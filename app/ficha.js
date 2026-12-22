@@ -15,7 +15,7 @@ import { articulacionesBloqueadas, esAsistido } from '../nucleo/catalogo.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { tecnicaDe, marcas } from '../nucleo/ficha.js';
 import { NOMBRE_MUSCULO, lista, mayuscula, imagenesMusculos } from './musculos.js';
-import { dibujoEjercicio, maquinaDe, miniatura } from './imagenes.js';
+import { dibujoEjercicio, maquinaDe, miniatura, tiraEjercicio } from './imagenes.js';
 import { icono } from './iconos.js';
 import { abrirHoja } from './hoja.js';
 import { proponer } from './cambios-ui.js';
@@ -23,6 +23,7 @@ import { sufijo } from '../nucleo/unidades.js';
 import { progresoEjercicioHtml, enlazarProgresoEjercicio } from './progreso-ejercicio.js';
 import { montarAnimacion } from './animacion-ui.js';
 import { animacionDe, zonaCadera } from '../nucleo/animaciones.js';
+import { parteEn } from '../nucleo/cuadros-movimiento.js';
 import { cuerpoHtml } from './cuerpo.js';
 import { kgVisto } from '../nucleo/brazos.js';
 
@@ -183,9 +184,9 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
   const ex = p ? explicarEjercicio({ e: p.e, dia: p.dia, plan: E.plan, respuestas: R(), derivados: D(), indice, evidencia: EVIDENCIA }) : null;
   const lugar = (R().lugares || []).find(l => l.principal) || (R().lugares || [])[0] || { equipamiento: [] };
   const alts = alternativas(id, { indice, equipamiento: lugar.equipamiento || [], bloqueadas: articulacionesBloqueadas(R().lesiones || [], f), nivel: D().nivel });
-  const dibujo = dibujoEjercicio(id), anim = animacionDe(id);
+  const tira = tiraEjercicio(id), dibujo = tira ? null : dibujoEjercicio(id), anim = animacionDe(id);
   // Leyenda de la figura anatómica: el color de cada músculo según el catálogo (no es una medición de activación).
-  const marca = tono => (anim && anim.vista !== 'frente' ? `<i class="marca-musculo ${tono}" aria-hidden="true"></i>` : '');
+  const marca = tono => (!tira && anim && anim.vista !== 'frente' ? `<i class="marca-musculo ${tono}" aria-hidden="true"></i>` : '');
   const maq = maquinaDe(ej);
   // En las máquinas, la ilustración va arriba: muestra cuál es la máquina, y la figura animada no la dibuja (Francisco,
   // 6 de diciembre de 2026: "las fotos de las máquinas y sus animaciones, no veo que estén arriba").
@@ -201,7 +202,7 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     <div class="ficha-pestanas" role="tablist" aria-label="Secciones de la ficha">${PESTANAS.map(([v, t]) => `<button type="button" role="tab" id="pestana-${v}" data-pestana-ficha="${v}" aria-selected="${v === pestanaFicha}" aria-controls="panel-${v}">${t}</button>`).join('')}</div>
     <div class="panel-ficha" id="panel-resumen" role="tabpanel" aria-labelledby="pestana-resumen" data-panel-ficha="resumen"${pestanaFicha === 'resumen' ? '' : ' hidden'}>
     ${maquinaArriba ? `<img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640">` : ''}
-    ${anim ? `<div class="ficha-animacion" id="ficha-animacion"></div>
+    ${anim || tira ? `<div class="ficha-animacion" id="ficha-animacion"></div>
       <div id="control-repeticion"></div>
       ${t.pasos[0] ? `<p class="pequeno claves-tecnica">${esc(t.pasos[0])}</p>` : ''}
       <details class="extra claves-tecnica"><summary>Postura y recorrido</summary>
@@ -259,7 +260,7 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
         <p class="sobretitulo">Trabaja</p>
         <p class="musculos-hoy">${esc(mayuscula(musculos(ej.musculos_primarios)))}</p>
         ${ej.musculos_secundarios.length ? `<p class="pequeno suave">Y en menor medida ${esc(musculos(ej.musculos_secundarios).toLowerCase())}</p>` : ''}
-        ${!dibujo && maq ? `<img class="ficha-maquina" src="${maq.src}" alt="${esc(EQUIPO[maq.id] || '')}" width="96" height="96">` : ''}
+        ${!dibujo && !tira && maq ? `<img class="ficha-maquina" src="${maq.src}" alt="${esc(EQUIPO[maq.id] || '')}" width="96" height="96">` : ''}
       </div>
     </section>
     ${ej.propio ? `<section class="tarjeta"><h2>Tu ejercicio</h2><p class="pequeno">Lo creaste tú: no tiene imagen ni técnica escrita. Queda en este teléfono, en tu respaldo y, si entraste, en tu cuenta.</p>
@@ -277,7 +278,7 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     </div>
   </div>`;
 
-  if (anim) montarAnimacion($('ficha-animacion'), anim, { controles: $('control-repeticion'), nombre: ej.nombre, musculos: { primarios: ej.musculos_primarios, secundarios: ej.musculos_secundarios, cadera: zonaCadera(ej) } });
+  if (anim || tira) montarAnimacion($('ficha-animacion'), anim, { tira, desde: parteEn(anim, ej), controles: $('control-repeticion'), nombre: ej.nombre, musculos: { primarios: ej.musculos_primarios, secundarios: ej.musculos_secundarios, cadera: zonaCadera(ej) } });
   // Banco ampliado: las instrucciones en español se cargan aparte, solo al abrir una de sus fichas.
   if (ej.extra) {
     // La descarga solo puede actualizar la ficha que la inició.

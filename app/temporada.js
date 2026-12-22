@@ -3,7 +3,8 @@ import { cambiosDelBorrador } from '../nucleo/resumen-ciclo.js';
 import { NOMBRE_MUSCULO } from './musculos.js';
 // La temporada (macrociclo, nucleo/ciclos.js) en la vista Semana: los bloques con su fase, en qué semana vas,
 // la propuesta de adelantar la descarga cuando vienes cansado y armar el bloque siguiente al terminar.
-import { E, guardar, R, D, C, esc, $, hoy, indice, fechaCorta, cambiarPlan, mostrarSemana, avisar, alGuardarPlanCuenta } from './comun.js';
+import { E, guardar, R, D, C, esc, $, hoy, indice, fechaCorta, cambiarPlan, mostrarSemana, avisar, alGuardarPlanCuenta, subirRespuestas } from './comun.js';
+import { FALTA_CHAT } from '../nucleo/estado-cuenta.js';
 import { derivar } from '../nucleo/derivar.js';
 import { borradorCiclo, respuestasDelCiclo, aplicarBorrador, guardarEnBorrador } from '../nucleo/ciclo-siguiente.js';
 import { macroDelPlan, semanaDe, propuestaDescarga, adelantarDescarga } from '../nucleo/ciclos.js';
@@ -12,6 +13,7 @@ import { seriesAnotadas } from '../nucleo/semanal.js';
 import { sumarDias } from '../nucleo/agenda.js';
 import { bloqueSiguienteDisponible, bloquePorEmpezar, lunesDesde } from '../nucleo/bloque-siguiente.js';
 import { armarBloque } from '../nucleo/rehacer-plan.js';
+import { firmaPerfil } from '../nucleo/firma-perfil.js';
 import * as nube from './nube.js';
 import { datoCambiado } from './datos-nube.js';
 import { descargaHtml } from './estados-visuales.js';
@@ -150,7 +152,7 @@ export function planBloqueSiguiente({ forzar = false, cambios = null } = {}) {
 
 /** Aplica exactamente la propuesta que se acaba de confirmar. `cambios`: lo elegido en la historia (app/armar-bloque.js). */
 export async function armarBloqueSiguiente(r, cambios = {}) {
-  if (E.chatPorTraer) { for (const fn of alGuardarPlanCuenta) fn({ bloqueado: 'Sincroniza los cambios del chat antes de modificar el plan.' }); return false; }
+  if (E.chatPorTraer) { for (const fn of alGuardarPlanCuenta) fn({ bloqueado: FALTA_CHAT }); return false; }
   const original = E;
   const { plan, sig, nv, anteriores, rehacer } = r;
   // Lo elegido para el siguiente ciclo pasa al perfil (y a la cuenta) junto con el bloque nuevo.
@@ -162,10 +164,12 @@ export async function armarBloqueSiguiente(r, cambios = {}) {
   const nuevos = new Set(plan.dias.flatMap(d => d.ejercicios.map(e => e.ejercicio_id)).filter(id => !anteriores.has(id))).size;
   const variedad = nuevos && ['variar', 'algunos'].includes(R().rotacion) ? ` Como te gusta variar, ${nuevos === 1 ? 'cambió 1 ejercicio' : `cambiaron ${nuevos} ejercicios`}.` : '';
   const fin = plan.dias.map(d => d.fecha).sort().at(-1);
+  // La cuenta valida el plan con las respuestas que tiene: van primero, como al rehacer.
+  if (tenia || nv.sube) { await subirRespuestas(nube); if (E !== original) return false; }
+  E.firmaPlan = firmaPerfil(R());
   await cambiarPlan(plan, (sig ? `Bloque ${sig.n} armado: ${sig.nombre.toLowerCase()}. Parte el ${fechaCorta(plan.inicio)} y llega hasta el ${fechaCorta(fin)}, con los pesos que anotaste.` : `${rehacer ? 'Bloque armado' : 'Temporada nueva'}: parte el ${fechaCorta(plan.inicio)} y llega hasta el ${fechaCorta(fin)}.`) + subio + variedad, nube);
   if (E !== original || E.plan !== plan) return false;
   bloqueElegido();
-  if (tenia && nube.conectado()) nube.guardarCuestionario(structuredClone(R())).catch(() => {});
   return true;
 }
 

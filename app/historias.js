@@ -3,7 +3,7 @@
 // y a la izquierda vuelve, mantener apretado pausa y deslizar hacia abajo cierra. Una idea por pantalla, con un color
 // cada una, números grandes que se cuentan solos y el coach que narra. Los datos salen de nucleo/historias.js; aquí solo
 // se dibujan. Se entra desde Entrenar (los círculos de arriba), el Coach (el anillo en su cara) y Progreso (el resumen).
-import { E, D, R, C, esc, guardar, indice, hoy, peso, volumenTexto, enUnidad, unidadPeso, IMAGENES, modoEjemplo, avisar } from './comun.js';
+import { E, D, R, C, esc, guardar, indice, hoy, peso, volumenTexto, enUnidad, unidadPeso, IMAGENES, modoEjemplo, avisar, subirRespuestas } from './comun.js';
 import * as nube from './nube.js';
 import { datosParaIA, filtrarFrases, huellaHistoria } from '../nucleo/historias-ia.js';
 import { imagenAsistente, nombreAsistente } from './cuestionario.js';
@@ -174,8 +174,7 @@ function guardarCiclo(a, { silencioso = false } = {}) {
   const { cambios, feedback } = respuestaCiclo(r, { bloque: a.h.desde, fecha: hoy(), musculos: x.musculos ?? null, sensacion: x.sensacion || null, elegidos: x.elegidos || [], texto: x.texto || '' });
   const conBorrador = guardarEnBorrador(r, cambios);
   E.respuestas = { ...conBorrador, feedback_ciclos: [feedback, ...(r.feedback_ciclos || []).filter(f => f.bloque !== feedback.bloque)].slice(0, 12) };
-  guardar();
-  if (nube.conectado()) nube.guardarCuestionario(structuredClone(E.respuestas)).catch(() => {});
+  subirRespuestas(nube, { antes: r }); // es para el próximo bloque: el plan de ahora no cambia
   a.guardado = { musculos: x.musculos ?? null, cambios: x.elegidos || [] };
   if (!silencioso) avisar('Guardado para tu próximo bloque.');
 }

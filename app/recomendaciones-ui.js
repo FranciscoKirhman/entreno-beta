@@ -6,7 +6,7 @@ import { proponerEdicion } from './editar-sesion-ui.js';
 import { selloDatos, ultimasDelUsuario } from './sello-datos.js';
 
 /** Por qué se recomienda, en texto simple (sin escapar). */
-export const textoRazones = razones => razones.map(r => (r.tipo === 'historial' ? `Lo entrenaste en ${r.dias} ${r.dias === 1 ? 'día' : 'días'}. Última vez: ${fechaCorta(r.ultima)}.` : r.texto) + (r.musculos?.length ? ` (${r.musculos.map(m => NOMBRE_MUSCULO[m] || m).join(', ')})` : '')).join(' ');
+export const textoRazones = razones => razones.map(r => (r.tipo === 'historial' ? `Lo entrenaste en ${r.dias} ${r.dias === 1 ? 'día' : 'días'}. Última vez: ${fechaCorta(r.ultima)}.` : r.musculos?.length ? `${r.texto.replace(/\.$/, '')}: ${r.musculos.map(m => NOMBRE_MUSCULO[m] || m).join(', ')}.` : r.texto)).join(' ');
 
 /** despues: el ejercicio tras el que va lo agregado (Agregar ejercicio aquí); sin él, al final de la sesión. */
 export function pintarRecomendaciones(candidatos, ir, despues = null) {

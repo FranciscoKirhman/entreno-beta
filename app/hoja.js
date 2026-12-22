@@ -115,6 +115,7 @@ let pasoActual = null;
 export function abrirHoja(cfg) {
   const { volver = null } = cfg;
   cerrarHoja(); cerrarMenu();
+  document.getElementById?.('barra-deshacer')?.remove(); // iba encima de la hoja y tapaba sus botones de abajo
   const fondo = document.createElement('div');
   fondo.id = 'hoja';
   fondo.className = 'hoja-fondo';

@@ -6,5 +6,5 @@ export function estadoSesion(fecha, sesiones = [], registro = {}) {
 }
 export function resumenSemana(dias, semana) {
   const sesiones = dias.filter(d => d.semana === semana);
-  return { sesiones: sesiones.length, dias: [...new Set(sesiones.map(d => new Date(d.fecha + 'T12:00:00Z').getUTCDay()))] };
+  return { sesiones: sesiones.length, fechas: [...new Set(sesiones.map(d => d.fecha))].sort(), dias: [...new Set(sesiones.map(d => new Date(d.fecha + 'T12:00:00Z').getUTCDay()))] };
 }

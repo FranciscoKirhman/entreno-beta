@@ -1,4 +1,4 @@
-import { E, ctxNucleo, cambiarPlan, avisar, presc, esc, hoy, indice } from './comun.js';
+import { E, ctxNucleo, cambiarPlan, avisar, presc, esc, hoy, indice, recordarOrden } from './comun.js';
 import { editarSesion, siguientes } from '../nucleo/editar-sesion.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { unir } from '../nucleo/superseries.js';
@@ -84,6 +84,9 @@ export function ordenarSesion({ volver, alCambiar }) {
       if (E !== estado) return;
       const r = editarSesion({ tipo: 'ordenar', orden: orden.map(x => x.id), alcance: v }, contexto());
       if (r.error) return avisar(sinGuiones(r.error));
+      // «Desde hoy en adelante» también queda para los planes nuevos, como «Siempre así»: antes, al cambiar los días o
+      // rehacer el plan, el orden se perdía (22 de diciembre de 2026).
+      if (v === 'adelante' && dia.plantilla && !E.plan.libre) recordarOrden(dia.plantilla, orden.map(x => x.id).filter(id => indice.porId.has(id)), nube);
       const aviso = await cambiarPlan(r.plan, `Orden guardado${v === 'adelante' ? ' de hoy en adelante' : ' para hoy'}.`, nube);
       if (aviso) avisar(aviso);
       alCambiar?.();

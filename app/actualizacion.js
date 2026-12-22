@@ -9,7 +9,7 @@ import { CONFIG } from './config.js';
 import { E, IMAGENES, indice, estadoAlmacenamiento, liberarOtrasCopias, cuentaAlDia } from './comun.js';
 import { sesionEnCurso } from './pantalla.js';
 import { anotarSinc } from './campana.js';
-import { dibujoEjercicio, srcMiniatura, maquinaDe } from './imagenes.js';
+import { dibujoEjercicio, srcMiniatura, maquinaDe, tiraEjercicio } from './imagenes.js';
 import { imagenMusculo } from './musculos.js';
 
 const CLAVE_VERSION = 'entreno-version-aplicada';
@@ -91,7 +91,7 @@ function pedirImagenes() {
   for (const id of ids) {
     const ej = indice.porId.get(id);
     if (!ej) continue;
-    for (const r of [srcMiniatura(id), dibujoEjercicio(id), maquinaDe(ej)?.src, imagenMusculo(ej.musculos_primarios?.[0])]) if (r) rutas.add(r);
+    for (const r of [srcMiniatura(id), tiraEjercicio(id)?.src || dibujoEjercicio(id), maquinaDe(ej)?.src, imagenMusculo(ej.musculos_primarios?.[0])]) if (r) rutas.add(r);
   }
   const coach = `img/asistentes/${E.asistente || 'entrenadora'}`;
   for (const r of IMAGENES) if (r.startsWith(`${coach}/`) || r === `${coach}.webp` || r.startsWith('img/calentamiento/')) rutas.add(r);

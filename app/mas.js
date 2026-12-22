@@ -18,6 +18,8 @@ import * as nube from './nube.js';
 import { pintarProveedores } from './cuenta-ui.js';
 import { encendidaDisponible, actualizarPantalla } from './pantalla.js';
 import { estadoVistaMas, organizarMas } from './mas-paneles.js';
+import { pintarEstadoCuenta, tarjetaCuentaHtml } from './estado-cuenta.js';
+import { motivoCuenta } from '../nucleo/estado-cuenta.js';
 
 /** Tema elegido en este teléfono: 'auto' (como el teléfono), 'claro' u 'oscuro'. index.html lo aplica al abrir. */
 // Color de acento, como los 8 de OpenGym: se guarda en este teléfono y se aplica antes de pintar (index.html).
@@ -107,6 +109,7 @@ export function vistaMas(ir, { armarPlan, sincronizarAlEntrar, panel = null }) {
   </div>`;
   completarMedicion();
   enlazarCuenta(ir, sincronizarAlEntrar);
+  pintarEstadoCuenta();
   $('prueba-de-nuevo')?.addEventListener('click', () => { empezarDeNuevo(); ir('cuestionario'); });
   $('prueba-ejemplo')?.addEventListener('click', () => {
     if (!modoEjemplo) return;
@@ -405,13 +408,16 @@ function restaurarValido(r) {
 function cuentaHtml() {
   if (!nube.hay()) return E.errorAccesoCuenta ? `<h3>Cuenta</h3><p class="aviso alerta" role="alert">${esc(E.errorAccesoCuenta)}</p><p class="pequeno">Vuelve a abrir Entreno para pedir otro acceso. Tu perfil local se conserva.</p>` : '<h3>Versión de prueba</h3><p class="pequeno">Todo lo que anotas queda guardado solo en este teléfono. Las cuentas, la sincronización y la IA del coach llegan con la beta.</p>';
   const revision = nube.conectado() && cuentaVaciaParaTraslado() && resumenLocal().perfil ? revisionTrasladoLocal() : null;
-  if (nube.conectado()) return `<h3>Cuenta</h3><p>Entraste como <strong class="correo-cuenta">${esc(nube.correo())}</strong>. Tu plan y tus sesiones guardadas se sincronizan con esta cuenta.</p>
+  if (nube.conectado()) return `<h3>Cuenta</h3><p>Entraste como <strong class="correo-cuenta">${esc(nube.correo())}</strong>.</p>
+    ${tarjetaCuentaHtml({ boton: 'id="sincronizar"', siempre: true })}<p class="pequeno" id="estado-sincronizacion" role="status"></p>
     ${R().demo_privada ? '<p class="pequeno">Demo privada con historial importado. El cuestionario es ficticio y las pruebas de interfaz no son entrenamientos reales.</p>' : ''}
-    <p class="pequeno">El historial guardado se recupera en tus otros dispositivos. Las series todavía en curso permanecen en este teléfono hasta guardar la sesión. Las fotos y documentos locales se conservan por separado.</p>
-    <button type="button" class="boton" id="sincronizar">Sincronizar ahora</button><p id="estado-sincronizacion" role="status"></p>
-    ${revision ? `<div class="aviso ojo"><strong>Tu perfil sigue en este teléfono</strong><p class="pequeno">${cuentaRecuperada(nube.usuarioId()) ? 'La cuenta está vacía. Revisa el traslado y confírmalo para ver tu plan en otros dispositivos.' : 'Primero toca Sincronizar ahora para comprobar si la cuenta tiene datos.'} Tu perfil local conserva ${resumenLocal().sesiones} sesiones.</p>${revision.ok ? '' : `<p class="pequeno" role="alert">${esc(revision.mensaje)}</p><button type="button" class="boton" id="completar-local">Completar mi perfil local</button><p class="pequeno">Vuelves al perfil de este teléfono. Después entra de nuevo con tu cuenta para revisar el traslado.</p>`}</div><button type="button" class="boton primario" id="copiar-local" ${cuentaRecuperada(nube.usuarioId()) && revision.ok ? '' : 'disabled'}>Revisar traslado del perfil local</button>` : ''}
-    <div class="fila-botones"><button type="button" class="boton" id="descargar">Descargar mis datos</button><button type="button" class="boton" id="salir">Salir</button></div>
-    <div class="fila-botones"><button type="button" class="boton" id="borrar-cuenta">Borrar mi cuenta</button></div><div id="datos-descargados"></div>`;
+    <p class="pequeno suave">Tu plan y tus sesiones te siguen a cualquier teléfono donde entres con este correo. Se guardan solos.</p>
+    ${revision ? `<div class="aviso ojo"><strong>Tu perfil sigue en este teléfono</strong><p class="pequeno">${cuentaRecuperada(nube.usuarioId()) ? 'La cuenta está vacía. Revisa el traslado y confírmalo para ver tu plan en otros dispositivos.' : 'Primero toca Revisar, arriba, para ver si la cuenta ya tiene datos.'} Tu perfil local conserva ${resumenLocal().sesiones} sesiones.</p>${revision.ok ? '' : `<p class="pequeno" role="alert">${esc(revision.mensaje)}</p><button type="button" class="boton" id="completar-local">Completar mi perfil local</button><p class="pequeno">Vuelves al perfil de este teléfono. Después entra de nuevo con tu cuenta para revisar el traslado.</p>`}</div><button type="button" class="boton primario" id="copiar-local" ${cuentaRecuperada(nube.usuarioId()) && revision.ok ? '' : 'disabled'}>Revisar traslado del perfil local</button>` : ''}
+    <div class="fila-botones"><button type="button" class="boton" id="salir">Salir</button></div>
+    <details class="cuenta-avanzadas"><summary>Opciones avanzadas</summary>
+      <button type="button" class="boton" data-mas-abrir="respaldo" id="mas-abrir-respaldo">Respaldo y datos de este teléfono</button>
+      <button type="button" class="boton" id="descargar">Descargar los datos de mi cuenta</button><div id="datos-descargados"></div>
+      <button type="button" class="boton" id="borrar-cuenta">Borrar mi cuenta</button></details>`;
   return `<h3>Entrar o crear tu cuenta</h3><p class="pequeno">Con tu cuenta, tu plan y tus sesiones quedan guardados y el coach con IA te responde. Entra con Google o recibe un acceso por correo, sin contraseña. Si es tu primera vez, la cuenta se crea sola.</p>
     <div class="cuenta-proveedores" data-proveedores></div>
     <form id="form-correo" class="fila-chat"><input type="email" id="correo" required placeholder="tu@correo.cl" autocomplete="email" aria-label="Correo"><button type="submit" class="boton primario">Mandar acceso</button></form>
@@ -440,7 +446,7 @@ function enlazarCuenta(ir, sincronizarAlEntrar) {
   $('sincronizar')?.addEventListener('click', async ev => {
     const b = ev.currentTarget, estado = E, usuario = nube.usuarioId(), salida = $('estado-sincronizacion');
     const vigente = () => E === estado && nube.usuarioId() === usuario && $('estado-sincronizacion') === salida;
-    b.disabled = true; salida.textContent = 'Sincronizando…';
+    b.disabled = true; salida.textContent = '';
     const trasladoInicial = $('copiar-local');
     if (trasladoInicial) { trasladoInicial.disabled = true; delete trasladoInicial.dataset.confirmar; trasladoInicial.textContent = 'Revisar traslado del perfil local'; }
     try { const resultado = await sincronizarAlEntrar({ forzar: true }); if (vigente()) {
@@ -448,12 +454,12 @@ function enlazarCuenta(ir, sincronizarAlEntrar) {
       const traslado = $('copiar-local');
       if (traslado) traslado.disabled = !resultado.completa || !cuentaRecuperada(usuario) || !cuentaVaciaParaTraslado() || !revisionTrasladoLocal().ok;
     } }
-    catch (e) { if (vigente()) salida.textContent = `No pude sincronizar: ${e.message}. Tus datos del teléfono se conservan.`; }
+    catch (e) { if (vigente()) salida.textContent = `No pude revisar tu cuenta: ${motivoCuenta(e)} Lo de este teléfono se conserva.`; }
     finally { if (vigente()) b.disabled = false; }
   });
   $('copiar-local')?.addEventListener('click', async ev => {
     const b = ev.currentTarget;
-    if (!cuentaRecuperada(nube.usuarioId()) || !cuentaVaciaParaTraslado()) { delete b.dataset.confirmar; b.textContent = 'Recupera esta cuenta con Sincronizar ahora antes de revisar el traslado.'; return; }
+    if (!cuentaRecuperada(nube.usuarioId()) || !cuentaVaciaParaTraslado()) { delete b.dataset.confirmar; b.textContent = 'Primero toca Revisar, arriba, y después vuelve a este botón.'; return; }
     const permisos = revisionTrasladoLocal();
     if (!permisos.ok) { delete b.dataset.confirmar; delete b.dataset.usuario; b.textContent = permisos.mensaje; return; }
     if (!b.dataset.confirmar) { b.dataset.confirmar = '1'; b.dataset.usuario = nube.usuarioId(); b.textContent = `Confirmar traslado a ${nube.correo()}: perfil y ${resumenLocal().sesiones} sesiones, sin fotos ni documentos`; return; }
@@ -476,7 +482,7 @@ function enlazarCuenta(ir, sincronizarAlEntrar) {
       if (!vigente()) return;
       E.mensaje = resultado.completa ? 'Perfil enviado a la cuenta. Se conserva la copia local; las fotos y documentos no se trasladaron.' : `El perfil se copió a este teléfono para el traslado. ${resultado.mensaje} Las fotos y documentos no se trasladaron.`;
       guardar(); ir(resultado.completa && E.plan ? 'hoy' : 'mas');
-    } catch (e) { if (vigente()) { E.mensaje = `No pude completar el traslado: ${e.message}. La copia local se conserva. Reintenta la sincronización.`; guardar(); ir('mas'); } }
+    } catch (e) { if (vigente()) { E.mensaje = `No pude completar el traslado: ${e.message}. Lo de este teléfono se conserva. Inténtalo de nuevo.`; guardar(); ir('mas'); } }
     finally { b.disabled = false; }
   });
   $('form-correo')?.addEventListener('submit', async ev => {
@@ -498,7 +504,7 @@ function enlazarCuenta(ir, sincronizarAlEntrar) {
     activarCuenta(nube.usuarioId());
     const estado = E, usuario = nube.usuarioId(), vigente = () => E === estado && nube.usuarioId() === usuario;
     try { await sincronizarAlEntrar(); if (!vigente()) return; E.mensaje = `Entraste como ${nube.correo()}.`; } // si quedó algo pendiente, lo dice la campanita
-    catch (e) { if (!vigente()) return; E.mensaje = `Entraste, pero no pude sincronizar: ${e.message}. Reintenta en Perfil.`; }
+    catch (e) { if (!vigente()) return; E.mensaje = `Entraste, pero no pude traer tus datos: ${motivoCuenta(e)} Se intenta de nuevo solo.`; }
     guardar(); ir(E.plan ? 'hoy' : 'mas', E.plan ? undefined : { panel: 'cuenta' });
   });
   $('salir')?.addEventListener('click', async () => { await nube.salir(); activarCuenta(); await recuperarCopia(); E.mensaje = 'Saliste de tu cuenta. Volviste al perfil local. La copia de la cuenta se conserva por separado.'; guardar(); ir('mas'); });

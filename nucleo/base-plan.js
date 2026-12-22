@@ -36,6 +36,6 @@ export function conservarPlanLocal(E, cuando = new Date().toISOString()) {
   const local = E.planPendiente || E.plan;
   delete E.planPendiente; delete E.planRechazado; delete E.planBase;
   if (!local?.dias?.length) return false;
-  E.cambiosPlan = [{ cuando, mensaje: 'Lo que cambiaste en este teléfono antes de sincronizar', plan: structuredClone(local) }, ...(E.cambiosPlan || [])].slice(0, 3);
+  E.cambiosPlan = [{ cuando, mensaje: 'Lo que cambiaste en este teléfono antes de traer el plan de tu cuenta', plan: structuredClone(local) }, ...(E.cambiosPlan || [])].slice(0, 3);
   return true;
 }

@@ -36,7 +36,7 @@ const anchos = m => { const e = m.pierna / 0.246; return { hombro: 0.108 * e, ca
  * Cinemática inversa de dos segmentos en el espacio: dónde queda la articulación del medio (rodilla o codo) para que
  * el extremo llegue al objetivo, doblándose hacia "polo". Devuelve el medio y el extremo, a sus largos exactos.
  */
-function ik(origen, objetivo, l1, l2, polo) {
+export function ik(origen, objetivo, l1, l2, polo) {
   const d = dif(objetivo, origen), u = unit(d);
   const L = Math.min(Math.max(largo3(d), Math.abs(l1 - l2) + 1e-4), l1 + l2 - 1e-4);
   const a = (l1 * l1 + L * L - l2 * l2) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
@@ -162,6 +162,9 @@ const cuadro = (puntos, color = 'tapiz', extra = {}) => ({ tipo: 'poligono', pun
 const placa = (c, u, w, color = 'tapiz', extra = {}) => cuadro([sum(c, u, w), sum(c, por(u, -1), w), sum(c, por(u, -1), por(w, -1)), sum(c, u, por(w, -1))], color, extra);
 const banda = (puntos, extra = {}) => ({ tipo: 'banda', puntos, ...extra });
 
+/** Hasta qué ángulo (desde el frente) se cierran los brazos para que las manos queden juntas al centro, a "falta" metros de más. */
+const cierre = (m, r, falta) => (-Math.asin((anchos(m).hombro - falta) / r) * 180) / Math.PI;
+
 /** Asiento de máquina visto de frente, con respaldo detrás del tronco. */
 function asientoMaquina(t, alto = 0.47, { respaldo = true } = {}) {
   const items = [placa(v3(0, alto, 0.12), v3(0.21, 0, 0), v3(0, 0, 0.2), 'tapiz', { profundidad: -0.5, siempreAtras: true }), poste(0, 0.1, alto - 0.04, { profundidad: -0.6, siempreAtras: true })];
@@ -244,9 +247,10 @@ export function cruce({ bajo = false } = {}) {
     pose(s, m) {
       const c = dePie(m, { abiertas: 0.1, flexion: 0.02, opciones: { arriba: v3(0, 1, bajo ? 0.04 : 0.22) } });
       // Abierto: los brazos a los lados, más arriba (polea alta) o más abajo (polea baja) que el hombro.
-      const phi = mix(96, 2, s), alto = bajo ? mix(-0.42, -0.06, s) : mix(0.14, -0.34, s);
+      const alto = bajo ? mix(-0.42, -0.06, s) : mix(0.14, -0.34, s), r = Math.sqrt(Math.max(0.05, ((m.brazo + m.antebrazo) * 0.9) ** 2 - alto ** 2));
+      const phi = mix(96, cierre(m, r, 0.05), s); // al final los puños quedan juntos al centro
       const brazos = [0, 1].map(i => {
-        const l = i ? 1 : -1, h = c.hombros[i], r = Math.sqrt(Math.max(0.05, ((m.brazo + m.antebrazo) * 0.9) ** 2 - alto ** 2));
+        const l = i ? 1 : -1, h = c.hombros[i];
         return brazo(m, h, sum(h, v3(l * r * Math.sin(R(phi)) - l * 0.02, alto, r * Math.cos(R(phi)) + 0.04)), v3(l * 0.3, -0.6, -0.5));
       });
       const equipo = [];
@@ -290,8 +294,9 @@ export function aperturas({ tipo = 'maquina', inversa = false } = {}) {
         const alto = inversa ? 1.65 : 1.9;
         for (const [i, x] of [[0, -0.85], [1, 0.85]]) {
           // Inversa: cada mano tira del cable que viene del otro lado.
-          const desde = v3(inversa ? -x : x, alto, -0.05);
-          equipo.push(poste(desde.x * 1.05, -0.1, 2.05, { profundidad: -0.9 }), ...cableA(desde, brazos[i].mano));
+          // (vista desde atrás, las poleas quedan delante de la persona y el cuerpo tapa los cables, como en la foto.)
+          const desde = v3(inversa ? -x : x, alto, inversa ? 0.55 : -0.05);
+          equipo.push(poste(desde.x * 1.05, desde.z, 2.05, { profundidad: inversa ? 0.9 : -0.9 }), ...cableA(desde, brazos[i].mano));
         }
       }
       const p = pose(c, brazos, { equipo });
@@ -304,9 +309,9 @@ function aperturaAcostado(s, m) {
   const a = anchos(m), pelvis = v3(0, 0, 0.12);
   const t = tronco(m, pelvis, { arriba: Y, frente: Z });
   const piernas = [-1, 1].map((l, i) => pierna(m, t.caderas[i], v3(l * 0.3, -0.62, -0.36), { rodilla: v3(l * 0.3, 0, 1), pie: v3(l * 0.2, -0.6, 0), abajo: v3(0, 0, -1) }));
-  const phi = mix(98, 10, s); // desde el frente (hacia la cámara): 98° es abajo y afuera
+  const r = (m.brazo + m.antebrazo) * 0.9, phi = mix(98, cierre(m, r, 0.075), s); // desde el frente (hacia la cámara): 98° es abajo y afuera; al final las mancuernas casi se tocan
   const brazos = [0, 1].map(i => {
-    const l = i ? 1 : -1, h = t.hombros[i], r = (m.brazo + m.antebrazo) * 0.9;
+    const l = i ? 1 : -1, h = t.hombros[i];
     const mano = sum(h, v3(l * r * Math.sin(R(phi)) - l * 0.05 * (1 - s), -0.05, r * Math.cos(R(phi))));
     return brazo(m, h, mano, v3(l * 0.3, -0.7, -0.4));
   });
@@ -400,24 +405,26 @@ export function abduccionDePie({ polea = false } = {}) {
     pose(s, m) {
       const a = anchos(m), ang = mix(4, 38, s);
       const pelvis = v3(-0.02 * s, altoPelvis(m, 0.02, 0.01), 0);
-      const t = tronco(m, pelvis, { inclina: -6 * s });
+      const t = tronco(m, pelvis, { inclina: -1.5 * s }); // el tronco casi quieto: inclinarlo para subir más es el error típico
       const apoyo = pierna(m, t.caderas[0], v3(-(a.cadera + 0.02), m.tobillo, 0.02), { rodilla: v3(-0.15, 0, 1), pie: v3(-0.18, 0, 1) });
       const libre = t.caderas[1], dir = v3(Math.sin(R(ang)), -Math.cos(R(ang)), 0.02);
       const movil = pierna(m, libre, sum(libre, por(dir, m.muslo + m.pierna - 0.006)), { rodilla: v3(0.1, 0, 1), pie: v3(0.18, 0, 1), abajo: dir });
       const brazos = [0, 1].map(i => {
         const h = t.hombros[i];
-        return i ? brazo(m, h, v3(0.62, 1.12, 0.02), v3(0.2, -1, -0.6)) : brazo(m, h, sum(t.caderas[0], v3(-0.1, 0.06, 0.05)), v3(-1, 0, -0.3));
+        // La mano de adentro se afirma en la torre; la otra va en la cadera. Antes la torre estaba del lado de la pierna que se abre y chocaba con ella.
+        return i ? brazo(m, h, sum(t.caderas[1], v3(0.1, 0.1, 0.05)), v3(1, 0, -0.3)) : brazo(m, h, v3(-0.56, 1.12, 0.02), v3(-0.2, -1, -0.6));
       });
       // La palanca gira desde la altura de la cadera: su almohadilla toca el muslo por fuera, sobre la rodilla.
       const pivote = v3(libre.x + 0.07, libre.y, -0.08), almohadilla = sum(movil.rodilla, v3(0.07 * Math.cos(R(ang)), 0.12 + 0.07 * Math.sin(R(ang)), 0));
       const equipo = [
-        poste(0.68, -0.12, 1.5, { profundidad: -0.8 }), { tipo: 'capsula', a: v3(0.68, 1.12, -0.06), b: v3(0.62, 1.12, 0.02), ancho: 0.035, color: 'estructura', profundidad: -0.1 },
+        poste(-0.66, -0.12, 1.6, { profundidad: -0.8 }), { tipo: 'capsula', a: v3(-0.66, 1.12, -0.06), b: v3(-0.56, 1.12, 0.02), ancho: 0.035, color: 'estructura', profundidad: -0.1 },
+        ...(polea ? [] : [{ tipo: 'capsula', a: v3(-0.66, pivote.y, -0.16), b: pivote, ancho: 0.045, color: 'estructura', profundidad: -0.75 }]),
         { tipo: 'capsula', a: pivote, b: almohadilla, ancho: 0.035, color: 'estructura', profundidad: -0.05 },
         { tipo: 'capsula', a: sum(almohadilla, v3(0, 0.06, 0.02)), b: sum(almohadilla, v3(0, -0.06, 0.02)), ancho: 0.06, color: 'oscuro', profundidad: movil.rodilla.z + 0.05 },
-        { tipo: 'mango', centro: brazos[1].mano, profundidad: brazos[1].mano.z + 0.04 },
+        { tipo: 'mango', centro: brazos[0].mano, profundidad: brazos[0].mano.z + 0.04 },
       ];
       // En polea: la tobillera tira desde la polea baja del lado de la pierna de apoyo, por delante.
-      if (polea) return pose({ ...t, piernas: [apoyo, movil] }, brazos, { equipo: [poste(-0.8, -0.1, 1.9, { profundidad: -0.8 }), ...equipo.slice(0, 2), equipo.at(-1), ...cableA(v3(-0.76, 0.12, 0.1), sum(movil.tobillo, v3(-0.03, 0.02, 0.03)))] });
+      if (polea) return pose({ ...t, piernas: [apoyo, movil] }, brazos, { equipo: [...equipo.slice(0, 2), equipo.at(-1), ...cableA(v3(-0.62, 0.12, 0.1), sum(movil.tobillo, v3(-0.03, 0.02, 0.03)))] });
       return pose({ ...t, piernas: [apoyo, movil] }, brazos, { equipo });
     },
   };
@@ -448,6 +455,34 @@ export function caminataLateral() {
       const brazos = [0, 1].map(i => brazo(m, t.hombros[i], sum(t.centroHombros, v3((i ? 1 : -1) * 0.07, -0.3, 0.28)), v3(i ? 1 : -1, -0.5, 0)));
       const sobre = i => mezcla(piernas[i].rodilla, piernas[i].tobillo, 0.25);
       return pose({ ...t, piernas }, brazos, { equipo: [banda([sobre(0), sobre(1)], { profundidad: Math.max(sobre(0).z, sobre(1).z) + 0.03 })] });
+    },
+  };
+}
+
+/**
+ * Sentadilla sumo con kettlebell y peso muerto sumo con barra, vistos de frente: así se ven los pies bien separados, las
+ * puntas hacia afuera y las rodillas abiertas en la dirección de los pies. De lado se veían como una sentadilla o un peso
+ * muerto común. La carga sube y baja vertical, entre las piernas.
+ */
+export function sumo({ carga = 'kettlebell' } = {}) {
+  const conBarra = carga === 'barra';
+  return {
+    vista: 'frente', camara: { inclinacion: 6 },
+    fases: conBarra ? [F('Sube', 1.4, 1, 0), F('Arriba', 0.6, 0, 0), F('Baja', 1.8, 0, 1), F('Abajo', 0.4, 1, 1)] : RITMOS.bajaSube,
+    pose(s, m) {
+      const a = anchos(m), e = m.pierna / 0.4305, abre = (conBarra ? 0.32 : 0.25) * e, L = (m.brazo + m.antebrazo) * 0.985, enX = conBarra ? 0.13 : 0.03, zCarga = 0.13;
+      const ang = conBarra ? mix(3, 50, s) : mix(2, 24, s), bajo = conBarra ? 0.225 + L - (m.tronco - 0.012) * Math.cos(R(50)) - 0.004 : m.tobillo + m.pierna * 0.98;
+      const pelvis = v3(0, mix(altoPelvis(m, abre, 0.004), bajo, s), conBarra ? mix(-0.02, -0.24, s) : mix(0, -0.16, s));
+      const t = tronco(m, pelvis, { arriba: v3(0, Math.cos(R(ang)), Math.sin(R(ang))), cabezaAdelante: -ang * 0.6 });
+      const piernas = [-1, 1].map((l, i) => pierna(m, t.caderas[i], v3(l * (a.cadera + abre), m.tobillo, 0.02), { rodilla: v3(l * 0.85, 0.1, 0.7), pie: v3(l * 0.75, 0, 0.75) }));
+      const h = t.hombros[0], y = h.y - Math.sqrt(Math.max(0, L * L - (h.z - zCarga) ** 2 - (Math.abs(h.x) - enX) ** 2));
+      const brazos = [0, 1].map(i => brazo(m, t.hombros[i], v3((i ? 1 : -1) * enX, y, zCarga), v3(i ? 1 : -1, 0, -0.3)));
+      if (!conBarra) return pose({ ...t, piernas }, brazos, { equipo: [{ tipo: 'kettlebell', centro: v3(0, y - 0.13, zCarga), profundidad: zCarga + 0.1 }] });
+      // La barra se ve larga, con los discos de canto en cada punta.
+      const disco = (x, r, ancho) => ({ tipo: 'capsula', a: v3(x, y - r + ancho / 2, zCarga), b: v3(x, y + r - ancho / 2, zCarga), ancho, color: 'oscuro', profundidad: zCarga + 0.05 });
+      const equipo = [{ tipo: 'capsula', a: v3(-0.95, y, zCarga), b: v3(0.95, y, zCarga), ancho: 0.028, color: 'metal', profundidad: zCarga - 0.02 }];
+      for (const l of [-1, 1]) equipo.push(disco(l * 0.76, 0.225, 0.05), disco(l * 0.82, 0.225, 0.05));
+      return pose({ ...t, piernas }, brazos, { equipo });
     },
   };
 }
@@ -534,6 +569,25 @@ export function giro({ tipo = 'polea' } = {}) {
     },
   };
 }
+/**
+ * Press Pallof, de lado a la polea: las manos salen del pecho y se estiran al frente mientras el cable tira hacia el
+ * costado; el tronco no gira. El cuerpo se mira en diagonal para ver los brazos estirarse y, a la vez, de qué lado tira.
+ */
+export function pallof() {
+  return {
+    vista: 'frente', camara: { inclinacion: 8 }, fases: [F('Estira', 1, 0, 1), F('Aguanta', 1, 1, 1), F('Vuelve', 1.6, 1, 0), F('Pausa', 0.3, 0, 0)],
+    pose(s, m) {
+      const g = 42, f = girar(Z, Y, g), l = girar(X, Y, g), a = anchos(m), abre = 0.12, L = m.brazo + m.antebrazo, pelvis = v3(0, altoPelvis(m, abre, 0.008), 0);
+      const t = { ...tronco(m, pelvis, { frente: f }), cabezaGiro: g };
+      const piernas = [-1, 1].map((k, i) => pierna(m, t.caderas[i], sum(v3(0, m.tobillo, 0), por(l, k * (a.cadera + abre))), { rodilla: sum(f, por(l, k * 0.15)), pie: sum(f, por(l, k * 0.18)) }));
+      const lejos = mix(0.2, Math.sqrt((L * 0.97) ** 2 - 0.13 ** 2 - (a.hombro - 0.03) ** 2), s), manos = sum(t.centroHombros, por(Y, -0.14), por(f, lejos));
+      const brazos = [0, 1].map(i => brazo(m, t.hombros[i], sum(manos, por(l, (i ? 1 : -1) * 0.03)), sum(por(l, i ? 1 : -1), por(Y, -0.9))));
+      // La polea queda al costado del cuerpo, a la altura del pecho.
+      const polea = sum(v3(0, manos.y, 0), por(l, -0.95), por(f, 0.2));
+      return pose({ ...t, piernas }, brazos, { equipo: [poste(polea.x - 0.04, polea.z, 1.8, { profundidad: -0.9 }), ...cableA(polea, manos)] });
+    },
+  };
+}
 function giroRuso(s, m) {
   const a = anchos(m), g = 40 * lado(s);
   const pelvis = v3(0, 0.12, 0);
@@ -545,22 +599,19 @@ function giroRuso(s, m) {
   return pose({ ...t, piernas }, brazos, { equipo: [{ tipo: 'disco', centro: sum(manos, por(adelante, 0.03)), r: 0.11, profundidad: manos.z + 0.08 }] });
 }
 
-/** Vuelta al mundo: acostado en el banco, brazos casi estirados que llevan las mancuernas de los muslos a sobre la cabeza por los lados (desde arriba). */
+/**
+ * Vuelta al mundo: de pie, la mancuerna da la vuelta alrededor de la cintura. Pasa de una mano a la otra adelante y atrás,
+ * con el tronco quieto; cuando va por detrás la tapa el cuerpo.
+ */
 export function vueltaAlMundo() {
   return {
-    vista: 'frente', camara: {}, suelo: false, fases: [F('Sube', 2, 0, 1), F('Arriba', 0.4, 1, 1), F('Vuelve', 2, 1, 0), F('Abajo', 0.4, 0, 0)],
+    vista: 'frente', camara: { inclinacion: 12 }, fases: [F('Gira', 3.2, 0, 1, { lineal: true })],
     pose(s, m) {
-      const pelvis = v3(0, 0, 0.12);
-      const t = tronco(m, pelvis, { arriba: Y, frente: Z });
-      const piernas = [-1, 1].map((l, i) => pierna(m, t.caderas[i], v3(l * 0.3, -0.62, -0.36), { rodilla: v3(l * 0.3, 0, 1), pie: v3(l * 0.2, -0.6, 0), abajo: v3(0, 0, -1) }));
-      const psi = mix(168, 8, Math.min(1, s)); // desde arriba de la cabeza (0°) hasta los muslos (180°), por el lado
-      const brazos = [0, 1].map(i => {
-        const l = i ? 1 : -1, h = t.hombros[i], r = (m.brazo + m.antebrazo) * 0.95;
-        return brazo(m, h, sum(h, v3(l * r * Math.sin(R(psi)), r * Math.cos(R(psi)), 0.05)), v3(l * 0.2, 0, 1));
-      });
-      const equipo = [placa(v3(0, 0.26, 0.04), v3(0.15, 0, 0), v3(0, 0.62, 0), 'tapiz', { profundidad: -0.2 }),
-        ...[0, 1].map(i => mancuerna(brazos[i].mano, { profundidad: brazos[i].mano.z + 0.06 }))];
-      return pose({ ...t, piernas }, brazos, { equipo });
+      const c = dePie(m, { abiertas: 0.12, flexion: 0.02 }), th = 2 * Math.PI * s, x = 0.33 * Math.sin(th), z = 0.27 * Math.cos(th), alto = c.pelvis.y + 0.05 + 0.06 * Math.cos(th);
+      // Las dos manos se encuentran adelante y atrás: la que no lleva el peso vuelve por su lado a esperarlo.
+      const brazos = [0, 1].map(i => { const l = i ? 1 : -1; return brazo(m, c.hombros[i], v3(l * (Math.abs(x) + 0.035), alto, z), v3(l, 0, -0.5)); });
+      const lleva = x >= 0 ? 1 : 0, centro = v3(x, alto - 0.02, z);
+      return pose(c, brazos, { equipo: [mancuernaLarga(centro, v3(Math.cos(th), 0, -Math.sin(th)), { profundidad: brazos[lleva].mano.z + (z > 0 ? 0.08 : -0.12) })] });
     },
   };
 }
@@ -798,7 +849,7 @@ export const FRENTE = {
   abductor_de_pie: () => abduccionDePie(), caminata_lateral_banda: () => caminataLateral(),
   plancha_lateral: () => planchaLateral(), plancha_lateral_elevacion: () => planchaLateral({ elevacion: true }),
   toques_talon: () => toquesTalon(), giro_polea: () => giro(), lenador: () => giro({ tipo: 'lenador' }), giro_ruso: () => giro({ tipo: 'ruso' }),
-  vuelta_al_mundo: () => vueltaAlMundo(), saltos_tijera: () => saltosTijera(), patinador: () => patinador(),
+  vuelta_al_mundo: () => vueltaAlMundo(), pallof: () => pallof(), sentadilla_sumo_kb: () => sumo(), peso_muerto_sumo_barra: () => sumo({ carga: 'barra' }), saltos_tijera: () => saltosTijera(), patinador: () => patinador(),
   zancada_cruzada: () => zancadaCruzada(), jalon_un_brazo: () => jalonUnBrazo(),
   elevaciones_laterales_maquina: () => elevacionLateral({ carga: 'maquina', sentadoEnBanco: true }), abduccion_polea: () => abduccionDePie({ polea: true }),
 };
