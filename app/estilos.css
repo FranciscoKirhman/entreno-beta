@@ -183,7 +183,7 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--fill);bor
 .ciclo-textos strong{font-size:15px;font-weight:650}
 .ciclo-textos small{font-size:13px;color:var(--ink-muted)}
 .ciclo-textos .ciclo-que{color:var(--ink)}
-.meso-fila{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;line-height:1.25}
+.meso-fila{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:1px 8px;font-size:13px;line-height:1.25}
 .meso-titulo{font-weight:650;min-width:0;text-wrap:balance}
 .meso-titulo.es-desc{color:var(--desc)}
 .meso-detalle{flex:none;font-size:12px;color:var(--ink-muted)}
@@ -1364,10 +1364,16 @@ body.en-sesion.con-descanso #barra-deshacer{bottom:calc(env(safe-area-inset-bott
 .barra{min-height:44px}
 .ir-perfil{position:absolute;right:12px;bottom:4px;width:40px;height:40px;border:0;border-radius:50%;background:var(--surface-2);color:var(--ink-muted);display:grid;place-items:center;cursor:pointer}
 .ir-perfil::after{content:"";position:absolute;inset:-4px}
-/* Con cuenta, la campana va a la izquierda del botón de perfil: quedaba encima y le tapaba la mitad (22 de diciembre). */
+/* Con cuenta, la campana va a la izquierda del botón de perfil: quedaba encima y le tapaba la mitad (22 de diciembre).
+   Todo lo que va en #modo usa el ancho que dejan los dos botones. Antes un tope de ancho pensado para el correo también
+   achicaba la barra del bloque: quedaba una palabra por línea, con los textos montados (23 de diciembre). */
+.barra:has(#ir-perfil:not([hidden])):has(.meso){padding-right:60px}
+.barra:has(#ir-perfil:not([hidden])):has(#campana:not([hidden])){min-height:calc(env(safe-area-inset-top,0px) + 48px);padding-right:98px}
+.barra:has(#ir-perfil:not([hidden])) #modo:not(.meso,.sin-senal,.entrar){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Los dos botones, a media altura de lo que haya al lado (la barra del bloque ocupa dos o tres líneas). */
+.barra:has(#modo:not([hidden])) .ir-perfil{bottom:calc((100% - env(safe-area-inset-top,0px) - 40px) / 2)}
 .barra:has(#ir-perfil:not([hidden])) .campana{right:60px;bottom:9px}
-.barra:has(#ir-perfil:not([hidden])):has(#campana:not([hidden])){min-height:calc(env(safe-area-inset-top,0px) + 48px)}
-.barra:has(#ir-perfil:not([hidden])):has(#campana:not([hidden])) #modo{max-width:calc(100% - 180px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.barra:has(#ir-perfil:not([hidden])):has(#modo:not([hidden])) .campana{bottom:calc((100% - env(safe-area-inset-top,0px) - 30px) / 2)}
 .ir-perfil svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .ir-perfil svg circle{fill:currentColor;stroke:none}
 .ir-perfil[aria-current="true"]{background:var(--accent-soft);color:var(--accent)}
