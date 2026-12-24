@@ -25,7 +25,7 @@ import { conDiasQueQuedan } from '../nucleo/bloque-siguiente.js';
 import { rehacerPlan } from '../nucleo/rehacer-plan.js';
 import { textoPausa } from '../nucleo/pausas.js';
 import { textoCambioFirmes } from '../nucleo/sesion-opcional.js';
-import { vistaHoy, irAlEjercicioEnCurso } from './hoy.js';
+import { vistaHoy, irAlEjercicioEnCurso, reponerDescansoGuardado } from './hoy.js';
 import { vistaEntrenar } from './entrenar.js';
 import { vistaRutina } from './rutinas.js';
 import { pintarMiniSesion } from './mini-sesion.js';
@@ -631,6 +631,7 @@ if (!E.plan && (retornoInicial?.vista || E.vista) === 'mas') retornoInicial = { 
 // Con plan, la primera vez del día se elige entre la sesión planificada y una vacía (salvo a mitad del cuestionario).
 ir(!retornoInicial && !['cuestionario', 'perfil', 'seccion'].includes(E.vista) && eleccionPendiente() ? 'eleccion'
   : retornoInicial?.vista || (['cuestionario', 'hoy', 'semana', 'coach', 'progreso', 'miplan', 'mas', 'checkin', 'plan', 'perfil', 'seccion'].includes(E.vista) && (E.plan || E.vista !== 'mas') ? E.vista : (E.plan ? 'hoy' : 'inicio')), retornoInicial?.extra);
+reponerDescansoGuardado(); // el descanso entre series sigue por la hora aunque el teléfono haya cerrado la app
 requestAnimationFrame(() => requestAnimationFrame(() => { $('app').dataset.cargaMs = String(Math.round(performance.now())); anotarApertura('dibujo'); }));
 observarCuerpos(); // figuras del cuerpo (app/cuerpo.js): se dibujan solas al aparecer
 // Atrás: deslizar desde el borde izquierdo o el botón atrás del teléfono (app/atras.js).

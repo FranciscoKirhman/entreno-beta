@@ -1,6 +1,8 @@
 // Cronómetro de descanso entre series: parte solo al marcar una serie, con el descanso que indica el plan, y avisa
 // al terminar (vibra en Android y suena un pitido corto). Se dibuja sobre el menú, fuera de la vista, así sigue
-// corriendo aunque la vista se vuelva a dibujar o se cambie de pantalla.
+// corriendo aunque la vista se vuelva a dibujar o se cambie de pantalla. Cuenta por la hora en que termina, no por el
+// tiempo que la app está abierta, y esa hora queda guardada: si el teléfono cierra la app, al volver sigue donde va
+// (reponerDescanso; Francisco, 23 de diciembre de 2026: "el tiempo de descanso se corta cuando cierro la app").
 import { imagenAsistente, asistenteActual } from './cuestionario.js';
 import { entrarPose, entrarFila } from './movimiento.js';
 import { ajuste } from './ajustes-sesion.js';
@@ -17,13 +19,23 @@ let inicioTramo = 0;
 // o 5 minutos. Solo en el descanso entre series (no en los tramos ni en las series por tiempo). Los descansos más
 // largos que los pedidos eran la mayor parte de los minutos de más (nucleo/descansos.js, 4 de noviembre de 2026).
 let entreSeries = false, cumplido = 0, relojExtra = null;
-const EXTRA_MAX = 5 * 60_000, EXTRA_AVISO = 20_000;
+// Si terminó con la app cerrada o escondida, al volver se dice igual cuánto hace que terminó, al menos 20 segundos
+// (vistoCumplido: cuándo se mostró). Pasada media hora ya no es el descanso de esta serie y no se muestra.
+let vistoCumplido = 0;
+const EXTRA_MAX = 5 * 60_000, EXTRA_AVISO = 20_000, DESCANSO_VIEJO = 30 * 60_000;
 const ANILLO = 2 * Math.PI * 22;
 // El ajuste en vivo, arriba del reloj (avisoViva): mientras se descansa lo que se ve es esta barra, no la tarjeta del
 // ejercicio, y el aviso tiene que llegar antes de que la persona deje la máquina (1 de diciembre de 2026).
 let avisoTexto = '', avisoTocar = null;
 // Con la sesión en pausa el reloj queda congelado; aquí va desde cuándo (pausarDescanso y seguirDescanso).
 let congelado = 0;
+// Lo mínimo para seguir el descanso entre series en otra apertura. Los tramos y las series por tiempo no se guardan.
+const CLAVE = 'entreno-descanso';
+const olvidar = () => { try { localStorage.removeItem(CLAVE); } catch { /* sin almacenamiento */ } };
+function anotar() {
+  if (!entreSeries) return;
+  try { localStorage.setItem(CLAVE, JSON.stringify({ fin, inicioTramo, etiqueta, congelado })); } catch { /* sin espacio: dura mientras la app siga abierta */ }
+}
 const hechos = () => Math.round((Date.now() - inicio) / 1000);
 const formato = seg => `${String(Math.floor(seg / 60)).padStart(2, '0')}:${String(seg % 60).padStart(2, '0')}`; // 02:29, como Hevy
 
@@ -39,8 +51,8 @@ function caja() {
       <button type="button" class="boton" data-mas aria-label="Sumar 15 segundos">+15</button>
       <button type="button" class="boton" data-listo>Saltar</button></div>`;
     // Como en Hevy: 15 segundos menos o más. Restar no deja el término antes de ahora.
-    el.querySelector('[data-menos]').onclick = () => { if (!reloj) return; fin = Math.max(Date.now(), fin - 15_000); pintar(); reprogramar(); };
-    el.querySelector('[data-mas]').onclick = () => { if (!reloj) inicioTramo = Date.now(); fin = Math.max(fin, Date.now()) + 15_000; if (!reloj) correr(); pintar(); reprogramar(); };
+    el.querySelector('[data-menos]').onclick = () => { if (!reloj) return; fin = Math.max(Date.now(), fin - 15_000); pintar(); reprogramar(); anotar(); };
+    el.querySelector('[data-mas]').onclick = () => { if (!reloj) inicioTramo = Date.now(); fin = Math.max(fin, Date.now()) + 15_000; if (!reloj) correr(); pintar(); reprogramar(); anotar(); };
     el.querySelector('[data-listo]').onclick = detenerDescanso;
     el.querySelector('.descanso-aviso').onclick = () => avisoTocar?.();
     // Tocar el tiempo abre el reloj grande, como Hevy; tocarlo de nuevo lo achica.
@@ -132,7 +144,7 @@ function quitarExtra() {
 function pintarExtra() {
   const el = document.getElementById('descanso');
   const pasa = Date.now() - cumplido;
-  if (!el || pasa > EXTRA_MAX) { detenerDescanso(); return; }
+  if (!el || (pasa > EXTRA_MAX && Date.now() - vistoCumplido > EXTRA_AVISO)) { detenerDescanso(); return; }
   const seg = Math.floor(pasa / 1000);
   el.querySelector('.tiempo').textContent = `+${formato(seg)}`;
   el.querySelector('.etiqueta').textContent = 'Descanso cumplido';
@@ -154,6 +166,7 @@ function pitido() {
 }
 
 function terminar() {
+  if (entreSeries && Date.now() - fin > DESCANSO_VIEJO) { detenerDescanso(); return; }
   clearInterval(reloj);
   reloj = null;
   navigator.vibrate?.([200, 100, 200]);
@@ -166,7 +179,7 @@ function terminar() {
   }
   caja().classList.add('termino');
   if (entreSeries) {
-    cumplido = Date.now();
+    cumplido = fin; vistoCumplido = Date.now(); // desde que terminó de verdad, aunque recién se vea ahora
     const el = caja();
     el.classList.add('extra');
     el.querySelector('[data-listo]').textContent = 'Cerrar';
@@ -184,6 +197,38 @@ export function iniciarDescanso(segundos, texto = 'Descanso') {
   iniciarTramos([{ seg: segundos, texto }], '¡A la siguiente serie!');
   entreSeries = true;
   reprogramar();
+  anotar();
+}
+
+/** Al abrir la app: el descanso que corría cuando se cerró sigue por la hora, con lo que de verdad queda, o dice cuánto
+ *  hace que terminó. En pausa sigue detenido hasta reanudar. Lo llama app/hoy.js (reponerDescansoGuardado).
+ *  @returns si había uno que seguir */
+export function reponerDescanso({ enCurso = false, pausada = false } = {}) {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch { /* sin almacenamiento o ilegible */ }
+  if (reloj || relojExtra || congelado || !d) return false;
+  const texto = String(d.etiqueta || 'Descanso');
+  const detenido = Number(d.congelado) || 0;
+  // Sin la sesión en curso (se guardó o se descartó) solo sigue un temporizador suelto.
+  if (!Number.isFinite(d.fin) || !(enCurso || texto.startsWith('Temporizador')) || (!detenido && Date.now() - d.fin > DESCANSO_VIEJO)) { olvidar(); return false; }
+  fin = d.fin; inicioTramo = Number(d.inicioTramo) || Date.now(); inicio = inicioTramo; etiqueta = texto;
+  siguientes = []; alFin = null; variosTramos = false; textoFinal = '¡A la siguiente serie!'; entreSeries = true;
+  // En iPhone el sonido se habilita con un toque, y esta apertura todavía no tiene ninguno.
+  document.addEventListener('click', prepararAudio, { once: true, capture: true });
+  if (detenido) {
+    congelado = detenido;
+    if (!pausada) seguirDescanso();
+    return true;
+  }
+  caja().classList.add('visible');
+  document.body.classList.add('con-descanso');
+  correr();
+  if (pausada) pausarDescanso(); else pintar();
+  return true;
+}
+
+function prepararAudio() {
+  try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { audio = null; }
 }
 
 /** Cronómetro por tramos [{seg, texto}] (calentamiento, estiramiento, cardio): avisa en cada cambio y al terminar.
@@ -191,8 +236,9 @@ export function iniciarDescanso(segundos, texto = 'Descanso') {
 export function iniciarTramos(tramos, final = '¡Listo!', { alTerminar = null } = {}) {
   if (!tramos?.length) return;
   entreSeries = false; congelado = 0;
+  olvidar();
   alFin = alTerminar; inicio = Date.now();
-  try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { audio = null; }
+  prepararAudio();
   variosTramos = tramos.filter(t => !t.cambio).length > 1;
   const [primero, ...resto] = tramos;
   fin = Date.now() + primero.seg * 1000;
@@ -216,6 +262,7 @@ export function pausarDescanso() {
   clearInterval(reloj);
   reloj = null;
   congelado = Date.now();
+  anotar();
   caja().classList.remove('visible');
   document.body.classList.remove('con-descanso', 'con-aviso-viva');
 }
@@ -233,11 +280,12 @@ export function seguirDescanso() {
   document.body.classList.add('con-descanso');
   correr();
   pintar();
-  if (entreSeries) reprogramar();
+  if (entreSeries) { reprogramar(); anotar(); }
 }
 
 export function detenerDescanso() {
   cancelarAvisoDescanso();
+  olvidar();
   const corriendo = Boolean(reloj), f = alFin;
   quitarExtra();
   entreSeries = false; congelado = 0;

@@ -6,7 +6,10 @@ import { E, guardar } from './comun.js';
 
 // Clave pública VAPID (la privada está en los secretos del servidor). Es pública por diseño.
 const PUBLICA = 'BImBkrU0XSeV6XqLYN31Tj5YQ33AnmyfLzoXtwFJKkypLGzqQUW2YVxx7ouHXiZP173hWdzmqKuBi3e5Jq1hEFM';
-let actual = null, reloj = null;
+// El id del aviso pendiente queda guardado: si el teléfono cierra la app, al volver todavía se puede cancelar.
+const CLAVE = 'entreno-descanso-aviso';
+let actual = null, reloj = null, mandarYa = null;
+try { const g = JSON.parse(localStorage.getItem(CLAVE) || 'null'); if (g?.fin > Date.now()) actual = g.id; } catch { /* sin almacenamiento */ }
 
 const base64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
 export const avisoCerradaDisponible = () => Boolean(CONFIG.funcionesUrl && CONFIG.sinSenal && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
@@ -38,20 +41,28 @@ export function programarAvisoDescanso(seg, texto = '¡A la siguiente serie!') {
   if (!avisoCerradaActivo()) return;
   cancelarAvisoDescanso();
   clearTimeout(reloj);
-  const fin = Date.now() + seg * 1000;
-  reloj = setTimeout(async () => {
-    const s = await suscripcion(false).catch(() => null);
+  const fin = Date.now() + seg * 1000, pedida = suscripcion(false).catch(() => null);
+  const mandar = async () => {
+    clearTimeout(reloj); mandarYa = null;
+    const id = actual = crypto.randomUUID();
+    const s = await pedida;
     const quedan = Math.round((fin - Date.now()) / 1000);
-    if (!s || quedan < 5) return;
-    actual = crypto.randomUUID();
-    enviar({ id: actual, suscripcion: s.toJSON(), en_seg: quedan, texto });
-  }, 1500);
+    if (actual !== id) return; // se canceló mientras tanto
+    if (!s || quedan < 5) { actual = null; return; }
+    try { localStorage.setItem(CLAVE, JSON.stringify({ id, fin })); } catch { /* sin espacio */ }
+    enviar({ id, suscripcion: s.toJSON(), en_seg: quedan, texto });
+  };
+  mandarYa = mandar;
+  reloj = setTimeout(mandar, 1500);
 }
+// Marcar la serie y bloquear el teléfono al tiro congela la espera de arriba y el aviso no salía: al esconderse, se manda ya.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mandarYa?.(); });
 
 /** Cancela el aviso pendiente (saltó el descanso, lo cambió o la app está a la vista cuando termina). */
 export function cancelarAvisoDescanso() {
-  clearTimeout(reloj);
+  clearTimeout(reloj); mandarYa = null;
   if (!actual) return;
   enviar({ id: actual, cancelar: true });
   actual = null;
+  try { localStorage.removeItem(CLAVE); } catch { /* sin almacenamiento */ }
 }

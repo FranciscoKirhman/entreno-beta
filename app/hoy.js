@@ -36,7 +36,7 @@ import { avisoCheckin } from './checkin.js';
 import { avisoDescargaCorto } from './temporada.js';
 import { subirACuenta } from './cola.js';
 import { marcarPorCerrar } from './cierre-sesion.js';
-import { iniciarDescanso, detenerDescanso, iniciarTramos, avisoViva, pausarDescanso, seguirDescanso } from './descanso.js';
+import { iniciarDescanso, detenerDescanso, iniciarTramos, avisoViva, pausarDescanso, seguirDescanso, reponerDescanso } from './descanso.js';
 import { ejercicioDeNota } from '../nucleo/cambio-por-nota.js';
 import { dependeDeMaquina, nombreIngles, enMaquina, ultimaMaquina, nombreMaquina, calzaCon, maquinaEn } from '../nucleo/maquinas.js';
 import { abrirMaquinas, maquinas, nombresMaquinas } from './maquinas-ui.js';
@@ -720,6 +720,11 @@ export function reanudarSesion(f) {
   if (!enCurso(f) || !enPausa(f)) return false;
   cambiarPausa(f);
   return true;
+}
+/** Al abrir la app (app/app.js): sigue el descanso que corría cuando se cerró. */
+export function reponerDescansoGuardado() {
+  const f = fechaSesionActiva(E, hoy());
+  return reponerDescanso({ enCurso: enCurso(f), pausada: enPausa(f) });
 }
 /** La hora para lo que cuenta dentro de la sesión: en pausa, la hora en que se pausó. */
 const ahoraSesion = f => (enCurso(f) && pausaDe(f)?.desde) || Date.now();
