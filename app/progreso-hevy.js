@@ -1,7 +1,7 @@
 // Arriba de Progreso, como el perfil de Hevy: un gráfico de barras de las últimas semanas (duración, volumen o
 // repeticiones) y un panel de cuatro botones que lleva a Estadísticas, Ejercicios, Medidas y Calendario.
 import { modoCardio } from '../nucleo/unidades.js';
-import { E, esc, $, hoy, indice, volumenTexto, vecesKg } from './comun.js';
+import { E, esc, $, hoy, indice, volumenTexto } from './comun.js';
 import { sumarDias, diaSemana } from '../nucleo/agenda.js';
 import { esAsistido } from '../nucleo/catalogo.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
@@ -27,7 +27,7 @@ function porSemana() {
       if (x.tipo === 'calentamiento' && !ajuste('calentamientoStats')) continue;
       const reps = modoCardio(x) ? 0 : Number(x.reps) || 0; // los pisos de la escaladora no son repeticiones
       w.reps += reps;
-      if (!esAsistido(indice.porId.get(x.ejercicio_id))) w.volumen += (Number(x.carga_kg) || 0) * reps * vecesKg(x.ejercicio_id);
+      if (!esAsistido(indice.porId.get(x.ejercicio_id))) w.volumen += (Number(x.carga_kg) || 0) * reps;
     }
   }
   return semanas;

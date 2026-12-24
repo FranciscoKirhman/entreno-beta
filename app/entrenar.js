@@ -2,7 +2,7 @@ import { feedHtml, enlazarFeed, modeloFeed } from './feed.js';
 // Entrenar: historias, la sesión de hoy, tu semana y actividad reciente. Mis rutinas, el próximo bloque y Deshacer un
 // cambio viven en Mi plan (41, 18 de diciembre de 2026): Entrenar es solo hoy y la semana.
 // La sesión sigue en app/hoy.js; minimizada, queda una barra sobre el menú (app/mini-sesion.js).
-import { E, esc, $, fechaCorta, indice, guardar, D, ahora, mostrarMensaje, hoy, vecesKg } from './comun.js';
+import { E, esc, $, fechaCorta, indice, guardar, D, ahora, mostrarMensaje, hoy } from './comun.js';
 import { checklist } from '../nucleo/suplementos.js';
 import { avisoCheckin } from './checkin.js';
 import { avisoPausa, enlazarPausa } from './esta-semana.js';
@@ -146,7 +146,7 @@ function mesHtml(f) {
   const xs = E.sesiones.filter(x => x.fecha.startsWith(mes));
   if (!xs.length) return '';
   const horas = Math.round(xs.reduce((a, x) => a + (Number(x.duracion_min) || 0), 0) / 6) / 10;
-  const vol = xs.flatMap(x => x.series || []).filter(x => x.tipo !== 'calentamiento' && !esAsistido(indice.porId.get(x.ejercicio_id))).reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0) * vecesKg(x.ejercicio_id), 0);
+  const vol = xs.flatMap(x => x.series || []).filter(x => x.tipo !== 'calentamiento' && !esAsistido(indice.porId.get(x.ejercicio_id))).reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0), 0);
   const recs = recordsPorSesion(E.sesiones, { asistidos: new Set(indice.ejercicios.filter(esAsistido).map(e => e.id)) });
   const nRec = xs.reduce((a, x) => a + ((x.id && recs.get(x.id)) || []).length, 0);
   const cifra = (v, t) => `<span><strong class="num">${v}</strong><small>${t}</small></span>`;

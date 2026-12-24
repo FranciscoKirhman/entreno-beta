@@ -261,7 +261,7 @@ export const HERRAMIENTAS = [
   {
     name: 'registrar_sesion',
     title: 'Registrar una sesión',
-    description: 'Anota una sesión hecha: fecha y, por ejercicio, cada serie con carga, repeticiones y repeticiones de reserva.',
+    description: 'Anota una sesión hecha: fecha y, por ejercicio, cada serie con carga, repeticiones y repeticiones de reserva. Con peso en las dos manos (dos mancuernas, dos poleas, isolaterales), la carga es la suma de las dos.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -6,18 +6,23 @@
 //   levantando por cada brazo y dos brazos el peso en conjunto"). Cambiar el interruptor no cambia lo levantado.
 // - Con un brazo, una serie de calentamiento menos (cada una se hace dos veces) y la serie dura el doble.
 // Las de dos mancuernas para los brazos (press, curl, elevaciones: nucleo/manos.js) tienen el mismo interruptor cuando la
-// persona anota el par: ahí lo guardado ya es el total. Con "Cada una", el número ya es el de un brazo y no hace falta.
+// persona anota las dos juntas. Con "Cada mano" la tabla muestra lo de una mano (modo 'mano'), se trabaja con las dos a la
+// vez y se guarda igual el total.
 // El modo de cada sesión se guarda en la nota del ejercicio (respuestas.brazos), que ya viaja con la sesión.
-import { parDeBrazos } from './manos.js';
+import { parDeBrazos, conLasDosManos } from './manos.js';
 
 /** ¿El ejercicio se puede hacer con uno o con dos brazos? @param o.mancuernas cómo anota las mancuernas ('par' o 'mano') */
 export const admiteUnBrazo = (ej, { mancuernas = null } = {}) => Boolean(ej) && (/isolateral/.test(ej.id) || /iso[- ]?lateral/i.test(ej.nombre_hevy || '') || ej.id === 'remo_inclinado_maquina'
   || (mancuernas === 'par' && parDeBrazos(ej)));
 
-/** Lo que se ve en la casilla: el total con dos brazos, la mitad con uno. */
-export const kgVisto = (kg, modo) => (kg == null || modo !== 'uno' ? kg : kg / 2);
+/** Cómo se ve el peso si la persona anota lo de cada mano y el ejercicio lleva peso en las dos: 'mano', o null. */
+export const modoDeMano = (ej, { mancuernas = null } = {}) => (mancuernas === 'mano' && conLasDosManos(ej) ? 'mano' : null);
+/** ¿La casilla muestra la mitad de lo guardado? Con un brazo por vez ('uno') o anotando cada mano ('mano'). */
+export const muestraMitad = modo => modo === 'uno' || modo === 'mano';
+/** Lo que se ve en la casilla: el total con dos brazos, la mitad con uno o por mano. */
+export const kgVisto = (kg, modo) => (kg == null || !muestraMitad(modo) ? kg : kg / 2);
 /** Lo que se guarda de lo escrito en la casilla: siempre el total. */
-export const kgTotal = (kg, modo) => (kg == null || modo !== 'uno' ? kg : kg * 2);
+export const kgTotal = (kg, modo) => (kg == null || !muestraMitad(modo) ? kg : kg * 2);
 
 /** En un aviso que habla del total mientras la tabla muestra lo de un brazo: "60 kg" pasa a "60 kg en total". */
 export const diciendoTotal = t => String(t ?? '').replace(/(\d) (kg|lb)\b(?! en total)/g, '$1 $2 en total');

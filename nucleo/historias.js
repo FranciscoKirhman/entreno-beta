@@ -36,9 +36,8 @@ export function tiempoTexto(minutos) {
   return `${plural(h, 'hora', 'horas')}${m ? ` y ${plural(m, 'minuto', 'minutos')}` : ''}`;
 }
 
-/** Lo hecho entre dos fechas: sesiones con series de trabajo, días, minutos, series, volumen y récords.
- *  vecesKg(id): por cuánto va el peso anotado para contar las dos manos (nucleo/manos.js: vecesPeso). */
-function cifrasDe(sesiones, desde, hasta, { asistidos, records, vecesKg = () => 1 }) {
+/** Lo hecho entre dos fechas: sesiones con series de trabajo, días, minutos, series, volumen y récords. */
+function cifrasDe(sesiones, desde, hasta, { asistidos, records }) {
   const xs = sesiones.filter(s => s.fecha >= desde && s.fecha <= hasta && (s.series || []).some(esDeTrabajoGuardada));
   const trabajo = xs.flatMap(s => (s.series || []).filter(esDeTrabajoGuardada).map(x => ({ ...x, fecha: s.fecha, hora: s.hora })));
   return {
@@ -46,7 +45,7 @@ function cifrasDe(sesiones, desde, hasta, { asistidos, records, vecesKg = () => 
     dias: new Set(xs.map(s => s.fecha)).size,
     minutos: xs.reduce((a, s) => a + (Number(s.duracion_min) || 0), 0),
     series: trabajo.filter(x => x.reps != null || x.carga_kg != null).length,
-    volumen: Math.round(trabajo.filter(x => !asistidos.has(x.ejercicio_id)).reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0) * vecesKg(x.ejercicio_id), 0)),
+    volumen: Math.round(trabajo.filter(x => !asistidos.has(x.ejercicio_id)).reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0), 0)),
     records: xs.flatMap(s => (records.get(s.id || s.fecha) || []).map(r => ({ ...r, fecha: s.fecha }))),
   };
 }
@@ -176,12 +175,12 @@ export const idHistoria = x => `${x.tipo}|${x.lunes || x.mes || x.anio || x.inic
  * @param o.hoy    para "lo que viene": de una semana pasada, lo que queda de la actual
  * @returns {{tipo, id, titulo, desde, hasta, pantallas, compartir}}
  */
-export function historiaSemana({ sesiones = [], plan = null, bienestar = {}, indice, lunes, hoy = lunes, asistidos = new Set(), vecesKg = () => 1 }) {
+export function historiaSemana({ sesiones = [], plan = null, bienestar = {}, indice, lunes, hoy = lunes, asistidos = new Set() }) {
   const desde = lunes, hasta = sumarDias(lunes, 6);
   const records = recordsPorSesion(sesiones, { asistidos });
-  const c = cifrasDe(sesiones, desde, hasta, { asistidos, records, vecesKg });
+  const c = cifrasDe(sesiones, desde, hasta, { asistidos, records });
   if (!c.sesiones.length) return null;
-  const antes = cifrasDe(sesiones, sumarDias(desde, -7), sumarDias(desde, -1), { asistidos, records, vecesKg });
+  const antes = cifrasDe(sesiones, sumarDias(desde, -7), sumarDias(desde, -1), { asistidos, records });
   const delPlan = (plan?.dias || []).filter(d => d.tipo !== 'descanso' && d.ejercicios?.length);
   const planeados = new Set(delPlan.filter(d => d.fecha >= desde && d.fecha <= hasta).map(d => d.fecha));
   const hechos = new Set(c.sesiones.map(s => s.fecha));
@@ -255,12 +254,12 @@ function metaSiguiente({ c, semanasMes, plan, desde, hasta, indice, rango }) {
  * La historia de un mes ('AAAA-MM'). null si no se entrenó.
  * @param o.rango [mínimo, máximo] de series por semana de su nivel (derivados.series_rango), para la meta
  */
-export function historiaMes({ sesiones = [], plan = null, bienestar = {}, indice, mes, asistidos = new Set(), vecesKg = () => 1, rango = null }) {
+export function historiaMes({ sesiones = [], plan = null, bienestar = {}, indice, mes, asistidos = new Set(), rango = null }) {
   const desde = `${mes}-01`, hasta = finDeMes(mes), previo = mesAntes(mes);
   const records = recordsPorSesion(sesiones, { asistidos });
-  const c = cifrasDe(sesiones, desde, hasta, { asistidos, records, vecesKg });
+  const c = cifrasDe(sesiones, desde, hasta, { asistidos, records });
   if (!c.sesiones.length) return null;
-  const antes = cifrasDe(sesiones, `${previo}-01`, finDeMes(previo), { asistidos, records, vecesKg });
+  const antes = cifrasDe(sesiones, `${previo}-01`, finDeMes(previo), { asistidos, records });
   const nombre = nombreMes(mes), largo = Number(hasta.slice(8)), semanasMes = largo / 7;
   const hechos = new Set(c.sesiones.map(s => s.fecha));
   const pantallas = [{
@@ -348,12 +347,12 @@ export function musculosAtras({ sesiones = [], plan = null, indice, hoy, asistid
  * le fue. Lo elegido va al borrador del siguiente bloque: nada cambia el plan actual.
  * @param respuestas el perfil (para las prioridades de ahora y lo ya elegido para el siguiente)
  */
-export function historiaCiclo({ sesiones = [], plan = null, indice, hoy, asistidos = new Set(), vecesKg = () => 1, respuestas = {} }) {
+export function historiaCiclo({ sesiones = [], plan = null, indice, hoy, asistidos = new Set(), respuestas = {} }) {
   const dias = (plan?.dias || []).filter(d => d.ejercicios?.length && d.tipo !== 'descanso');
   if (!plan?.inicio || !dias.length) return null;
   const desde = plan.inicio, fin = dias.map(d => d.fecha).sort().at(-1), hasta = hoy < fin ? hoy : fin;
   const records = recordsPorSesion(sesiones, { asistidos });
-  const c = cifrasDe(sesiones, desde, hasta, { asistidos, records, vecesKg });
+  const c = cifrasDe(sesiones, desde, hasta, { asistidos, records });
   if (!c.sesiones.length) return null;
   const firmes = dias.filter(d => d.firme !== false && d.fecha <= hasta);
   const hechas = new Set(c.sesiones.map(s => s.fecha));
@@ -422,10 +421,10 @@ export function personalidad({ c, records, comprobadas }) {
 }
 
 /** La historia de un año ("Tu año en Entreno"). null si no se entrenó. */
-export function historiaAnio({ sesiones = [], bienestar = {}, indice, anio, asistidos = new Set(), vecesKg = () => 1 }) {
+export function historiaAnio({ sesiones = [], bienestar = {}, indice, anio, asistidos = new Set() }) {
   const desde = `${anio}-01-01`, hasta = `${anio}-12-31`;
   const records = recordsPorSesion(sesiones, { asistidos });
-  const c = cifrasDe(sesiones, desde, hasta, { asistidos, records, vecesKg });
+  const c = cifrasDe(sesiones, desde, hasta, { asistidos, records });
   if (!c.sesiones.length) return null;
   const pantallas = [{
     id: 'portada', forma: 'portada', tema: 'naranjo', pose: 'celebra', etiqueta: `Tu ${anio} en Entreno`, titulo: 'Un año de entrenamiento',

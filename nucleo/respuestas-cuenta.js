@@ -82,3 +82,39 @@ export function conPreferenciasDeAqui(cuenta, aqui, E = null) {
   const faltan = PREFERENCIAS_FIJAS.filter(k => aqui?.[k] !== undefined && cuenta?.[k] === undefined);
   return { ...cuenta, ...Object.fromEntries(faltan.map(k => [k, aqui[k]])) };
 }
+
+/**
+ * Lo que se sube a la cuenta, junto a lo que la cuenta ya tiene (24 de diciembre de 2026). Cada guardado mandaba las
+ * respuestas enteras de este teléfono: lo que se había contestado o corregido en la cuenta y este teléfono no tenía se
+ * borraba en silencio. Pasó con un pedido de la segunda cuenta (los dos días de pierna separados): se anotó en la
+ * cuenta el 18 de diciembre y el teléfono lo borró seis minutos después al rehacer el plan con sus respuestas de antes.
+ * Con las huellas de cada respuesta (campos, de anotarEnCuenta) manda lo de aquí en lo que cambió aquí y lo de la cuenta
+ * en lo demás (unirConCuenta). Sin huellas no se sabe qué cambió aquí: manda lo de aquí, pero lo que solo tiene la cuenta
+ * se conserva. Devuelve `aqui` mismo si no hay nada que juntar.
+ * @param {Record<string,string>|null|undefined} campos  E.respuestasCampos
+ * @param {object} aqui    las respuestas que este teléfono quiere subir
+ * @param {object|null} cuenta  las últimas respuestas guardadas en la cuenta
+ */
+export function juntarAlSubir(campos, aqui, cuenta) {
+  if (!cuenta || typeof cuenta !== 'object' || !aqui || typeof aqui !== 'object') return aqui;
+  if (campos) return unirConCuenta({ respuestas: aqui, respuestasCampos: campos }, cuenta);
+  const faltan = Object.keys(cuenta).filter(k => aqui[k] === undefined && cuenta[k] !== undefined && cuenta[k] !== null);
+  return faltan.length ? { ...aqui, ...Object.fromEntries(faltan.map(k => [k, cuenta[k]])) } : aqui;
+}
+
+/**
+ * La cuenta guardó `unidas` cuando este teléfono mandó `enviadas`: lo que llegó de la cuenta pasa a las respuestas de
+ * aquí, salvo lo que la persona cambió aquí mientras tanto. Devuelve las respuestas nuevas, o `aqui` si no cambia nada.
+ */
+export function adoptarUnidas(aqui, enviadas, unidas) {
+  if (!aqui || !unidas || unidas === enviadas) return aqui;
+  const t = v => JSON.stringify(v);
+  const nuevas = { ...aqui };
+  let cambio = false;
+  for (const k of new Set([...Object.keys(unidas), ...Object.keys(enviadas || {})])) {
+    if (t(unidas[k]) === t(enviadas?.[k]) || t(aqui[k]) !== t(enviadas?.[k])) continue;
+    if (unidas[k] === undefined) delete nuevas[k]; else nuevas[k] = unidas[k];
+    cambio = true;
+  }
+  return cambio ? nuevas : aqui;
+}

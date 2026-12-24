@@ -1,10 +1,10 @@
-// Cuánto peso va en las manos. Al sumar los kilos levantados (peso por repeticiones) la app contaba una sola mano en los
-// ejercicios que se cargan con las dos: con dos mancuernas de 20 anotadas "cada una", 10 repeticiones sumaban 200 kg y
-// no 400. Francisco, 23 de diciembre de 2026: "muchos ejercicios que usan peso en 2 manos todavía se cuentan como una
-// mano".
-// Lo anotado no se toca: el peso guardado, los récords de peso, el máximo estimado y la progresión siguen con el número
-// que la persona escribió. Solo cambia la suma de kilos, y se calcula al mirar, así que lo de antes y lo de ahora se
-// comparan igual.
+// Cuánto peso va en las manos. En los ejercicios que se cargan con las dos (dos mancuernas, dos pesas rusas, dos poleas a
+// la vez) lo guardado es SIEMPRE la suma de las dos manos, igual que en las isolaterales (nucleo/brazos.js) y en lo que
+// importa Hevy. Francisco, 24 de diciembre de 2026: "asumas que todo estaba anotado históricamente con los pesos
+// sumados". Así los kilos levantados (peso por repeticiones), los récords, la progresión, el plan, el coach y el servidor
+// leen lo mismo, sin marcas ni fechas de corte: lo de antes ya se lee como suma y lo nuevo se guarda como suma.
+// Quien prefiere anotar cada mano (Perfil, Unidades: "Cada mano") ve y escribe la mitad en la tabla, y se guarda el
+// doble. Cambiar la preferencia no cambia nada de lo guardado.
 // Cada ejercicio con mancuernas, pesas rusas o poleas del catálogo está en una de estas listas. La prueba
 // nucleo/manos.test.js falla si uno nuevo no está: hay que decidir cómo se cuenta antes de agregarlo.
 
@@ -27,7 +27,7 @@ const UNA_PESA = new Set([
   'sentadilla_goblet', 'triceps_mancuerna', 'triceps_mancuerna_unilateral', 'remo_mancuerna', 'curl_predicador_mancuerna',
   'vuelta_al_mundo', 'sentadilla_sumo_kb', 'swing_kettlebell',
 ]);
-/** Dos poleas a la vez, una en cada mano: se anota la placa de un lado y se levantan las dos. */
+/** Dos poleas a la vez, una en cada mano: se levantan las dos placas. */
 const DOS_POLEAS = new Set(['cruce_poleas', 'cruce_poleas_bajo', 'elevaciones_laterales_polea', 'posterior_polea']);
 /** Una sola polea, con una barra, una cuerda o un brazo: la placa ya es todo el peso. */
 const UNA_POLEA = new Set([
@@ -67,12 +67,5 @@ export const conDosMancuernas = ej => cargaDeManos(ej) === 'par';
 /** De esos, los que trabajan los brazos: se pueden hacer con los dos o con uno por vez. */
 export const parDeBrazos = ej => PAR_BRAZOS.has(ej?.id);
 
-/**
- * Por cuánto se multiplica el peso anotado para tener lo levantado con las dos manos.
- * @param mancuernas cómo anota la persona las de dos mancuernas (respuestas.mancuernas): 'mano' (cada una), 'par' (las dos
- *   juntas) o nada si todavía no lo dice. Sin saberlo no se duplica: quien ya anota el par quedaría con el doble.
- */
-export function vecesPeso(ej, mancuernas = null) {
-  const c = cargaDeManos(ej);
-  return c === 'poleas' || (c === 'par' && mancuernas === 'mano') ? 2 : 1;
-}
+/** Con peso en las dos manos a la vez: lo guardado es la suma. */
+export const conLasDosManos = ej => ['par', 'poleas'].includes(cargaDeManos(ej));

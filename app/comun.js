@@ -6,7 +6,6 @@ import { validarRespaldo } from '../nucleo/respaldo.js';
 // Estado y utilidades que comparten las vistas de la app. Todo funciona sin cuenta (en este navegador);
 // con cuenta, nube.js sincroniza con Supabase.
 import { crearIndice, normalizar } from '../nucleo/catalogo.js';
-import { vecesPeso } from '../nucleo/manos.js';
 import { derivar } from '../nucleo/derivar.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
@@ -419,8 +418,6 @@ export function restaurar(r) {
 export const sesionVista = { semanaElegida: false };
 export function mostrarSemana(n) { E.semana = n; sesionVista.semanaElegida = true; }
 export const R = () => E.respuestas;
-/** Por cuánto va el peso anotado de un ejercicio para contar las dos manos en los kilos levantados (nucleo/manos.js). */
-export const vecesKg = id => vecesPeso(indice.porId.get(id), R()?.mancuernas);
 export const D = () => derivar(R(), C, hoy());
 
 /** Contexto que esperan las funciones del núcleo (coach, agenda, explicar). */

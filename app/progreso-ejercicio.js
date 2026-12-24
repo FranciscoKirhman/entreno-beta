@@ -3,7 +3,7 @@
 // cada número de repeticiones y el historial de cada sesión en que lo hiciste.
 import { enMaquina, nombreMaquina, ultimaMaquina } from '../nucleo/maquinas.js';
 import { maquinas, nombresMaquinas } from './maquinas-ui.js';
-import { E, esc, $, hoy, fechaCorta, coma, enUnidad, unidadPeso, peso, volumenTexto, seriesTexto, indice, vecesKg } from './comun.js';
+import { E, esc, $, hoy, fechaCorta, coma, enUnidad, unidadPeso, peso, volumenTexto, seriesTexto, indice } from './comun.js';
 import { icono } from './iconos.js';
 import { nombreAsistente } from './cuestionario.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
@@ -43,7 +43,7 @@ export function textoRitmo(r, { asistido = false, corto = false } = {}) {
 
 /** Ritmo de un ejercicio a partir de todas las series anotadas. */
 export function ritmoDe(series, id, { asistido = false } = {}) {
-  const filas = porSesion(series, id, { asistido, vecesKg: vecesKg(id) });
+  const filas = porSesion(series, id, { asistido });
   return ritmo(filas, hoy(), { campo: campoRitmo(filas, asistido) });
 }
 
@@ -56,7 +56,7 @@ function textoPunto(f, medida, id) {
     case 'peso': { const s = f.series.find(x => Number(x.carga_kg) === f.peso); return `${peso(f.peso)}${s?.reps ? ` × ${s.reps}` : ''}`; }
     case 'e1rm': return peso(f.e1rm); // "Máximo estimado" ya va bajo el valor
     case 'volumen': return volumenTexto(f.volumen);
-    case 'serie': { const s = f.series.find(x => Math.round(Number(x.carga_kg) * Number(x.reps) * vecesKg(id)) === f.serie); return s ? `${peso(s.carga_kg)} × ${s.reps}` : volumenTexto(f.serie); }
+    case 'serie': { const s = f.series.find(x => Math.round(Number(x.carga_kg) * Number(x.reps)) === f.serie); return s ? `${peso(s.carga_kg)} × ${s.reps}` : volumenTexto(f.serie); }
     case 'reps': return `${f.reps} repeticiones`;
     case 'distancia': return `${f.distancia} m`;
     default: return relojTexto(f.duracion);
@@ -117,7 +117,7 @@ export function progresoEjercicioHtml(id, { asistido = false, conHistorial = fal
   const cuales = maquinas(id), maquina = cuales.includes(elegidaMaquina.get(id)) ? elegidaMaquina.get(id) : ultimaMaquina(E.sesiones, id);
   const series = enMaquina(seriesAnotadas(E.sesiones, E.registro), id, maquina);
   const chipsMaquina = cuales.length > 1 ? `<div class="chips-medida-hevy" role="group" aria-label="Qué máquina">${cuales.map(n => `<button type="button" class="chip-opcion" data-ver-maquina="${n}" aria-pressed="${n === maquina}">${esc(nombreMaquina(n, nombresMaquinas(id)))}</button>`).join('')}</div>` : '';
-  const filas = porSesion(series, id, { asistido, vecesKg: vecesKg(id) });
+  const filas = porSesion(series, id, { asistido });
   if (!filas.length && chipsMaquina) return `<section class="tarjeta" id="progreso-ejercicio"><h2>Tu progreso</h2>${chipsMaquina}<p class="pequeno suave">Todavía no anotas series en esta máquina.</p></section>`;
   if (!filas.length) return '';
   const medidas = medidasCon(filas, { asistido });

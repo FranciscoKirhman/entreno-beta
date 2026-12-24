@@ -78,7 +78,7 @@ export function validarPlan(plan, { derivados: d, respuestas: r, indice, hoy, ed
           && !(ej.equipamiento.includes('barra_rack') && (e.carga_kg - 20) % inc === 0)) {
           adv('incremento', `${ej.nombre}: ${e.carga_kg} kg no se arma con los discos de ${lugar.nombre || 'tu gimnasio'} (sube de a ${inc} kg).`, en);
         }
-        const max = topeMancuerna(ej, lugar), par = lugar.mancuernas === 'par' && conDosMancuernas(ej);
+        const max = topeMancuerna(ej, lugar), par = conDosMancuernas(ej);
         // La nota con un peso muy distinto de la carga: el 6 de diciembre de 2026 el remo de una persona de la beta decía "En descarga:
         // 27,5 kg" con 5 kg de carga. Un plan nuevo no se guarda así; en uno que ya existía, es un aviso.
         const kgNota = [...new Set([...String(e.nota || '').matchAll(/(\d+(?:[.,]\d+)?)\s*kg/gi)].map(x => Number(x[1].replace(',', '.'))))];

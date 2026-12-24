@@ -157,24 +157,22 @@ export function elegirDias(cantidad, noPuedo = []) {
   return lunesPrimero(mejor);
 }
 
-// Mancuernas: cada persona anota el peso de cada una (lo habitual) o el total del par (Más, Unidades: "mancuernas" en
-// las respuestas). Lo anotado se guarda tal cual; con "El par", los ejercicios de dos mancuernas suben de a 4 (2 por
-// mano) y el tope del lugar es el doble. Los de una sola mancuerna (goblet, remo o tríceps a un brazo) no cambian. Cuál es
-// cuál está en nucleo/manos.js.
+// Mancuernas: el peso guardado y el del plan son siempre la suma de las dos manos (nucleo/manos.js), anote como anote la
+// persona. Los ejercicios de dos mancuernas suben de a 4 (2 por mano) y el tope del lugar es el doble. Los de una sola
+// mancuerna (goblet, remo o tríceps a un brazo) no cambian.
 export { conDosMancuernas };
-/** Los lugares de la persona con su forma de anotar las mancuernas: incrementoPara y topeMancuerna la leen del lugar. */
-export const lugaresDe = r => (r?.lugares || []).map(l => (r.mancuernas === 'par' && l ? { ...l, mancuernas: 'par' } : l));
-/** La mancuerna más pesada del lugar, en lo que se anota: con "El par", el doble en los ejercicios de dos. */
+export const lugaresDe = r => [...(r?.lugares || [])];
+/** La mancuerna más pesada del lugar, en lo que se guarda: el doble en los ejercicios de dos. */
 export function topeMancuerna(ej, lugar) {
   const max = Number(lugar?.mancuerna_max_kg) || null;
-  return max && lugar?.mancuernas === 'par' && conDosMancuernas(ej) ? max * 2 : max;
+  return max && conDosMancuernas(ej) ? max * 2 : max;
 }
 
 export function incrementoPara(ej, lugar) {
   const disco = Number(lugar?.incremento_minimo_kg) || 2.5;
   if (ej.equipamiento.includes('barra_rack') || ej.equipamiento.includes('smith')) return disco * 2; // un disco por lado
   if (admiteUnBrazo(ej)) return 5; // isolaterales: el peso es el total, 2,5 por brazo (nucleo/brazos.js)
-  if (ej.equipamiento.includes('mancuernas')) return lugar?.mancuernas === 'par' && conDosMancuernas(ej) ? 4 : 2;
+  if (ej.equipamiento.includes('mancuernas')) return conDosMancuernas(ej) ? 4 : 2;
   if (ej.equipamiento.includes('kettlebells')) return 4;
   if (ej.equipamiento.length === 0 || ej.equipamiento.every(e => ['banco', 'barra_dominadas', 'paralelas', 'bandas'].includes(e))) return null;
   return 2.5;

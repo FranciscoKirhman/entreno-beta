@@ -5,7 +5,7 @@ import { dependeDeMaquina, comoEnSesion, parecenOtraMaquina, maquinaEn, nombreMa
 import { guardarMaquina, nuevaMaquina, nombresMaquinas, maquinas } from './maquinas-ui.js';
 import { textoCardio } from '../nucleo/unidades.js';
 import { textoRecordCardio } from '../nucleo/progreso-cardio.js';
-import { E, esc, $, indice, hoy, fechaCorta, peso, volumenTexto, seriesTexto, avisar, IMAGENES, guardar, vecesKg } from './comun.js';
+import { E, esc, $, indice, hoy, fechaCorta, peso, volumenTexto, seriesTexto, avisar, IMAGENES, guardar } from './comun.js';
 import { resumenSesion, fraseResumen, sesionCompleta } from '../nucleo/resumen-sesion.js';
 import { sesionDe } from '../nucleo/agenda.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
@@ -43,7 +43,7 @@ export function textoRecord(r, { corto = false } = {}) {
   switch (r.tipo) {
     case 'peso': return corto ? `más peso que nunca (${peso(r.valor)})` : `más peso que nunca: ${peso(r.valor)} (antes ${peso(r.antes)})`;
     case 'e1rm': return corto ? `mejor máximo estimado (${peso(r.valor)})` : `tu mejor máximo estimado: ${peso(r.valor)}`;
-    case 'volumen': return corto ? 'tu serie con más volumen' : `tu serie con más volumen: ${volumenTexto(r.valor * vecesKg(r.ejercicio_id))} entre peso y repeticiones`;
+    case 'volumen': return corto ? 'tu serie con más volumen' : `tu serie con más volumen: ${volumenTexto(r.valor)} entre peso y repeticiones`;
     case 'reps_con_peso': return `${r.valor} repeticiones con ${peso(r.kg)}, más que nunca`;
     case 'reps': return `${r.valor} repeticiones, más que nunca`;
     case 'duracion': return `${tiempo(r.valor)}, tu mejor tiempo`;
@@ -169,7 +169,7 @@ function datosResumen(sesion) {
     }
   }
   const asistidos = new Set((sesion.series || []).map(s => s.ejercicio_id).filter(x => esAsistido(indice.porId.get(x))));
-  const r = resumenSesion({ sesion, dia, historial: historialAntes(sesion), asistidos, vecesKg });
+  const r = resumenSesion({ sesion, dia, historial: historialAntes(sesion), asistidos });
   r.records = r.records.filter(x => !unBrazoEn(sesion, x.ejercicio_id)); // con un brazo no hay récord
   return { r, dia, foco: dia?.foco || sesion.titulo || 'Entrenamiento' };
 }

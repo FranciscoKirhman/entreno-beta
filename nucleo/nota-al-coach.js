@@ -44,7 +44,7 @@ export function mensajeNotaEjercicio({ nombre, foco, nota, e = {}, hechas = [], 
       pide ? `El plan pide ${pide}.` : '',
       hecho.length ? `Hoy llevo en este ejercicio: ${hecho.join('; ')}.` : 'Todavía no hago ninguna serie de este ejercicio hoy.',
       tabla?.kg > 0 ? `La tabla de la app me muestra en gris ${n(tabla.kg)} kg${tabla.reps ? ` × ${tabla.reps}` : ''}${tabla.origen ? ` (${tabla.origen})` : ''}.` : 'La tabla de la app no tiene peso para este ejercicio.',
-      brazos ? `Los kilos de este ejercicio son el total de los dos brazos${brazos === 'uno' ? '. Hoy lo hago con un brazo por vez y la app me muestra la mitad: si me hablas de peso, dime cuánto es por brazo, pero en la línea para la tabla pon el total' : ''}.` : '',
+      brazos ? `Los kilos de este ejercicio son el total de los dos brazos${brazos === 'uno' ? '. Hoy lo hago con un brazo por vez y la app me muestra la mitad: si me hablas de peso, dime cuánto es por brazo, pero en la línea para la tabla pon el total' : brazos === 'mano' ? '. Trabajo con las dos manos a la vez y la app me muestra lo de cada mano: si me hablas de peso, dime cuánto es por mano, pero en la línea para la tabla pon el total' : ''}.` : '',
       'Respóndeme ahora, en dos o tres frases, para leer entre series: qué hago con lo que queda de este ejercicio.',
       `Si hablas de peso, usa mis series recientes y no pesos de máquina o polea de hace más de dos meses sin bajarlos al menos un 20%. Si cambias o confirmas el peso de trabajo, termina con una línea exacta "${PARA_LA_TABLA} <kg> kg × <repeticiones>" (un solo peso y un solo número de repeticiones, no un rango): la app la copia a la tabla.`].filter(Boolean).join(' '),
   };

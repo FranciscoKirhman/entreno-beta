@@ -12,8 +12,8 @@
 // 2. Otro ejercicio del mismo movimiento (nucleo/movimientos.js) con series recientes: su carga llevada a las
 //    repeticiones de hoy y un 10% menos (15% si cambia de un brazo a dos o al revés).
 // 3. Un aislado del mismo patrón, mismo músculo y mismo equipo, con series recientes: un 15% menos.
-// 2 y 3 no van entre ejercicios de dos mancuernas: lo importado de Hevy suele venir como total del par y lo anotado en
-// la app como cada una, así que copiar de uno a otro podía pedir el doble.
+// 2 y 3 no van entre ejercicios de dos mancuernas: lo anotado antes del 24 de diciembre de 2026 se lee como la suma de las
+// dos, pero no siempre se anotó así, y copiar de uno a otro podía pedir el doble.
 // Siempre al escalón de abajo y marcado como de partida: la app dice de dónde salió, y el consejo de la primera serie
 // (nucleo/series.js) lo corrige desde ahí. Sin nada de eso, null: en un básico nuevo no se inventa un peso.
 import { cargaInicial, registrosParaCarga, incrementoPara, topeMancuerna, deMaquina, conDosMancuernas } from './motor-plan.js';

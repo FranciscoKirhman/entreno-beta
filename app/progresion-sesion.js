@@ -24,7 +24,6 @@ import * as nube from './nube.js';
 import { registrarProgresion } from '../nucleo/registro-progresion.js';
 import { datoCambiado, limpiarProgresionSesion } from './datos-nube.js';
 
-// Con la forma de anotar las mancuernas: con "El par", las de dos mancuernas suben de a 4.
 const lugarDe = dia => lugarDeSesion(lugaresDe(R()), dia, E.lugarSesion);
 const serieDeTrabajo = s => ({ ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, rir: s.tipo === 'fallo' ? 0 : s.rir ?? null, rpe: s.rpe ?? null });
 const trabajo = sesion => (sesion.series || []).filter(s => s.ejercicio_id && esDeTrabajoGuardada(s)).map(serieDeTrabajo);

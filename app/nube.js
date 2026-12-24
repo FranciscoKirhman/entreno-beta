@@ -13,6 +13,7 @@ import { destinoCuenta, esRetornoCuenta, limpiarRetornoCuenta, perfilDelRetornoC
 import { exigirPermisoSaludCuestionario } from '../nucleo/consentimiento-nube.js';
 import { conPlazo, PLAZO_FUNCION_MS, PLAZO_SESION_MS } from '../nucleo/plazo.js';
 import { planFilas, filaLugar, filaLesion, claveLugar, claveLesion } from '../nucleo/filas-cuenta.js';
+import { juntarAlSubir } from '../nucleo/respuestas-cuenta.js';
 
 let supa = null, sesion = null, porEnlace = false, perfilSesion = null;
 const errorAcceso = mensaje => Object.assign(new Error(mensaje), { code: 'acceso_retornado_fallido' });
@@ -166,9 +167,17 @@ export async function guardarCuestionario(respuestas) {
   guardandoCuestionario = turno;
   return turno;
 }
-async function escribirCuestionario(ambito, respuestas) {
+// Antes de subir se lee lo que tiene la cuenta y se junta (nucleo/respuestas-cuenta.js: juntarAlSubir): cada guardado
+// mandaba las respuestas enteras del teléfono y borraba lo que se había anotado en la cuenta sin pasar por él (24 de
+// diciembre de 2026). La app dice qué respuestas sabe que la cuenta tiene (campos) y recibe lo que quedó (adoptar).
+let alSubir = { campos: () => null, adoptar: () => {} };
+export function alSubirRespuestas(o) { alSubir = { ...alSubir, ...o }; }
+async function escribirCuestionario(ambito, enviadas) {
   const { cliente, usuario } = ambito;
+  const ultima = ok(await ambito.consultar(() => cliente.from('cuestionarios').select('respuestas').eq('user_id', usuario).order('creado', { ascending: false }).limit(1)));
+  const respuestas = juntarAlSubir(alSubir.campos(usuario), enviadas, ultima?.[0]?.respuestas ?? null);
   ok(await ambito.consultar(() => cliente.from('cuestionarios').insert({ user_id: usuario, version_cuestionario: 1, respuestas })));
+  if (respuestas !== enviadas) alSubir.adoptar(respuestas, enviadas, usuario);
   // Lugares y lesiones se comparan con lo que ya está en la cuenta (nucleo/filas-cuenta.js): lo que sigue igual no se
   // toca, así los días del plan no pierden su lugar y las lesiones guardan su historial.
   const lugares = planFilas(ok(await ambito.consultar(() => cliente.from('lugares').select('*').eq('user_id', usuario))),

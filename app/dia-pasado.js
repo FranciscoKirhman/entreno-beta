@@ -13,9 +13,9 @@ import { miniatura } from './imagenes.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { modoCardio, leerReloj, relojTexto } from '../nucleo/unidades.js';
-import { cargaDeManos } from '../nucleo/manos.js';
+import { conLasDosManos } from '../nucleo/manos.js';
 import { porLados } from '../nucleo/lados.js';
-import { admiteUnBrazo, kgVisto, kgTotal } from '../nucleo/brazos.js';
+import { admiteUnBrazo, modoDeMano, kgVisto, kgTotal } from '../nucleo/brazos.js';
 
 const TIPO = { efectiva: '', calentamiento: 'C', fallo: 'F', drop: 'D' };
 const SIGUIENTE_TIPO = { efectiva: 'calentamiento', calentamiento: 'fallo', fallo: 'efectiva', drop: 'efectiva' };
@@ -54,23 +54,23 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
   const planDia = E.plan && sesionDe(E.plan, b.fecha);
   const n = x => coma(enUnidad(x));
 
-  /** Con dos mancuernas o dos poleas, si el peso es el de cada lado o el total (nucleo/manos.js), como en Hoy. */
-  const manos = ej => ({ par: { par: ' total', mano: ' c/u' }[R()?.mancuernas], poleas: ' c/u' })[cargaDeManos(ej)] || '';
+  /** Uno o dos brazos, o 'mano' si se anota lo de cada mano (nucleo/brazos.js), como en Hoy. Se guarda la suma. */
+  const modoDe = e => { const ej = indice.porId.get(e.ejercicio_id), o = { mancuernas: R()?.mancuernas }; return admiteUnBrazo(ej, o) ? (e.brazos === 'uno' ? 'uno' : 'dos') : modoDeMano(ej, o); };
   const modo = modoEsfuerzo(R()); // RPE por defecto o RIR, como en Entrenar (se guarda como RIR)
   const tarjeta = (e, k) => {
     if (modoCardio(e)) return tarjetaCardio(e, k);
     const seg = e.unidad === 'seg', dist = e.unidad === 'm';
     const p = e.plan;
     // Uno o dos brazos y lado 1 y lado 2, como en Hoy (nucleo/brazos.js, nucleo/lados.js).
-    const ej = indice.porId.get(e.ejercicio_id), brazos = admiteUnBrazo(ej, { mancuernas: R()?.mancuernas }) ? (e.brazos === 'uno' ? 'uno' : 'dos') : null;
+    const ej = indice.porId.get(e.ejercicio_id), brazos = modoDe(e), elige = brazos === 'uno' || brazos === 'dos';
     const lados = !dist && porLados(ej, { brazos });
-    const pista = p ? `Plan: ${p.series} × ${p.reps_min}${p.reps_max !== p.reps_min ? ` a ${p.reps_max}` : ''}${seg ? ' s' : dist ? ' m' : ''}${p.carga_kg ? ` · ${n(p.carga_kg)} ${u}` : ''}` : '';
+    const pista = p ? `Plan: ${p.series} × ${p.reps_min}${p.reps_max !== p.reps_min ? ` a ${p.reps_max}` : ''}${seg ? ' s' : dist ? ' m' : ''}${p.carga_kg ? ` · ${n(kgVisto(p.carga_kg, brazos))} ${u}` : ''}` : '';
     return `<section class="tarjeta ej-pasado">
       <div class="cab-pasado">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<div><strong>${esc(e.nombre)}</strong>${pista ? `<span class="pequeno suave">${esc(pista)}</span>` : ''}</div>
         <button type="button" class="boton-icono" data-quitar-ej="${k}" aria-label="Quitar ${esc(e.nombre)}">${icono('cerrar')}</button></div>
-      ${brazos ? `<div class="segmentos brazos-pasado" role="group" aria-label="Uno o dos brazos">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos-pasado="${k}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>` : ''}
+      ${elige ? `<div class="segmentos brazos-pasado" role="group" aria-label="Uno o dos brazos">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos-pasado="${k}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>` : ''}
       <div class="filas-pasado${seg ? ' seg' : dist ? ' dist' : ''}${lados ? ' lados' : ''}">
-        <span class="cab">Serie</span>${seg ? '' : `<span class="cab">${brazos ? `${u} ${brazos === 'uno' ? 'c/u' : 'total'}` : `${u}${manos(ej)}`}</span>`}${lados ? '<span class="cab">Lado 1</span><span class="cab">Lado 2</span>' : `<span class="cab">${seg ? 'Seg' : dist ? 'Metros' : 'Reps'}</span>`}${seg || dist ? '' : `<span class="cab">${modo === 'rir' ? 'RIR' : 'RPE'}</span>`}<span></span>
+        <span class="cab">Serie</span>${seg ? '' : `<span class="cab">${brazos ? `${u} ${brazos === 'dos' ? 'total' : 'c/u'}` : `${u}${R()?.mancuernas === 'par' && conLasDosManos(ej) ? ' total' : ''}`}</span>`}${lados ? '<span class="cab">Lado 1</span><span class="cab">Lado 2</span>' : `<span class="cab">${seg ? 'Seg' : dist ? 'Metros' : 'Reps'}</span>`}${seg || dist ? '' : `<span class="cab">${modo === 'rir' ? 'RIR' : 'RPE'}</span>`}<span></span>
         ${e.series.map((s, i) => `<button type="button" class="tipo-serie tipo-${s.tipo === 'efectiva' ? 'normal' : s.tipo}" data-tipo="${k}.${i}" aria-label="Serie ${i + 1}, tocar para cambiar el tipo">${TIPO[s.tipo] || i + 1}</button>
           ${seg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-c="kg" data-k="${k}" data-i="${i}" value="${esc(n(kgVisto(s.kg, brazos)))}" placeholder="${esc(n(kgVisto(p?.carga_kg, brazos)))}" aria-label="${u === 'lb' ? 'Libras' : 'Kilos'}, serie ${i + 1}">`}
           <input type="text" inputmode="numeric" autocomplete="off" data-c="reps" data-k="${k}" data-i="${i}" value="${esc(s.reps ?? '')}" placeholder="${esc(seg ? p?.reps_min ?? '' : p?.reps_max ?? '')}" aria-label="${seg ? 'Segundos' : dist ? 'Metros' : 'Repeticiones'}${lados ? ', lado 1' : ''}, serie ${i + 1}">
@@ -130,7 +130,7 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
     if (t.dataset.tiempo !== undefined) { const r = leerReloj(t.value); if (t.value !== r.texto) t.value = r.texto; s.seg = r.seg; guardar(); return; }
     if (t.dataset.c === 'dist') { s.dist = numero(t.value); guardar(); return; }
     const v = numero(t.value);
-    s[t.dataset.c] = t.dataset.c === 'kg' ? kgTotal(aKilos(v), b.ejercicios[Number(t.dataset.k)].brazos) : v == null ? null : Math.round(v);
+    s[t.dataset.c] = t.dataset.c === 'kg' ? kgTotal(aKilos(v), modoDe(b.ejercicios[Number(t.dataset.k)])) : v == null ? null : Math.round(v);
     guardar();
   });
   raiz.addEventListener('change', ev => {

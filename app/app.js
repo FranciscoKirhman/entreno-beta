@@ -12,7 +12,7 @@ import { planAlSincronizar } from '../nucleo/plan-al-sincronizar.js';
 import { reservaEnEscala } from '../nucleo/esfuerzo.js';
 import { baseParaGuardar, conservarPlanLocal, MENSAJE_CONFLICTO } from '../nucleo/base-plan.js';
 import { C, E, guardar, R, esc, $, hoy, indice, mostrarMensaje, empezarDeNuevo, entrarEjemplo, salirEjemplo, modoEjemplo, errorGuardado, errorRetornoCuenta, activarCuenta, perfilDePrueba, recuperarCopia, claveSesionCuenta, marcarCuentaRecuperada, ordenarCopias, EXTRAS, asegurarExtras, usaExtras, subirRespuestas } from './comun.js';
-import { anotarEnCuenta, hayBorrador, huellaRespuestas, firmaAlPreferir, respuestasSubidas, unirConCuenta } from '../nucleo/respuestas-cuenta.js';
+import { anotarEnCuenta, hayBorrador, huellaRespuestas, firmaAlPreferir, respuestasSubidas, unirConCuenta, juntarAlSubir, adoptarUnidas } from '../nucleo/respuestas-cuenta.js';
 import { motivoCuenta, porGuardar, resultadoCuenta } from '../nucleo/estado-cuenta.js';
 import { conEstado } from './estado-cuenta.js';
 import { prepararSesion, unirSesiones } from '../nucleo/sincronizacion.js';
@@ -55,6 +55,16 @@ import { dejarPendiente, subirPendientes } from './cola.js';
 import { completarCierres } from './cierre-sesion.js';
 import { anotarSinc, pintarCampana, configurarCampana, pedirSincronizar } from './campana.js';
 import * as nube from './nube.js';
+// Cada guardado de respuestas se junta con lo que tiene la cuenta (app/nube.js): lo que llegó de allá queda también aquí,
+// para que el plan que se arme en este teléfono lo use (24 de diciembre de 2026).
+nube.alSubirRespuestas({
+  campos: usuario => (nube.usuarioId() === usuario ? E.respuestasCampos : null),
+  adoptar: (unidas, enviadas, usuario) => {
+    if (nube.usuarioId() !== usuario) return;
+    const nuevas = adoptarUnidas(R(), enviadas, unidas);
+    if (nuevas !== R()) { E.respuestas = nuevas; guardar(); }
+  },
+});
 import { sinCuenta, abrirEntrar } from './cuenta-ui.js';
 import { abrirCiclo } from './ciclo-ui.js';
 import { icono } from './iconos.js';
@@ -154,6 +164,16 @@ async function armarPlan({ mensaje = null, repartoVisto = false, reinicioVisto =
   // Cada paso espera a que se pinte, antes del trabajo pesado que sigue.
   await alAvanzar(1);
   const estado = E, usuario = nube.usuarioId();
+  // El plan se arma con lo que tiene la cuenta junto a lo de aquí: un pedido anotado en la cuenta (otro teléfono, el coach)
+  // no se pierde por armar el plan en este teléfono con sus respuestas de antes (24 de diciembre de 2026).
+  if (nube.conectado()) {
+    try {
+      const cuenta = await nube.cargarRespuestas();
+      if (E !== estado || nube.usuarioId() !== usuario) return;
+      const junto = juntarAlSubir(E.respuestasCampos, R(), cuenta);
+      if (junto !== R()) { E.respuestas = junto; guardar(); }
+    } catch { /* sin señal se arma con lo de aquí, y el guardado lo junta después */ }
+  }
   // El plan de antes queda en Cambios del plan: la hoja de Rehacer dice que se puede deshacer, y antes no se podía
   // (11 de diciembre de 2026). También es el plan anterior que el motor toma en cuenta para el reparto de la semana.
   const anterior = E.plan?.dias?.length && !E.plan.libre && !E.plan.bloqueado ? structuredClone(E.plan) : null;
@@ -341,6 +361,13 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
       if (E.firmaPlan) E.firmaPlan = firmaAlPreferir(E.firmaPlan, antes, E.respuestas);
       anotarEnCuenta(E, respuestas);
     } else if (!E.respuestasPendientes && huellaRespuestas(respuestas) === huellaRespuestas(E.respuestas)) anotarEnCuenta(E, respuestas);
+    else {
+      // Con algo distinto aquí (un borrador, o un cambio durante la sincronización) igual llega lo que se anotó en la cuenta
+      // y este teléfono no cambió: antes se quedaba sin eso hasta que la persona dejara de tener borrador, y al rehacer el
+      // plan lo subía borrado (24 de diciembre de 2026).
+      const junto = juntarAlSubir(E.respuestasCampos, E.respuestas, respuestas);
+      if (junto !== E.respuestas) { E.respuestas = junto; guardar(); }
+    }
   }
   if (plan) {
     // Lo que tiene la persona se guarda: en cada día con datos suyos se juntan su sesión y la de la cuenta (se suman los
