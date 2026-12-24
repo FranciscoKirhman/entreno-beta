@@ -2,7 +2,7 @@
 [data-tema="oscuro"] .cal-gris{background:#303740;color:#e4e7ec}
 
 /* Semana arrastrable (Mover o faltar): la sesión levantada, el día donde caería y la etiqueta que sigue al dedo. */
-.cal-dia[data-cal-arrastrable]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.cal-dia[data-cal-arrastrable]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x pan-y}
 .cal-arrastrando .cal-dia{transition:transform .12s,box-shadow .12s}
 .cal-dia.cal-levantada{opacity:.45}
 .cal-dia.cal-destino{box-shadow:0 0 0 3px var(--accent);transform:scale(1.08);z-index:1}

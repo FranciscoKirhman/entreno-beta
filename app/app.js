@@ -62,6 +62,7 @@ import { CONFIG } from './config.js';
 import { sinSenalHtml } from './estados-visuales.js';
 import { entrarVista, entrarPose, dibujarGraficos, instalarDespliegue, instalarTitulo, actualizarTitulo } from './movimiento.js';
 import './principios.js';
+import './sin-deshacer-escritura.js';
 import { instalarAtras, accionAtras, esVuelta, recordarPantalla, alturaDe, volviendoConGesto } from './atras.js';
 import { alOcultar, cambiarPlan, avisar as avisarAhora, fechaCorta, mostrarSemana } from './comun.js';
 import { estadoMesociclo } from '../nucleo/mesociclo.js';
