@@ -13,6 +13,7 @@ import { miniatura } from './imagenes.js';
 import { icono } from './iconos.js';
 import * as nube from './nube.js';
 import { modoCardio, leerReloj, relojTexto } from '../nucleo/unidades.js';
+import { cargaDeManos } from '../nucleo/manos.js';
 import { porLados } from '../nucleo/lados.js';
 import { admiteUnBrazo, kgVisto, kgTotal } from '../nucleo/brazos.js';
 
@@ -53,13 +54,15 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
   const planDia = E.plan && sesionDe(E.plan, b.fecha);
   const n = x => coma(enUnidad(x));
 
+  /** Con dos mancuernas o dos poleas, si el peso es el de cada lado o el total (nucleo/manos.js), como en Hoy. */
+  const manos = ej => ({ par: { par: ' total', mano: ' c/u' }[R()?.mancuernas], poleas: ' c/u' })[cargaDeManos(ej)] || '';
   const modo = modoEsfuerzo(R()); // RPE por defecto o RIR, como en Entrenar (se guarda como RIR)
   const tarjeta = (e, k) => {
     if (modoCardio(e)) return tarjetaCardio(e, k);
     const seg = e.unidad === 'seg', dist = e.unidad === 'm';
     const p = e.plan;
     // Uno o dos brazos y lado 1 y lado 2, como en Hoy (nucleo/brazos.js, nucleo/lados.js).
-    const ej = indice.porId.get(e.ejercicio_id), brazos = admiteUnBrazo(ej) ? (e.brazos === 'uno' ? 'uno' : 'dos') : null;
+    const ej = indice.porId.get(e.ejercicio_id), brazos = admiteUnBrazo(ej, { mancuernas: R()?.mancuernas }) ? (e.brazos === 'uno' ? 'uno' : 'dos') : null;
     const lados = !dist && porLados(ej, { brazos });
     const pista = p ? `Plan: ${p.series} × ${p.reps_min}${p.reps_max !== p.reps_min ? ` a ${p.reps_max}` : ''}${seg ? ' s' : dist ? ' m' : ''}${p.carga_kg ? ` · ${n(p.carga_kg)} ${u}` : ''}` : '';
     return `<section class="tarjeta ej-pasado">
@@ -67,7 +70,7 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
         <button type="button" class="boton-icono" data-quitar-ej="${k}" aria-label="Quitar ${esc(e.nombre)}">${icono('cerrar')}</button></div>
       ${brazos ? `<div class="segmentos brazos-pasado" role="group" aria-label="Uno o dos brazos">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos-pasado="${k}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>` : ''}
       <div class="filas-pasado${seg ? ' seg' : dist ? ' dist' : ''}${lados ? ' lados' : ''}">
-        <span class="cab">Serie</span>${seg ? '' : `<span class="cab">${brazos ? `${u} ${brazos === 'uno' ? 'c/u' : 'total'}` : u}</span>`}${lados ? '<span class="cab">Lado 1</span><span class="cab">Lado 2</span>' : `<span class="cab">${seg ? 'Seg' : dist ? 'Metros' : 'Reps'}</span>`}${seg || dist ? '' : `<span class="cab">${modo === 'rir' ? 'RIR' : 'RPE'}</span>`}<span></span>
+        <span class="cab">Serie</span>${seg ? '' : `<span class="cab">${brazos ? `${u} ${brazos === 'uno' ? 'c/u' : 'total'}` : `${u}${manos(ej)}`}</span>`}${lados ? '<span class="cab">Lado 1</span><span class="cab">Lado 2</span>' : `<span class="cab">${seg ? 'Seg' : dist ? 'Metros' : 'Reps'}</span>`}${seg || dist ? '' : `<span class="cab">${modo === 'rir' ? 'RIR' : 'RPE'}</span>`}<span></span>
         ${e.series.map((s, i) => `<button type="button" class="tipo-serie tipo-${s.tipo === 'efectiva' ? 'normal' : s.tipo}" data-tipo="${k}.${i}" aria-label="Serie ${i + 1}, tocar para cambiar el tipo">${TIPO[s.tipo] || i + 1}</button>
           ${seg ? '' : `<input type="text" inputmode="decimal" autocomplete="off" data-c="kg" data-k="${k}" data-i="${i}" value="${esc(n(kgVisto(s.kg, brazos)))}" placeholder="${esc(n(kgVisto(p?.carga_kg, brazos)))}" aria-label="${u === 'lb' ? 'Libras' : 'Kilos'}, serie ${i + 1}">`}
           <input type="text" inputmode="numeric" autocomplete="off" data-c="reps" data-k="${k}" data-i="${i}" value="${esc(s.reps ?? '')}" placeholder="${esc(seg ? p?.reps_min ?? '' : p?.reps_max ?? '')}" aria-label="${seg ? 'Segundos' : dist ? 'Metros' : 'Repeticiones'}${lados ? ', lado 1' : ''}, serie ${i + 1}">
@@ -171,7 +174,7 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
     if (problema) return avisar(problema);
     const otra = E.sesiones.find(s => s.fecha === b.fecha && !s.origen && s.id !== b.id);
     if (otra) return avisar(`El ${fechaCorta(b.fecha)} ya tiene una sesión anotada: ábrela desde el historial para corregirla.`);
-    const ses = sesionDelBorrador(b, crypto.randomUUID(), indice);
+    const ses = sesionDelBorrador(b, crypto.randomUUID(), indice, { mancuernas: R()?.mancuernas });
     E.sesiones = [...E.sesiones.filter(s => s.id !== ses.id), ses];
     E.borradorPasado = null; buscar = '';
     E.mensaje = corrigiendo ? 'Sesión corregida.' : `Sesión del ${fechaCorta(ses.fecha)} anotada: ${ses.series.length} serie${ses.series.length === 1 ? '' : 's'}.`;

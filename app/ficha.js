@@ -6,7 +6,7 @@ import { maquinaEn, nombreIngles, nombreMaquina } from '../nucleo/maquinas.js';
 import { maquinas, nombresMaquinas } from './maquinas-ui.js';
 import { modoCardio, relojTexto, textoCardio } from '../nucleo/unidades.js';
 import { datoCambiado } from './datos-nube.js';
-import { E, R, D, C, TECNICA, EVIDENCIA, indice, hoy, esc, $, fechaCorta, coma, enUnidad, unidadPeso, peso, guardar, avisar, volumenTexto, ctxNucleo } from './comun.js';
+import { E, R, D, C, TECNICA, EVIDENCIA, indice, hoy, esc, $, fechaCorta, coma, enUnidad, unidadPeso, peso, guardar, avisar, volumenTexto, ctxNucleo, vecesKg } from './comun.js';
 import { motivoNoAgregar } from '../nucleo/editar-sesion.js';
 import { proponerEdicion } from './editar-sesion-ui.js';
 import { explicarEjercicio, enlaceVideo } from '../nucleo/explicar.js';
@@ -46,7 +46,7 @@ function porDia(id) {
   for (const x of seriesAnotadas(E.sesiones, E.registro).filter(y => y.ejercicio_id === id)) (dias.get(x.fecha) || dias.set(x.fecha, []).get(x.fecha)).push(x);
   return [...dias].sort((a, b) => b[0].localeCompare(a[0]));
 }
-const volumenDe = xs => xs.reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0), 0);
+const volumenDe = xs => xs.reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0), 0) * vecesKg(xs[0]?.ejercicio_id);
 
 /** Récords personales, como Hevy: mayor peso, mejor máximo estimado, mejor serie y mayor volumen en una sesión. */
 function recordsHtml(id, seg) {

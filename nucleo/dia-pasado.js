@@ -80,30 +80,31 @@ export function problemaBorrador(b, hoy) {
 
 /**
  * Las notas de la sesión con lo de brazos y lados de cada ejercicio (respuestas.brazos y respuestas.lados).
+ * @param o.mancuernas cómo anota las de dos mancuernas (respuestas.mancuernas): con 'par' también tienen uno o dos brazos
  * @param indice para saber qué ejercicios van por lados; sin él, las notas quedan como estaban
  */
-export function notasDelBorrador(b, indice = null) {
+export function notasDelBorrador(b, indice = null, { mancuernas = null } = {}) {
   const notas = (b.notas || []).map(n => ({ ...n, respuestas: { ...(n.respuestas || {}) } }));
   if (!indice) return notas;
   for (const e of b.ejercicios) {
     const ej = indice.porId.get(e.ejercicio_id);
     if (!ej) continue;
-    const brazos = admiteUnBrazo(ej) && e.brazos === 'uno' ? 'uno' : null;
+    const conBrazos = admiteUnBrazo(ej, { mancuernas }), brazos = conBrazos && e.brazos === 'uno' ? 'uno' : null;
     const pares = porLados(ej, { brazos }) ? e.series.filter(x => ['efectiva', 'fallo'].includes(x.tipo || 'efectiva') && Number(x.reps) > 0).map(x => [Number(x.reps), x.reps2 == null || x.reps2 === '' ? Number(x.reps) : Number(x.reps2)]) : [];
     let n = notas.find(x => x.ejercicio_id === e.ejercicio_id);
-    if (!n && !admiteUnBrazo(ej) && !pares.length) continue;
+    if (!n && !conBrazos && !pares.length) continue;
     if (!n) notas.push(n = { fecha: b.fecha, ejercicio_id: e.ejercicio_id, respuestas: {}, nota: null, para_entrenador: false });
     if (brazos) n.respuestas.brazos = 'uno'; else delete n.respuestas.brazos;
-    if (admiteUnBrazo(ej)) Object.assign(n.respuestas, MARCA_TOTAL);
+    if (conBrazos) Object.assign(n.respuestas, MARCA_TOTAL);
     if (pares.length) n.respuestas.lados = pares; else delete n.respuestas.lados;
   }
   return notas;
 }
 
 /** La sesión lista para guardar (mantiene el id si se está corrigiendo). */
-export function sesionDelBorrador(b, nuevoId, indice = null) {
+export function sesionDelBorrador(b, nuevoId, indice = null, { mancuernas = null } = {}) {
   const n = Number(b.duracion_min);
   return { id: b.id || nuevoId, fecha: b.fecha, hora: b.hora || null, // sin hora inventada: la cuenta usa mediodía
     titulo: (b.titulo || '').trim() || 'Sesión',
-    duracion_min: n > 0 ? Math.round(n) : null, comentario: (b.comentario || '').trim() || null, series: seriesDelBorrador(b), notas: notasDelBorrador(b, indice) };
+    duracion_min: n > 0 ? Math.round(n) : null, comentario: (b.comentario || '').trim() || null, series: seriesDelBorrador(b), notas: notasDelBorrador(b, indice, { mancuernas }) };
 }

@@ -5,7 +5,7 @@ import { calendarioHtml, enlazarCalendario } from './calendario-asistencia.js';
 // (app/cuidados.js).
 import { textoCardio } from '../nucleo/unidades.js';
 import { datoCambiado, sincronizarDatosTelefono } from './datos-nube.js';
-import { E, D, R, guardar, C, esc, $, fechaCorta, hoy, indice, opcionesRadio, chk, mostrarMensaje, seriesTexto, volumenTexto, peso, unidadPeso, enUnidad, aKilos, numero, IMAGENES, avisar } from './comun.js';
+import { E, D, R, guardar, C, esc, $, fechaCorta, hoy, indice, vecesKg, opcionesRadio, chk, mostrarMensaje, seriesTexto, volumenTexto, peso, unidadPeso, enUnidad, aKilos, numero, IMAGENES, avisar } from './comun.js';
 import { tipoParaGuardar } from '../nucleo/registro.js';
 import { sesionDe, sumarDias, diaSemana } from '../nucleo/agenda.js';
 import { guardarFotoLocal, listarFotosLocales, borrarFotoLocal } from './fotos-local.js';
@@ -54,7 +54,7 @@ function historial() {
 const series = n => `${n} serie${n === 1 ? '' : 's'}`;
 const deTrabajo = x => !['calentamiento', 'drop', 'descarga'].includes(x.tipo);
 // La ayuda de la máquina (asistidos) no es peso levantado: no suma al volumen.
-const volumen = series => series.filter(x => (x.tipo !== 'calentamiento' || ajuste('calentamientoStats')) && !x.asistido).reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0), 0);
+const volumen = series => series.filter(x => (x.tipo !== 'calentamiento' || ajuste('calentamientoStats')) && !x.asistido).reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0) * vecesKg(x.ejercicio_id), 0);
 
 /** Esta semana por músculo: series hechas de las que tocan, con la imagen de cada músculo cuando llega. */
 function semanaHtml() {
@@ -134,7 +134,7 @@ function resumenPeriodoHtml() {
   if (!E.sesiones.length) return '';
   const tipo = periodoElegido === 'año' ? 'año' : 'mes';
   const fecha = periodoElegido === 'pasado' ? periodo('mes', hoy()).antes.desde : hoy();
-  const r = resumenPeriodo(E.sesiones, { tipo, fecha, indice, asistidos: new Set(indice.ejercicios.filter(esAsistido).map(e => e.id)) });
+  const r = resumenPeriodo(E.sesiones, { tipo, fecha, indice, vecesKg, asistidos: new Set(indice.ejercicios.filter(esAsistido).map(e => e.id)) });
   const nombreP = d => (tipo === 'año' ? d.slice(0, 4) : `${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}`);
   const a = r.actual, b = r.anterior;
   const n = x => String(Math.round(x * 10) / 10).replace('.', ',');

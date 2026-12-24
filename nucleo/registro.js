@@ -92,13 +92,14 @@ export function anterior(series, ejercicioId, fecha, { saltarLivianas = true } =
 /**
  * Cifras de la sesión en curso: series de trabajo hechas, volumen (kilos × repeticiones) y minutos desde la
  * primera serie marcada, sin las pausas de la sesión.
- * @param filas todas las filas del día [{kg, reps, hecho, tipo, t}]
+ * @param filas todas las filas del día [{kg, reps, hecho, tipo, t, vecesKg}]; vecesKg: 2 si el peso es el de una mano y se
+ *   levantan dos (nucleo/manos.js)
  * @param pausa la pausa de la sesión (nucleo/duracion-sesion.js)
  */
 export function cifras(filas, ahoraMs = Date.now(), pausa = null) {
   const hechas = filas.filter(s => s?.hecho);
   const trabajo = hechas.filter(esDeTrabajo);
-  const volumen = hechas.filter(s => tipoDe(s) !== 'calentamiento').reduce((a, s) => a + (Number(s.kg) || 0) * (Number(s.reps) || 0), 0);
+  const volumen = hechas.filter(s => tipoDe(s) !== 'calentamiento').reduce((a, s) => a + (Number(s.kg) || 0) * (Number(s.reps) || 0) * (s.vecesKg || 1), 0);
   const inicio = Math.min(...hechas.map(s => s.t).filter(Boolean));
   return { series: trabajo.length, volumen: Math.round(volumen), minutos: Number.isFinite(inicio) ? Math.max(0, Math.round((ahoraMs - inicio - msPausaEntre(pausa, inicio, ahoraMs)) / 6e4)) : null };
 }

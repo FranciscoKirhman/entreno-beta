@@ -3,6 +3,7 @@ import { repartoDeLaSemana, vaEnElDia, esDePierna } from './division.js';
 import { ordenarSemana, cargaDeHuecos, seguidos, sinRepetirVecino } from './orden-semana.js';
 import { modoCardio } from './unidades.js';
 import { admiteUnBrazo } from './brazos.js';
+import { conDosMancuernas } from './manos.js';
 import { duracionEstimada, pesasReales } from './modelo-tiempo.js';
 export { duracionEstimada } from './modelo-tiempo.js';
 // Motor de reglas: arma un plan de 4 semanas sin IA. Es el plan del plan Gratis y la base que el coach
@@ -158,11 +159,9 @@ export function elegirDias(cantidad, noPuedo = []) {
 
 // Mancuernas: cada persona anota el peso de cada una (lo habitual) o el total del par (Más, Unidades: "mancuernas" en
 // las respuestas). Lo anotado se guarda tal cual; con "El par", los ejercicios de dos mancuernas suben de a 4 (2 por
-// mano) y el tope del lugar es el doble. Los de una sola mancuerna (goblet, remo o tríceps a un brazo) no cambian: el
-// catálogo los nombra "con mancuerna", en singular.
-const UNA_MANCUERNA = new Set(['sentadilla_goblet', 'vuelta_al_mundo']);
-export const conDosMancuernas = ej => Boolean(ej?.equipamiento?.includes('mancuernas')) && !UNA_MANCUERNA.has(ej.id)
-  && !/con mancuerna(?!s)|goblet|a un brazo|a una mano/i.test(ej.nombre || '');
+// mano) y el tope del lugar es el doble. Los de una sola mancuerna (goblet, remo o tríceps a un brazo) no cambian. Cuál es
+// cuál está en nucleo/manos.js.
+export { conDosMancuernas };
 /** Los lugares de la persona con su forma de anotar las mancuernas: incrementoPara y topeMancuerna la leen del lugar. */
 export const lugaresDe = r => (r?.lugares || []).map(l => (r.mancuernas === 'par' && l ? { ...l, mancuernas: 'par' } : l));
 /** La mancuerna más pesada del lugar, en lo que se anota: con "El par", el doble en los ejercicios de dos. */

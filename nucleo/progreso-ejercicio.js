@@ -12,9 +12,10 @@ const medio = x => Math.round(x * 2) / 2;
 
 /**
  * Una fila por sesión en que se hizo el ejercicio, de la más antigua a la más nueva.
+ * @param o.vecesKg 2 si el peso anotado es el de una mano y se levantan dos (nucleo/manos.js): solo cambia volumen y serie
  * @returns [{fecha, peso, e1rm, volumen, serie, reps, duracion, distancia, ritmo_cardio, series}] peso: la carga más alta (en asistidos, la menor ayuda)
  */
-export function porSesion(series, id, { asistido = false } = {}) {
+export function porSesion(series, id, { asistido = false, vecesKg = 1 } = {}) {
   const fechas = new Map();
   for (const s of series) if (s.ejercicio_id === id && (n(s.reps) > 0 || n(s.duracion_seg) > 0 || n(s.distancia_m) > 0)) (fechas.get(s.fecha) || fechas.set(s.fecha, []).get(s.fecha)).push(s);
   return [...fechas.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([fecha, xs]) => {
@@ -25,9 +26,9 @@ export function porSesion(series, id, { asistido = false } = {}) {
       fecha, series: xs,
       peso: conKg.length ? (asistido ? Math.min(...conKg.map(s => n(s.carga_kg))) : Math.max(...conKg.map(s => n(s.carga_kg)))) : null,
       e1rm: !asistido && conPeso.length ? medio(Math.max(...conPeso.map(e1rm))) : null,
-      volumen: !asistido && conPeso.length ? Math.round(conPeso.reduce((a, s) => a + n(s.carga_kg) * n(s.reps), 0)) : null,
+      volumen: !asistido && conPeso.length ? Math.round(conPeso.reduce((a, s) => a + n(s.carga_kg) * n(s.reps), 0) * vecesKg) : null,
       // Mejor serie (como "Best Set Volume" de Hevy): la serie con más peso por repeticiones.
-      serie: !asistido && conPeso.length ? Math.round(Math.max(...conPeso.map(s => n(s.carga_kg) * n(s.reps)))) : null,
+      serie: !asistido && conPeso.length ? Math.round(Math.max(...conPeso.map(s => n(s.carga_kg) * n(s.reps))) * vecesKg) : null,
       reps: max(s => s.reps),
       duracion: max(s => s.duracion_seg),
       distancia: max(s => s.distancia_m),

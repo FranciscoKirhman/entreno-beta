@@ -3,7 +3,7 @@
 // y a la izquierda vuelve, mantener apretado pausa y deslizar hacia abajo cierra. Una idea por pantalla, con un color
 // cada una, números grandes que se cuentan solos y el coach que narra. Los datos salen de nucleo/historias.js; aquí solo
 // se dibujan. Se entra desde Entrenar (los círculos de arriba), el Coach (el anillo en su cara) y Progreso (el resumen).
-import { E, D, R, C, esc, guardar, indice, hoy, peso, volumenTexto, enUnidad, unidadPeso, IMAGENES, modoEjemplo, avisar, subirRespuestas } from './comun.js';
+import { E, D, R, C, esc, guardar, indice, vecesKg, hoy, peso, volumenTexto, enUnidad, unidadPeso, IMAGENES, modoEjemplo, avisar, subirRespuestas } from './comun.js';
 import * as nube from './nube.js';
 import { datosParaIA, filtrarFrases, huellaHistoria } from '../nucleo/historias-ia.js';
 import { imagenAsistente, nombreAsistente } from './cuestionario.js';
@@ -42,7 +42,7 @@ export const hayNueva = () => disponibles().some(x => !E.historiasVistas?.[idHis
 /** Arma la historia de una clave ('semana|2026-10-19', 'mes|2026-10', 'año|2026'). */
 export function construir(id) {
   const x = deId(id), asistidos = new Set(indice.ejercicios.filter(esAsistido).map(e => e.id));
-  const base = { sesiones: E.sesiones || [], plan: E.plan, bienestar: E.bienestar || {}, indice, asistidos };
+  const base = { sesiones: E.sesiones || [], plan: E.plan, bienestar: E.bienestar || {}, indice, asistidos, vecesKg };
   if (x.tipo === 'ciclo') return E.plan?.inicio === x.inicio ? historiaCiclo({ ...base, hoy: hoy(), respuestas: R() || {} }) : null;
   if (x.tipo === 'semana') return historiaSemana({ ...base, lunes: x.lunes, hoy: hoy() });
   if (x.tipo === 'mes') return historiaMes({ ...base, mes: x.mes, rango: D().series_rango || null });

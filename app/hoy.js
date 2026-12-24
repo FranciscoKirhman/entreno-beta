@@ -4,7 +4,7 @@
 // (calentamiento, normal, al fallo, drop set), lo de la vez anterior, cronómetro de descanso y superseries.
 import { conNombres } from '../nucleo/series-retiradas.js';
 import { datoCambiado, cicloCambiado } from './datos-nube.js';
-import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, recordarReemplazo, recordarOrden, subirRespuestas, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo } from './comun.js';
+import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fechaCorta, ctxNucleo, escala, opcionesRadio, chk, cambiarPlan, recordarReemplazo, recordarOrden, subirRespuestas, numero, coma, mostrarMensaje, avisar, unidadPeso, enUnidad, aKilos, peso, volumenTexto, seriesTexto, modoEjemplo, vecesKg } from './comun.js';
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { sesionesPorRevisar } from '../nucleo/sin-registro.js';
 import { recordsDeSerie, recordAlAlcance, textoRecordAlAlcance } from '../nucleo/records.js';
@@ -41,6 +41,7 @@ import { ejercicioDeNota } from '../nucleo/cambio-por-nota.js';
 import { dependeDeMaquina, nombreIngles, enMaquina, ultimaMaquina, nombreMaquina, calzaCon, maquinaEn } from '../nucleo/maquinas.js';
 import { abrirMaquinas, maquinas, nombresMaquinas } from './maquinas-ui.js';
 import { admiteUnBrazo, sinUnBrazo, diciendoTotal, kgVisto, kgTotal, MARCA_TOTAL } from '../nucleo/brazos.js';
+import { cargaDeManos } from '../nucleo/manos.js';
 import { porLados, comoUnaSerie, ladoDebil } from '../nucleo/lados.js';
 import { ESCALERAS, NIVEL_INICIAL, nivelDeEscalera, anotarEscalera, pasoDeEscalera } from '../nucleo/escaleras-calentamiento.js';
 import { cierreEjercicioHtml, esCierre } from './cierre-ejercicio.js';
@@ -262,7 +263,7 @@ function registradoHoyHtml(reg, dia, f, proxima) {
   const series = importadas.flatMap(s => s.series || []);
   const deTrabajo = x => !['calentamiento', 'drop', 'descarga'].includes(x.tipo);
   const trabajo = series.filter(deTrabajo);
-  const volumen = trabajo.reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0), 0);
+  const volumen = trabajo.reduce((a, x) => a + (Number(x.carga_kg) || 0) * (Number(x.reps) || 0) * vecesKg(x.ejercicio_id), 0);
   const porEj = [];
   for (const x of series) {
     const nombre = indice.porId.get(x.ejercicio_id)?.nombre || x.ejercicio_nombre || 'Ejercicio';
@@ -525,7 +526,7 @@ function nivelHoy(e, filas, previas, dia, nota) {
 const textoLadoDebil = (d, seg) => `El lado ${d.lado} ${seg ? 'aguantó' : 'salió'} ${d.diferencia}${seg ? ' s' : ''} menos. ${seg ? `En la siguiente, parte por el lado ${d.lado}.` : `Parte por el lado ${d.lado}; para la próxima, ese lado marca el peso.`}`;
 /** Uno o dos brazos hoy (nucleo/brazos.js): lo elegido hoy o, si no, lo de la vez anterior que se eligió. */
 function brazosHoy(f, e, k) {
-  if (!admiteUnBrazo(indice.porId.get(e.ejercicio_id))) return null;
+  if (!admiteUnBrazo(indice.porId.get(e.ejercicio_id), { mancuernas: R()?.mancuernas })) return null;
   return E.notas[f]?.[idDe(e, k)]?.brazos ?? E.ajustesSesion?.brazos?.[e.ejercicio_id] ?? 'dos';
 }
 /** El peso del plan (en total). Con un brazo, a un total que se pueda repartir: la mitad es un peso que existe. */
@@ -979,7 +980,7 @@ function siguienteSerieHtml(dia, f) {
 function cabSesionHtml(dia) {
   const f = dia.fecha, a = avance(dia), corriendo = enCurso(f), guardada = guardadaHoy(f);
   // Con el ajuste, el volumen de arriba suma también las series de calentamiento hechas (como Hevy).
-  const volCal = ajuste('calentamientoStats') ? dia.ejercicios.flatMap((e, k) => filasDe(f, e, k)).filter(x => x.hecho && tipoDe(x) === 'calentamiento').reduce((s, x) => s + (Number(x.kg) || 0) * (Number(x.reps) || 0), 0) : 0;
+  const volCal = ajuste('calentamientoStats') ? dia.ejercicios.flatMap((e, k) => filasDe(f, e, k).map(x => ({ ...x, vecesKg: vecesKg(e.ejercicio_id) }))).filter(x => x.hecho && tipoDe(x) === 'calentamiento').reduce((s, x) => s + (Number(x.kg) || 0) * (Number(x.reps) || 0) * x.vecesKg, 0) : 0;
   const accion = corriendo ? '<button type="button" class="cab-sesion-principal" data-terminar>Terminar</button>'
     : guardada ? '<button type="button" class="cab-sesion-principal" data-terminar>Guardar</button>'
     : '<button type="button" class="cab-sesion-principal" data-empezar>Empezar</button>';
@@ -1088,8 +1089,9 @@ function cajaEsfuerzo(id, i, r, e, etiqueta) {
 
 /** Series hechas y totales de la sesión, y sus cifras. */
 function avance(dia) {
-  // La ayuda de la máquina (asistidos) no es peso levantado: cuenta la serie, pero no suma al volumen.
-  const conPeso = (id, x) => (esAsistido(indice.porId.get(id)) ? { ...x, kg: null } : x);
+  // La ayuda de la máquina (asistidos) no es peso levantado: cuenta la serie, pero no suma al volumen. Con el peso de una
+  // mano anotado, suman las dos (nucleo/manos.js).
+  const conPeso = (id, x) => (esAsistido(indice.porId.get(id)) ? { ...x, kg: null } : { ...x, vecesKg: vecesKg(id) });
   // Lo hecho de un ejercicio que salió de hoy (reemplazado o quitado) se guarda al terminar, así que también cuenta.
   const fuera = Object.keys(E.retirados?.[dia.fecha] || {}).filter(id => !dia.ejercicios.some(e => e.ejercicio_id === id))
     .flatMap(id => (E.registro[dia.fecha]?.[id] || []).filter(x => x?.hecho).map(x => conPeso(id, x)));
@@ -1467,15 +1469,18 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   const ejCat = indice.porId.get(e.ejercicio_id);
   const queEs = esAsistido(ejCat) ? 'ayuda' : conLastre(ejCat) ? 'lastre' : '';
   // Con dos mancuernas, el encabezado dice si va el peso de cada una o el del par (Más, Unidades): así se anota igual.
-  const dos = !queEs && conDosMancuernas(ejCat), par = dos && R().mancuernas === 'par';
+  const dos = !queEs && conDosMancuernas(ejCat), par = dos && R()?.mancuernas === 'par';
+  // Sin saberlo, los kilos levantados cuentan lo anotado una sola vez (nucleo/manos.js): se pregunta una vez, aquí mismo.
+  const preguntaPar = dos && ejCat.equipamiento.some(q => q === 'mancuernas' || q === 'kettlebells') && R() && !R().mancuernas;
   // Isolaterales: con dos brazos se ve el total y con uno, lo de cada brazo; se guarda el total (nucleo/brazos.js).
   const maquina = e.ejercicio_id ? maquinaHoy(e.ejercicio_id, dia) : null;
   const brazos = brazosHoy(f, e, k), visto = kg => kgVisto(kg, brazos);
   // De a un lado por vez (nucleo/lados.js): una columna por lado. El lado 2 copia el lado 1 salvo que se escriba otro.
   const lados = !cardio && !dist && porLados(ejCat, { brazos });
   const prevLados = lados && previas?.fecha ? ladosDeSesion(e.ejercicio_id, previas.fecha) : null;
-  const cabKg = queEs || (dos ? `${u} ${par ? 'par' : 'c/u'}` : brazos === 'dos' ? `${u} total` : u); // con un brazo hay dos columnas de reps y no cabe más
-  const nombreKg = `${u === 'lb' ? 'Libras' : 'Kilos'}${queEs ? ` de ${queEs}` : dos ? (par ? ' del par' : ' de cada mancuerna') : brazos ? (brazos === 'uno' ? ' de cada brazo' : ' en total') : ''}`;
+  const poleas = cargaDeManos(ejCat) === 'poleas'; // dos poleas a la vez: se anota la de un lado y suman las dos
+  const cabKg = queEs || (brazos === 'uno' ? u : brazos === 'dos' || par ? `${u} total` : (dos && R()?.mancuernas) || poleas ? `${u} c/u` : u); // con un brazo hay dos columnas de reps y no cabe más
+  const nombreKg = `${u === 'lb' ? 'Libras' : 'Kilos'}${queEs ? ` de ${queEs}` : brazos ? (brazos === 'uno' ? ' de cada brazo' : dos ? ' de las dos mancuernas' : ' en total') : dos && R()?.mancuernas ? (par ? ' de las dos mancuernas' : ' de cada mancuerna') : poleas ? ' de cada polea' : ''}`;
   let iTrabajo = 0; // posición entre las series de trabajo, para mostrar lo de la vez anterior
   let kgHoy = null; // el último peso escrito hoy en una serie de trabajo: pasa a ser el gris de las siguientes
   let repsHoy = null; // las repeticiones que sugirió el consejo de la última serie hecha
@@ -1589,12 +1594,13 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     ${g && g.pos < g.total ? `<div class="linea-descanso sin-toque linea-ss">${icono('reloj')} <span>${esc(descTexto)}</span><button type="button" class="separar-ss" data-separar-ss="${id}" aria-label="Separar la superserie ${g.letra}">Separar</button></div>` : `<button type="button" class="linea-descanso" data-descanso-ej="${id}">${icono('reloj')} ${esc(descTexto)}</button>`}
     ${maquina ? `<div class="maquina-fila"><button type="button" class="maquina-ej" data-maquina="${id}">${icono('pesa', 'icono icono-chico')}<span>${esc(nombreMaquina(maquina, nombresMaquinas(e.ejercicio_id)))}</span>${icono('flecha', 'icono icono-chico')}</button>${nombreIngles(ejCat) ? `<span class="maquina-ingles" lang="en">${esc(nombreIngles(ejCat))}</span>` : ''}</div>${maquina > 1 && cargaPlan == null && !previas ? '<p class="consejo">Primera vez en esta máquina: parte liviano.</p>' : ''}` : ''}
     ${brazos ? `<div class="brazos-ej"><div class="segmentos" role="group" aria-label="${esc(`Uno o dos brazos en ${e.nombre || ej?.nombre || ''}`)}">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos="${id}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>${cargaPlan ? `<span class="pequeno suave">${brazos === 'dos' ? `Anota el total: ${coma(enUnidad(cargaPlan))} ${u} son ${coma(enUnidad(cargaPlan / 2))} por brazo` : 'Anota lo de cada brazo. Un lado y después el otro, sin descanso'}</span>` : ''}</div>` : ''}
+    ${preguntaPar ? `<div class="brazos-ej"><span class="pequeno suave">¿Qué peso anotas?</span><div class="segmentos" role="group" aria-label="Qué peso anotas en los ejercicios con dos mancuernas">${[['mano', 'Cada mancuerna'], ['par', 'Las dos juntas']].map(([v, t]) => `<button type="button" data-anoto-mancuernas="${v}" aria-pressed="false">${t}</button>`).join('')}</div></div>` : ''}
     <div class="tabla-series${cardio ? ' cardio' : seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${lados ? ' lados' : ''}${segKg ? ' con-kg' : ''}">
       ${cardio ? `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span><span aria-hidden="true">${cardio === 'pisos' ? 'Pisos' : 'Km'}</span><span aria-hidden="true">Tiempo</span><span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>` : `<div class="cab-series"><span aria-hidden="true">Serie</span><span aria-hidden="true">Anterior</span>${seg && !segKg ? '' : `<span aria-hidden="true">${cabKg}</span>`}${lados ? '<span aria-hidden="true">Lado 1</span><span aria-hidden="true">Lado 2</span>' : `<span aria-hidden="true">${seg ? 'Seg' : dist ? 'Metros' : brazos === 'uno' ? 'Reps c/u' : 'Reps'}</span>`}${seg ? `<span aria-hidden="true">${conEsfuerzo ? 'Sobra' : ''}</span>` : dist || !conEsfuerzo ? '' : `<button type="button" class="cab-rir" data-ayuda-rir aria-label="Qué es el ${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}">${modoEsfuerzo(R()) === 'rir' ? 'RIR' : 'RPE'}</button>`}<span aria-hidden="true">${icono('visto', 'icono icono-chico')}</span></div>`}
       ${calHtml}${filasHtml}
     </div>
     ${nivel ? nivelHtml(id, nivel) : ''}
-    ${conCierre ? cierreEjercicioHtml({ nombre: e.nombre || ej?.nombre || id, series: filas.filter(x => x.hecho && deTrabajo(tipoDe(x))).map(x => ({ ...comoUnaSerie(x), kg: visto(x.kg) })), porBrazo: brazos === 'uno', consejo: filas[ultimaHecha].consejo, estilo: ajuste('estiloCierre'), peso: !seg && !queEs, id }) : ''}
+    ${conCierre ? cierreEjercicioHtml({ nombre: e.nombre || ej?.nombre || id, series: filas.filter(x => x.hecho && deTrabajo(tipoDe(x))).map(x => ({ ...comoUnaSerie(x), kg: visto(x.kg) })), porBrazo: brazos === 'uno', vecesKg: vecesKg(e.ejercicio_id), consejo: filas[ultimaHecha].consejo, estilo: ajuste('estiloCierre'), peso: !seg && !queEs, id }) : ''}
     <div class="fila-agregar"><button type="button" class="boton agregar-serie" data-agregar="${id}">+ Agregar serie</button><button type="button" class="boton" data-agregar-despues="${e.ejercicio_id}" aria-label="${esc(`Agregar un ejercicio después de ${e.nombre || ej?.nombre || id}`)}">+ Agregar ejercicio</button></div>
 
   </li>`;
@@ -2307,7 +2313,7 @@ function enlazar(ir, dia) {
       // Lo anterior incluye otra sesión de hoy ya guardada (por ejemplo, una de Hevy en la mañana).
       const previas = [...enMaquina(seriesAnotadas(sinUnBrazo(E.sesiones), {}), e.ejercicio_id, maquinaHoy(e.ejercicio_id, dia) ?? 1).filter(x => x.ejercicio_id === e.ejercicio_id && x.fecha <= f),
         ...lista.slice(0, i).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(comoSerie)];
-      recs = recordsDeSerie(previas, comoSerie(r), { asistido: esAsistido(indice.porId.get(e.ejercicio_id)) });
+      recs = recordsDeSerie(previas, comoSerie(r), { asistido: esAsistido(indice.porId.get(e.ejercicio_id)) }).map(x => ({ ...x, ejercicio_id: e.ejercicio_id }));
     }
     r.record = recs.length ? recs.map(x => x.tipo) : undefined;
     lista[i] = r;
@@ -2367,6 +2373,14 @@ function enlazar(ir, dia) {
     const { e } = ejercicioDe(b.dataset.maquina);
     abrirMaquinas({ id: e.ejercicio_id, nombre: nombreDe(e), actual: maquinaHoy(e.ejercicio_id, dia), volver: b,
       elegir: n => { ((E.notas[f] ||= {})[b.dataset.maquina] ||= {}).maquina = n; guardar(); repintar(); } });
+  });
+  // Cada mancuerna o las dos juntas: la misma opción de Perfil, Unidades. No convierte lo anotado; cambia cómo se cuenta.
+  raiz.querySelectorAll('[data-anoto-mancuernas]').forEach(b => b.onclick = () => {
+    R().mancuernas = b.dataset.anotoMancuernas;
+    datoCambiado('ajustes_sesion');
+    guardar();
+    avisar(`Anotado: ${R().mancuernas === 'par' ? 'el peso es el de las dos juntas' : 'el peso es el de cada una y los kilos levantados cuentan las dos'}. Se cambia en Perfil, Unidades.`);
+    repintar();
   });
   // Uno o dos brazos: queda en la nota de hoy (viaja con la sesión) y como preferencia para la próxima vez.
   raiz.querySelectorAll('[data-brazos]').forEach(b => b.onclick = () => {
@@ -2820,7 +2834,7 @@ function enlazar(ir, dia) {
       if (dia.ejercicios.some(e => e.ejercicio_id === id)) continue;
       series.push(...conNombres(retirado.series, indice.porId).map(s => ({ ...s, orden: orden++ })));
       const n = E.notas[f]?.[id];
-      const marca = admiteUnBrazo(indice.porId.get(id)) ? MARCA_TOTAL : null;
+      const marca = admiteUnBrazo(indice.porId.get(id), { mancuernas: R()?.mancuernas }) ? MARCA_TOTAL : null;
       if (n || marca) { const { nota, para_entrenador, ...respuestas } = { ...n, ...marca }; notas.push({ fecha: f, ejercicio_id: id, respuestas, nota: nota || null, para_entrenador: Boolean(para_entrenador) }); }
     }
     if (cardio) series.push({ ...cardio, orden: orden++ });

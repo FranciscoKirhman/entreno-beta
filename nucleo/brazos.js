@@ -5,10 +5,14 @@
 //   uno, la mitad, que es lo que levanta ese brazo (Francisco, 6 de diciembre de 2026: "un brazo es el peso que estoy
 //   levantando por cada brazo y dos brazos el peso en conjunto"). Cambiar el interruptor no cambia lo levantado.
 // - Con un brazo, una serie de calentamiento menos (cada una se hace dos veces) y la serie dura el doble.
+// Las de dos mancuernas para los brazos (press, curl, elevaciones: nucleo/manos.js) tienen el mismo interruptor cuando la
+// persona anota el par: ahí lo guardado ya es el total. Con "Cada una", el número ya es el de un brazo y no hace falta.
 // El modo de cada sesión se guarda en la nota del ejercicio (respuestas.brazos), que ya viaja con la sesión.
+import { parDeBrazos } from './manos.js';
 
-/** ¿El ejercicio se puede hacer con uno o con dos brazos? */
-export const admiteUnBrazo = ej => Boolean(ej) && (/isolateral/.test(ej.id) || /iso[- ]?lateral/i.test(ej.nombre_hevy || '') || ej.id === 'remo_inclinado_maquina');
+/** ¿El ejercicio se puede hacer con uno o con dos brazos? @param o.mancuernas cómo anota las mancuernas ('par' o 'mano') */
+export const admiteUnBrazo = (ej, { mancuernas = null } = {}) => Boolean(ej) && (/isolateral/.test(ej.id) || /iso[- ]?lateral/i.test(ej.nombre_hevy || '') || ej.id === 'remo_inclinado_maquina'
+  || (mancuernas === 'par' && parDeBrazos(ej)));
 
 /** Lo que se ve en la casilla: el total con dos brazos, la mitad con uno. */
 export const kgVisto = (kg, modo) => (kg == null || modo !== 'uno' ? kg : kg / 2);

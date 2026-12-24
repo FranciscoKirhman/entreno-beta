@@ -6,7 +6,7 @@ import { comparacionCardio } from './progreso-cardio.js';
 
 const n = v => (v == null || v === '' ? null : Number(v));
 // La ayuda de la máquina (ejercicios asistidos) no es peso levantado: no suma al volumen.
-const volumenDe = (series, asistidos = new Set()) => series.filter(s => !asistidos.has(s.ejercicio_id)).reduce((a, s) => a + (n(s.carga_kg) || 0) * (n(s.reps) || 0), 0);
+const volumenDe = (series, asistidos = new Set(), vecesKg = () => 1) => series.filter(s => !asistidos.has(s.ejercicio_id)).reduce((a, s) => a + (n(s.carga_kg) || 0) * (n(s.reps) || 0) * vecesKg(s.ejercicio_id), 0);
 
 /**
  * @param sesion    sesión guardada {fecha, hora, titulo, duracion_min, series: [{ejercicio_id, ejercicio_nombre, tipo, carga_kg, reps, duracion_seg, rir, rpe}]}
@@ -14,11 +14,12 @@ const volumenDe = (series, asistidos = new Set()) => series.filter(s => !asistid
  * @param historial series de trabajo anteriores a la sesión, también las de otra sesión más temprano el mismo día
  *                  [{fecha, ejercicio_id, carga_kg, reps, duracion_seg, rir, rpe}]
  * @param asistidos ids de ejercicios asistidos (su peso es ayuda: no cuenta para récords de peso)
+ * @param vecesKg     id => 2 si el peso anotado es el de una mano y se levantan dos (nucleo/manos.js: vecesPeso)
  * @returns {{minutos, volumen, seriesTrabajo, ejercicios, records, bien, mal, porEjercicio}}
  *   bien: [{tipo: 'record' | 'rango_completo' | 'mejor_que_antes' | 'cardio_mejor', ejercicio_id, ...}]
  *   mal:  [{tipo: 'no_hecho' | 'menos_series' | 'bajo_rango' | 'fallo_no_pedido' | 'menos_que_antes', ejercicio_id, ...}]
  */
-export function resumenSesion({ sesion, dia = null, historial = [], asistidos = new Set() }) {
+export function resumenSesion({ sesion, dia = null, historial = [], asistidos = new Set(), vecesKg = () => 1 }) {
   const trabajo = (sesion.series || []).filter(esDeTrabajoGuardada);
   const clave = s => s.ejercicio_id || `nombre:${s.ejercicio_nombre}`;
   const porEjercicio = [];
@@ -32,7 +33,7 @@ export function resumenSesion({ sesion, dia = null, historial = [], asistidos = 
     const ultima = previas.reduce((m, h) => (h.fecha > m ? h.fecha : m), '');
     g.anterior = ultima ? previas.filter(h => h.fecha === ultima) : [];
     g.plan = dia?.ejercicios?.find(e => e.ejercicio_id && e.ejercicio_id === g.ejercicio_id) || null;
-    g.volumen = volumenDe(g.series, asistidos);
+    g.volumen = volumenDe(g.series, asistidos, vecesKg);
   }
   const records = recordsDeSesion(historial.filter(h => h.fecha <= sesion.fecha), trabajo, { asistidos });
   const bien = records.map(r => ({ tipo: 'record', ejercicio_id: r.ejercicio_id, record: r }));
@@ -51,7 +52,7 @@ export function resumenSesion({ sesion, dia = null, historial = [], asistidos = 
     const cardio = g.ejercicio_id && g.series.length === 1 && g.anterior.length === 1 ? comparacionCardio({ ...g.anterior[0], ejercicio_id: g.ejercicio_id }, { ...g.series[0], ejercicio_id: g.ejercicio_id }) : null;
     if (cardio) g.cardio = cardio;
     if (cardio?.estado === 'mejor' && !records.some(r => r.ejercicio_id === g.ejercicio_id)) bien.push({ tipo: 'cardio_mejor', ejercicio_id: g.ejercicio_id, ...cardio });
-    const antes = volumenDe(g.anterior, asistidos);
+    const antes = volumenDe(g.anterior, asistidos, vecesKg);
     if (conPeso && antes > 0 && !records.some(r => r.ejercicio_id === g.ejercicio_id)) {
       if (g.volumen > antes * 1.02) bien.push({ tipo: 'mejor_que_antes', ejercicio_id: g.ejercicio_id, volumen: g.volumen, antes });
       else if (g.volumen < antes * 0.8) mal.push({ tipo: 'menos_que_antes', ejercicio_id: g.ejercicio_id, volumen: g.volumen, antes });
@@ -61,7 +62,7 @@ export function resumenSesion({ sesion, dia = null, historial = [], asistidos = 
     if (e.ejercicio_id && !porEjercicio.some(g => g.ejercicio_id === e.ejercicio_id)) mal.push({ tipo: 'no_hecho', ejercicio_id: e.ejercicio_id, nombre: e.nombre || null });
   }
   return {
-    minutos: n(sesion.duracion_min), volumen: volumenDe(trabajo, asistidos), seriesTrabajo: trabajo.length,
+    minutos: n(sesion.duracion_min), volumen: volumenDe(trabajo, asistidos, vecesKg), seriesTrabajo: trabajo.length,
     ejercicios: porEjercicio.length, records, bien, mal, porEjercicio,
   };
 }
