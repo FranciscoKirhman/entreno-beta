@@ -12,6 +12,7 @@ const P = {
   estrella: '<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   lapiz: '<path d="M4 20h4L19.5 8.5l-4-4L4 16z"/>',
   visto: '<path d="M5 12.5 9.5 17 19 7"/>',
+  ampliar: '<path d="M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r="1.1" class="lleno"/>',
   puntos: '<circle cx="5.5" cy="12" r="1.6" class="lleno"/><circle cx="12" cy="12" r="1.6" class="lleno"/><circle cx="18.5" cy="12" r="1.6" class="lleno"/>',
   pesa: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',

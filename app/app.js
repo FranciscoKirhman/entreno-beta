@@ -486,7 +486,7 @@ function sigueDePerfil(antes, vista, extra) {
 }
 let progresoDePerfil = false;
 let antesDeFicha = null, finEntrada = null, extraActual = null, primeraVista = true, retornoInicial = null;
-let planConImagenes;
+let planConImagenes, sexoConImagenes;
 function ir(vista, extra) {
   if (vista === 'hoy' && primeraVista && eleccionPendiente()) vista = 'eleccion';
   if (VISTAS_CON_PLAN.includes(vista) && (!E.plan)) vista = 'inicio';
@@ -495,7 +495,8 @@ function ir(vista, extra) {
   if (E.vista === 'eleccion' && vista !== 'eleccion') E.eleccionInicio = hoy(); // ya eligió (o se fue a otra pestaña)
   // Un plan guardado antes del tope de reserva (16 de noviembre de 2026) puede traer 5: se deja en la escala al abrirlo.
   if (E.plan !== planConImagenes && reservaEnEscala(E.plan)) guardar();
-  if (E.plan !== planConImagenes) { planConImagenes = E.plan; guardarImagenesDelPlan(); } // plan nuevo: sus dibujos, para verlos sin señal
+  // Plan nuevo, u otro sexo en el perfil (cambia la figura): sus dibujos, para verlos sin señal.
+  if (E.plan !== planConImagenes || R()?.sexo !== sexoConImagenes) { planConImagenes = E.plan; sexoConImagenes = R()?.sexo; guardarImagenesDelPlan(); }
   const anterior = E.vista;
   // La sesión es una pantalla aparte: llegar a 'hoy' sin sesión en curso ni pedirla (al abrir la app, después de un
   // cambio del Coach) muestra Entrenar. Volver de una ficha o del banco sí vuelve a la sesión.

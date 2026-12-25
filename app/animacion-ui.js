@@ -55,9 +55,13 @@ function seguir() {
     cuadro = 0;
     if (activas.some(a => !a.caja.isConnected)) return seguir();
     let continuar = false;
+    const hoja = document.getElementById('hoja');
     for (const a of activas) {
-      if (!a.visible || !a.corre) continue;
+      // Mientras la figura baja se ve su foto fija: el movimiento parte cuando llega (onload llama a seguir).
+      if (!a.visible || !a.corre || a.carga && !a.carga.lista) continue;
       continuar = true;
+      // La que quedó tapada por una hoja no se dibuja: sigue desde donde iba cuando la hoja se cierra.
+      if (hoja && !hoja.contains(a.caja)) { a.ultimo = null; continue; }
       if (a.ultimo != null) a.tiempo += Math.min(80, ahora - a.ultimo) * a.velocidad / 1000;
       a.ultimo = ahora;
       pintar(a);
@@ -80,6 +84,14 @@ export function montarAnimacion(caja, anim, { nombre = '', musculos = null, cont
   mirar?.unobserve(caja);
   const a = { caja, visible: !mirar, corre: !sinMovimiento(), tiempo: tira ? desde : 0, ultimo: null, velocidad: 1, ...(tira ? montarTira(caja, anim, tira, nombre) : montarFigura(caja, anim, nombre, musculos)) };
   anim = a.anim;
+  if (controles) controles.hidden = false;
+  // Si la figura no llega, no hay nada que pausar ni recorrer: los botones se esconden hasta que llegue.
+  const verBotones = si => {
+    if (controles) controles.hidden = !si;
+    const b = caja.querySelector('.ver-movimiento');
+    if (b) b.hidden = !si;
+  };
+  if (a.carga) Object.assign(a.carga, { alFallar: () => verBotones(false), alLlegar: () => verBotones(true) });
   if (controles || !a.corre) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -126,9 +138,26 @@ function montarTira(caja, anim, { src, mini, cuadros: n = CUADROS, columnas = n 
   caja.innerHTML = `<div class="tira" role="img" aria-label="${esc(`Cómo se mueve: ${nombre}`)}"${mini ? ` style="background-image:url('${esc(mini)}')"` : ''}><i></i><i></i></div>`;
   const marco = caja.firstElementChild, cuadros = [...marco.children], img = new Image();
   for (const c of cuadros) c.style.backgroundSize = `${100 * columnas}% ${100 * n / columnas}%`;
-  img.onload = () => { for (const c of cuadros) c.style.backgroundImage = `url('${src}')`; marco.style.backgroundImage = ''; };
+  const carga = { lista: false, alFallar: null, alLlegar: null };
+  // La foto fija se queda debajo (los cuadros la tapan enteros): así no hay un pestañeo en blanco al cambiar.
+  img.onload = () => {
+    for (const c of cuadros) c.style.backgroundImage = `url('${src}')`;
+    carga.lista = true;
+    carga.alLlegar?.();
+    seguir();
+  };
+  // Sin señal y sin copia guardada: queda la foto fija y se dice por qué no se mueve. Vuelve sola con la señal.
+  img.onerror = () => {
+    carga.alFallar?.();
+    if (!caja.querySelector('.tira-sin-red')) caja.insertAdjacentHTML('beforeend', `<p class="tira-sin-red" role="status">${navigator.onLine === false ? 'Sin señal: el movimiento aparece cuando vuelva.' : 'No se pudo cargar el movimiento.'}</p>`);
+    addEventListener('online', () => {
+      if (!caja.isConnected || !caja.contains(marco)) return;
+      caja.querySelector('.tira-sin-red')?.remove();
+      img.src = src;
+    }, { once: true });
+  };
   img.src = src;
-  return { anim: ritmoDe(anim), cuadros, n, columnas };
+  return { anim: ritmoDe(anim), cuadros, n, columnas, carga };
 }
 
 /** La figura anatómica dibujada con el movimiento de nucleo/animaciones.js. */

@@ -60,7 +60,7 @@ body:has(.barra #modo:not([hidden],.meso)) .cab-sesion{top:var(--barra-alto,calc
 
 /* ── Ejercicios sin tarjeta, como Hevy: miniatura redonda, nombre en color, ⋮ y la línea de descanso ── */
 #vista-hoy .ejercicios-hoy > li.ej.tarjeta{background:transparent;padding:0;margin:0 0 26px;border-radius:0;box-shadow:none}
-#vista-hoy .ej-cab{grid-template-columns:44px minmax(0,1fr) 40px;gap:10px}
+#vista-hoy .ej-cab{grid-template-columns:56px minmax(0,1fr) 40px;gap:10px}
 #vista-hoy .ej-cab .miniatura{width:56px;height:56px;border-radius:12px}
 #vista-hoy .ej-textos .nombre{color:var(--accent)}
 #vista-hoy .menu-ej .icono{transform:rotate(90deg)}

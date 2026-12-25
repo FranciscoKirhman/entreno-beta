@@ -1014,7 +1014,8 @@ span.ej-semana{cursor:default}
 /* La figura 3D o la ilustración en movimiento: una tira de cuadros, sobre blanco como las demás ilustraciones. */
 .ficha-animacion.con-tira{background:#FFFFFF}
 .tira{position:absolute;inset:0;background:center/100% no-repeat}
-.tira i{position:absolute;inset:0;background-repeat:no-repeat}
+/* El recorte de arriba tapa las rayitas que la compresión pasa de un cuadro al de abajo. */
+.tira i{position:absolute;inset:0;background-repeat:no-repeat;clip-path:inset(.8% 0 0)}
 .tira i+i{opacity:0}
 /* Figura anatómica (app/figura-anatomica.js de lado y app/figura-anatomica-frente.js de frente): cuerpo gris con los músculos a la vista. En rojo, los
    músculos principales del ejercicio según el catálogo, y en rojo claro los secundarios. No mide activación. */
@@ -1044,6 +1045,15 @@ span.ej-semana{cursor:default}
 .marca-musculo{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--an-rojo)}
 .marca-musculo.secundario{background:var(--an-rojo-suave)}
 .ver-movimiento{position:absolute;right:8px;bottom:8px;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:inherit;font-size:14px;font-weight:600}
+/* La figura es un botón que la abre en grande (app/ver-movimiento.js). */
+.ampliar-figura{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:flex-end;padding:8px;border:0;background:none;cursor:pointer;border-radius:inherit}
+.ampliar-figura span{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff}
+.ampliar-figura .icono{width:20px;height:20px}
+.ampliar-figura:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.movimiento-grande .ficha-animacion{width:calc(100% + 32px);max-width:min(560px,calc(100% + 32px));margin:0 -16px 8px;border-radius:0}
+.movimiento-grande .pasos{margin-top:0}
+.tira-sin-red{position:absolute;left:8px;right:8px;bottom:8px;margin:0;padding:8px 12px;border-radius:12px;background:rgba(0,0,0,.72);color:#fff;font-size:14px;text-align:center;pointer-events:none}
+.ficha-animacion:has(.tira-sin-red) .ampliar-figura span{display:none}
 .ficha-ilustracion img{display:block;width:100%;height:auto;margin-top:8px;border-radius:12px}
 /* Gesto de volver: la burbuja con la flecha sigue al dedo desde el borde izquierdo y se llena al pasar el umbral. */
 .atras-gesto{position:fixed;left:0;top:0;z-index:30;display:grid;place-items:center;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:var(--surface);color:var(--accent);box-shadow:0 4px 16px rgba(0,0,0,.2);pointer-events:none;opacity:0;will-change:transform,opacity;transition:background-color .12s,color .12s}
@@ -1335,12 +1345,12 @@ button.ej-semana{min-height:44px}
 .premio-proximo{margin:8px 0 0;font-size:14px;color:var(--ink-muted)}
 @media (prefers-reduced-motion:reduce){.premio{transition:none;translate:none;scale:none}.premios-barra i{transition:none}}
 
-#control-repeticion{max-width:420px;margin:0 auto}
-#control-repeticion div{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-#control-repeticion strong{margin-right:auto;font-size:.92rem}
-#control-repeticion button{font:inherit;font-size:.86rem;font-weight:600;min-height:44px;border-radius:14px;padding:0 10px;background:var(--surface);color:inherit;border:1px solid var(--line)}
-#control-repeticion button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
-#control-repeticion input{width:100%;margin:0;height:40px;accent-color:var(--accent);padding:0}
+:is(#control-repeticion,.control-repeticion){max-width:420px;margin:0 auto}
+:is(#control-repeticion,.control-repeticion) div{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+:is(#control-repeticion,.control-repeticion) strong{margin-right:auto;font-size:.92rem}
+:is(#control-repeticion,.control-repeticion) button{font:inherit;font-size:.86rem;font-weight:600;min-height:44px;border-radius:14px;padding:0 10px;background:var(--surface);color:inherit;border:1px solid var(--line)}
+:is(#control-repeticion,.control-repeticion) button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+:is(#control-repeticion,.control-repeticion) input{width:100%;margin:0;height:40px;accent-color:var(--accent);padding:0}
 .claves-tecnica{margin:0 auto 14px;max-width:420px}
 .propuesta-chat li.no-cabe{list-style:none;margin:6px 0 0 -18px;padding:6px 10px;border-radius:10px;background:var(--warning-soft);color:var(--warning)}
 

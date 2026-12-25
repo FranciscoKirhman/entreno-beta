@@ -22,6 +22,7 @@ import { proponer } from './cambios-ui.js';
 import { sufijo } from '../nucleo/unidades.js';
 import { progresoEjercicioHtml, enlazarProgresoEjercicio } from './progreso-ejercicio.js';
 import { montarAnimacion } from './animacion-ui.js';
+import { ampliable } from './ver-movimiento.js';
 import { animacionDe, zonaCadera } from '../nucleo/animaciones.js';
 import { parteEn } from '../nucleo/cuadros-movimiento.js';
 import { cuerpoHtml } from './cuerpo.js';
@@ -278,7 +279,10 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     </div>
   </div>`;
 
-  if (anim || tira) montarAnimacion($('ficha-animacion'), anim, { tira, desde: parteEn(anim, ej), controles: $('control-repeticion'), nombre: ej.nombre, musculos: { primarios: ej.musculos_primarios, secundarios: ej.musculos_secundarios, cadera: zonaCadera(ej) } });
+  if (anim || tira) {
+    montarAnimacion($('ficha-animacion'), anim, { tira, desde: parteEn(anim, ej), controles: $('control-repeticion'), nombre: ej.nombre, musculos: { primarios: ej.musculos_primarios, secundarios: ej.musculos_secundarios, cadera: zonaCadera(ej) } });
+    ampliable($('ficha-animacion'), id);
+  }
   // Banco ampliado: las instrucciones en español se cargan aparte, solo al abrir una de sus fichas.
   if (ej.extra) {
     // La descarga solo puede actualizar la ficha que la inició.

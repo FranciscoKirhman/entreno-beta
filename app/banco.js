@@ -1,5 +1,5 @@
 import { datoCambiado } from './datos-nube.js';
-import { C, E, indice, esc, $, ctxNucleo, hoy, guardar, avisar, cambiarPlan, IMAGENES, asegurarExtras, EXTRAS, recordarReemplazo } from './comun.js';
+import { C, E, indice, esc, $, ctxNucleo, hoy, guardar, avisar, cambiarPlan, IMAGENES, asegurarExtras, asegurarMaquinas, EXTRAS, recordarReemplazo } from './comun.js';
 import * as nube from './nube.js';
 import { aplicarOpcion, calcularCambio } from '../nucleo/coach.js';
 import { paraReemplazar, musculosEnComun } from '../nucleo/reemplazar.js';
@@ -15,6 +15,7 @@ import { miniatura, hayImagen } from './imagenes.js';
 import { NOMBRE_MUSCULO, mayuscula, nombresMusculos } from './musculos.js';
 import { icono } from './iconos.js';
 import { proponerEdicion, agregarVarios } from './editar-sesion-ui.js';
+import { hayMovimiento, verMovimiento } from './ver-movimiento.js';
 import { elegirCardio } from './cardio-ui.js';
 import { CARDIOS, buscarCardio } from '../nucleo/actividades-cardio.js';
 import { pintarRecomendaciones, textoRazones } from './recomendaciones-ui.js';
@@ -22,7 +23,7 @@ import { recomendarEjercicios } from '../nucleo/recomendar-ejercicios.js';
 import { sesionLibrePrevia, empezarSesionLibre } from './sesion-libre-ui.js';
 import { selloDatos, ultimasDelUsuario } from './sello-datos.js';
 import { agregarARutina } from './rutinas.js';
-import { elegirMaquina } from './maquinas-foto-ui.js';
+import { elegirMaquina, fotoMaquina, maquinasEscritas } from './maquinas-foto-ui.js';
 
 let despuesDe = null;
 // Reemplazar desde la sesión ({ id, fecha }): el banco elige uno y destaca los que trabajan los mismos músculos.
@@ -30,6 +31,7 @@ let reemplazo = null;
 // tipo: con qué se carga (polea, con ayuda, con lastre…), los botones bajo el buscador.
 // maquina: la que se eligió por su foto ({ nombre, foto, ejercicios }), o null.
 let maquina = null;
+let datosMaquinas = null; // contenido/maquinas.json, para encontrarlas por su nombre
 let texto = '', musculo = '', equipo = '', tipo = '', ultimoDesde = 'miplan', soloFuera = true, conAmpliado = true;
 // Agregar a la sesión (alternativas 24 y 26): pestañas Para hoy, Recientes y Todos; en Todos, los músculos en una fila y
 // lo demás (equipo, tipo de carga, banco ampliado, los que ya están hoy) detrás de Filtros (lineamientos L4 y L5).
@@ -96,6 +98,7 @@ export function vistaBanco(ir, entrada = {}) {
     </div>`}
     ${sesion ? '' : accesos}
     <div id="banco-cardio-hallado" hidden></div>
+    <div id="banco-maquina-hallada" hidden></div>
     <div id="banco-recientes"></div>
     <section class="banco-recomendaciones" id="banco-recomendaciones" aria-label="Recomendaciones de ejercicios"></section>
     <section id="banco-mismos" class="banco-mismos" aria-label="Ejercicios que trabajan los mismos músculos" hidden></section>
@@ -125,9 +128,13 @@ export function vistaBanco(ir, entrada = {}) {
     const calza = n => palabras.every(p => normalizar(n).includes(p));
     const otro = palabras.length && !calza(e.nombre) ? [e.nombre_hevy, ...(e.alias || [])].find(n => n && calza(n)) : null;
     const otroHtml = otro ? `<small class="banco-otro-nombre">${otro === e.nombre_hevy ? 'En inglés' : 'También'}: ${esc(otro)}</small>` : nombreIngles(e) ? `<small class="banco-ingles" lang="en">${esc(nombreIngles(e))}</small>` : '';
-    const textoFila = `${miniatura(e.id).replace('<img ', '<img loading="lazy" ')}<span class="banco-item-texto"><strong>${esc(e.nombre)}${e.propio ? ' <span class="chip">Tuyo</span>' : e.extra ? ' <span class="chip chip-sin-revision">Sin revisión</span>' : ''}</strong>${otroHtml}${mismo}${selloDatos(e.id, ultimas)}<small>${esc(detalle)}</small>${extra}${motivo ? `<small class="banco-motivo">${esc(motivo)}</small>` : ''}</span>`;
+    const mini = miniatura(e.id).replace('<img ', '<img loading="lazy" ');
+    // En la sesión, la imagen chica es un botón aparte: muestra cómo se hace sin elegir ni perder lo elegido.
+    const conVer = sesion && hayMovimiento(e.id);
+    const textoFila = `${conVer ? '' : mini}<span class="banco-item-texto"><strong>${esc(e.nombre)}${e.propio ? ' <span class="chip">Tuyo</span>' : e.extra ? ' <span class="chip chip-sin-revision">Sin revisión</span>' : ''}</strong>${otroHtml}${mismo}${selloDatos(e.id, ultimas)}<small>${esc(detalle)}</small>${extra}${motivo ? `<small class="banco-motivo">${esc(motivo)}</small>` : ''}</span>`;
     // En la sesión, tocar la fila la elige (como Hevy) y la ficha queda en el botón de información.
     if (sesion) return `<li class="banco-item${elegidos.has(e.id) ? ' elegido' : ''}">
+      ${conVer ? `<button type="button" class="banco-item-mini" data-banco-mover="${e.id}" aria-haspopup="dialog" aria-label="Ver cómo se hace ${esc(e.nombre)}">${mini}<span aria-hidden="true">${icono('ampliar')}</span></button>` : ''}
       <button type="button" class="banco-item-ficha" data-banco-elegir="${e.id}" aria-pressed="${elegidos.has(e.id)}"${motivo ? ' disabled' : ''} aria-label="${esc(motivo ? `${e.nombre}: ${motivo}` : `Elegir ${e.nombre}`)}">${textoFila}</button>
       <button type="button" class="banco-item-agregar banco-item-info" data-banco-ver="${e.id}" aria-label="Ver ficha de ${esc(e.nombre)}">${icono('info')}</button>
     </li>`;
@@ -162,6 +169,9 @@ export function vistaBanco(ir, entrada = {}) {
     pintarPorFoto();
     const halladoCardio = buscando && !base && desde !== 'rutina' ? buscarCardio(texto) : [];
     pintarCardioHallado(halladoCardio);
+    // Escribir el nombre de una máquina la muestra con su foto, en una fila que se desliza: al tocarla, sus ejercicios.
+    const halladas = buscando && !base && !maquina && datosMaquinas ? maquinasEscritas(datosMaquinas, texto) : [];
+    pintarMaquinaHallada(halladas);
     $('vista-banco').classList.toggle('buscando', buscando);
     $('vista-banco').classList.toggle('filtrando', filtrando);
     if (!filtrando && !base && !sesion) pintarRecomendaciones(xs, ir, despuesDe);
@@ -206,9 +216,10 @@ export function vistaBanco(ir, entrada = {}) {
     const sinLista = Boolean(enPestana && enPestana !== 'todos');
     for (const id of ['banco-lista', 'banco-titulo-todos', 'banco-cantidad', 'banco-tapados']) if (sinLista) $(id).hidden = true;
     if (!sinLista) { $('banco-lista').hidden = false; $('banco-cantidad').hidden = false; if (!base) $('banco-titulo-todos').hidden = false; }
-    $('banco-cantidad').textContent = !xs.length && halladoCardio.length ? '' : `${xs.length} ${xs.length === 1 ? 'ejercicio' : 'ejercicios'}`;
+    const otraCosa = halladoCardio.length || halladas.length;
+    $('banco-cantidad').textContent = !xs.length && otraCosa ? '' : `${xs.length} ${xs.length === 1 ? 'ejercicio' : 'ejercicios'}`;
     document.querySelectorAll('#vista-banco .banco-filtro-casilla').forEach(l => l.classList.toggle('activo', Boolean(l.querySelector('input:checked'))));
-    if (!xs.length) { $('banco-lista').innerHTML = base && !$('banco-mismos').hidden ? '' : halladoCardio.length ? '' : '<p class="banco-vacio">No encontré ejercicios con esos filtros. Prueba otra palabra o elige Todos.</p>'; return; }
+    if (!xs.length) { $('banco-lista').innerHTML = base && !$('banco-mismos').hidden ? '' : otraCosa ? '' : '<p class="banco-vacio">No encontré ejercicios con esos filtros. Prueba otra palabra o elige Todos.</p>'; return; }
     // Con algo escrito o un filtro, lo común primero; sin nada, todo el banco por letra.
     if (filtrando) { $('banco-lista').innerHTML = gruposHtml(grupos(xs), ctx); return; }
     const letras = new Map();
@@ -246,18 +257,33 @@ export function vistaBanco(ir, entrada = {}) {
   /** El acceso a las máquinas por foto; con una elegida, cuál es y cómo quitarla. */
   function pintarPorFoto() {
     $('banco-por-foto').innerHTML = maquina
-      ? `<button type="button" class="banco-por-foto" data-quitar-maquina aria-label="${esc(`Ver todos los ejercicios, no solo los de ${maquina.nombre}`)}"><img src="${esc(maquina.foto)}" alt="" width="44" height="44"><span>${esc(maquina.nombre)}</span><span class="banco-por-foto-quitar">Ver todos</span></button>`
+      ? `<button type="button" class="banco-por-foto" data-quitar-maquina aria-label="${esc(`Ver todos los ejercicios, no solo los de ${maquina.nombre}`)}">${fotoMaquina(maquina, 44)}<span>${esc(maquina.nombre)}</span><span class="banco-por-foto-quitar">Ver todos</span></button>`
       : `<button type="button" class="banco-por-foto" data-ver-maquinas aria-haspopup="dialog"><span class="banco-por-foto-icono">${icono('camara')}</span><span>Buscar por la foto de la máquina</span>${icono('flecha', 'icono banco-chevron')}</button>`;
   }
+  /** Solo los ejercicios de la máquina elegida, desde la grilla de fotos o desde el buscador. */
+  const usarMaquina = m => {
+    maquina = m; texto = musculo = equipo = tipo = ''; if (conPestanas) pestana = 'todos';
+    vistaBanco(ir, { desde }); scrollTo(0, 0);
+  };
   $('banco-por-foto').onclick = ev => {
     const b = ev.target.closest('button');
     if (!b) return;
     if (b.dataset.quitarMaquina !== undefined) { maquina = null; return pintar(); }
-    elegirMaquina({ volver: b, alElegir: m => {
-      maquina = m; texto = musculo = equipo = tipo = ''; if (conPestanas) pestana = 'todos';
-      vistaBanco(ir, { desde }); scrollTo(0, 0);
-    } });
+    elegirMaquina({ volver: b, alElegir: usarMaquina });
   };
+  let halladasAhora = [];
+  function pintarMaquinaHallada(ms) {
+    halladasAhora = ms;
+    const caja = $('banco-maquina-hallada');
+    caja.hidden = !ms.length;
+    caja.innerHTML = ms.map(m => `<button type="button" class="banco-por-foto" data-maquina-hallada="${esc(m.id)}">${fotoMaquina(m, 44)}<span>${esc(m.nombre)}<small>Ver sus ejercicios</small></span></button>`).join('');
+    caja.scrollLeft = 0;
+  }
+  $('banco-maquina-hallada').onclick = ev => {
+    const b = ev.target.closest('[data-maquina-hallada]');
+    if (b) usarMaquina(halladasAhora.find(m => m.id === b.dataset.maquinaHallada));
+  };
+  asegurarMaquinas().then(d => { datosMaquinas = d; if (texto.trim() && $('vista-banco')?.isConnected) pintar(); }).catch(() => {});
   function pintarElegidos() {
     const barra = $('banco-elegidos');
     if (!barra) return;
@@ -313,6 +339,10 @@ export function vistaBanco(ir, entrada = {}) {
   $('vista-banco').addEventListener('click', ev => {
     if (ev.target.closest('[data-banco-sin-filtros]')) { musculo = equipo = tipo = ''; maquina = null; conAmpliado = true; vistaBanco(ir, { desde }); }
     else if (ev.target.closest('[data-banco-ver-hoy]')) { soloFuera = false; pintar(); }
+  });
+  $('vista-banco').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-banco-mover]');
+    if (b) verMovimiento(b.dataset.bancoMover, { volver: b });
   });
   $('vista-banco').addEventListener('click', ev => {
     const b = ev.target.closest('[data-banco-elegir]');
