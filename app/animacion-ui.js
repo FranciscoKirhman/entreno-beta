@@ -4,6 +4,7 @@
 // ritmo es el de nucleo/ritmo-animacion.js. Las miniaturas siguen siendo imágenes.
 // Un ejercicio con su ilustración en cuatro cuadros (app/img/movimiento, herramientas/movimiento.mjs) mueve esa misma
 // ilustración en vez de la figura: la foto que se tocó en la lista es la que se mueve (Francisco, 22 de diciembre de 2026).
+// Desde el 24 de diciembre de 2026 la figura 3D (app/img/figuras) reemplaza a la ilustración a medida que llega: 24 cuadros.
 // La figura es de hombre o de mujer según el sexo del perfil, se encuadra sola y se mueve únicamente mientras está a la
 // vista (un solo reloj para todas). Si el teléfono pide reducir movimiento, queda quieta y se puede ver con un toque.
 import { R, esc, indice } from './comun.js';
@@ -14,7 +15,7 @@ import { proyectarPose } from '../nucleo/animaciones-frente.js';
 import { medidas } from '../nucleo/animacion-ejercicios.js';
 import { enElTiempo } from '../nucleo/ritmo-animacion.js';
 import { encuadre, musculosDePaso } from '../nucleo/animaciones.js';
-import { CUADROS, cuadroEn, mezclaDe, ritmoDe } from '../nucleo/cuadros-movimiento.js';
+import { CUADROS, cuadroEn, lugarDe, mezclaDe, ritmoDe } from '../nucleo/cuadros-movimiento.js';
 import { sinMovimiento } from './movimiento.js';
 
 const K = 100; // píxeles por metro dentro del dibujo
@@ -36,9 +37,9 @@ function pintar(a) {
   const p = a.anim.pose(s, a.m, fase, enFase);
   a.figura.dibujar({ ...(a.anim.vista === 'frente' ? proyectarPose(p, a.anim.camara) : p), radioCabeza: a.m.cabeza }, { aire });
 }
-/** La tira de cuatro cuadros: el de abajo y, un instante, el siguiente encima. Solo toca lo que cambió. */
+/** La tira de cuadros: el de abajo y, un instante, el siguiente encima. Solo toca lo que cambió. */
 function pintarCuadros(a) {
-  const { abajo, encima, opacidad } = mezclaDe(cuadroEn(a.anim, a.tiempo)), lugar = n => `${(100 * n) / (CUADROS - 1)}% 0`;
+  const { abajo, encima, opacidad } = mezclaDe(cuadroEn(a.anim, a.tiempo, a.n), a.n), lugar = i => lugarDe(i, a.n, a.columnas);
   const poner = (el, prop, v) => { if (el.style[prop] !== v) el.style[prop] = v; };
   poner(a.cuadros[0], 'backgroundPosition', lugar(abajo));
   poner(a.cuadros[1], 'backgroundPosition', lugar(encima));
@@ -68,8 +69,8 @@ function seguir() {
 
 /**
  * Pone la animación dentro de "caja". nombre: para el lector de pantalla. musculos: { primarios, secundarios } del
- * catálogo, que se pintan en rojo; sin músculos, la figura queda gris. tira: { src, mini } si el ejercicio tiene su
- * ilustración en cuatro cuadros; mientras baja, se ve la miniatura, que es el mismo dibujo. desde: el
+ * catálogo, que se pintan en rojo; sin músculos, la figura queda gris. tira: { src, mini, cuadros, columnas } si el ejercicio tiene su
+ * figura 3D o su ilustración en cuadros; mientras baja, se ve la miniatura, que es el mismo dibujo. desde: el
  * segundo en que parte la tira (nucleo/cuadros-movimiento.js, parteEn).
  */
 export function montarAnimacion(caja, anim, { nombre = '', musculos = null, controles = null, tira = null, desde = 0 } = {}) {
@@ -118,15 +119,16 @@ export function montarAnimacion(caja, anim, { nombre = '', musculos = null, cont
   seguir();
 }
 
-/** La ilustración en cuatro cuadros, dentro de la caja. */
-function montarTira(caja, anim, { src, mini }, nombre) {
+/** La figura 3D o la ilustración en cuadros, dentro de la caja. */
+function montarTira(caja, anim, { src, mini, cuadros: n = CUADROS, columnas = n }, nombre) {
   caja.classList.remove('figura-anatomica');
   caja.classList.add('con-tira');
   caja.innerHTML = `<div class="tira" role="img" aria-label="${esc(`Cómo se mueve: ${nombre}`)}"${mini ? ` style="background-image:url('${esc(mini)}')"` : ''}><i></i><i></i></div>`;
   const marco = caja.firstElementChild, cuadros = [...marco.children], img = new Image();
+  for (const c of cuadros) c.style.backgroundSize = `${100 * columnas}% ${100 * n / columnas}%`;
   img.onload = () => { for (const c of cuadros) c.style.backgroundImage = `url('${src}')`; marco.style.backgroundImage = ''; };
   img.src = src;
-  return { anim: ritmoDe(anim), cuadros };
+  return { anim: ritmoDe(anim), cuadros, n, columnas };
 }
 
 /** La figura anatómica dibujada con el movimiento de nucleo/animaciones.js. */

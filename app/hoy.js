@@ -106,7 +106,7 @@ import { elegirCardio } from './cardio-ui.js';
 import { abrirMetaCardio, proximaMeta } from './meta-cardio.js';
 import { registroCardio, esEscalera, cardioDeTexto, esDeCardio, cardioDelDia, sinRitmo } from '../nucleo/cardio.js';
 import { metaCardio } from '../nucleo/progreso-cardio.js';
-import { hayImagen, srcMiniatura } from './imagenes.js';
+import { hayImagen, imagenVigente, srcMiniatura } from './imagenes.js';
 import { abrirAjustesSesion, ajuste } from './ajustes-sesion.js';
 import { cuerpoHtml, intensidades } from './cuerpo.js';
 
@@ -901,7 +901,7 @@ function pantallaPasosHtml(dia, f) {
   const ilustraciones = tipo === 'cal' ? ilustracionesCalentamiento(p, IMAGENES).filter(x => !animado || x.tipo === 'movimiento') : [];
   const nombreZona = p.name.toLowerCase().replaceAll('ñ', 'n');
   const zona = ['codo', 'hombro', 'rodilla', 'cadera', 'tobillo', 'lumbar', 'muneca', 'cuello'].find(z => nombreZona.includes(z));
-  const imagen = !animado && !ilustraciones.length ? (hayImagen(p.imagen) ? p.imagen : null) || (zona ? `img/articulaciones/${zona}.webp` : null) : null;
+  const imagen = !animado && !ilustraciones.length ? (hayImagen(p.imagen) ? imagenVigente(p.imagen) : null) || (zona ? `img/articulaciones/${zona}.webp` : null) : null;
   const ultimo = !s.hechos.some((h, k) => !h && k !== i); // al hacer este, no queda ninguno
   const sigue = s.hechos[i] ? (ultimo ? 'Cerrar' : 'Siguiente') : ultimo ? 'Hecho, terminar' : 'Hecho, siguiente';
   const entra = pasosAbierta.nueva; // sube una sola vez, al abrirla; al cambiar de paso no se repite

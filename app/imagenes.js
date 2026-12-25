@@ -1,6 +1,7 @@
 // Imágenes de los ejercicios: el dibujo de cómo se hace (cuando llega de ChatGPT) o, mientras tanto, el ícono de su
 // máquina; si no usa máquina, la imagen del músculo que más trabaja. Nunca se pide una imagen que no existe.
-import { IMAGENES, indice, esc } from './comun.js';
+import { IMAGENES, indice, esc, R } from './comun.js';
+import { COLUMNAS_FIGURA, CUADROS, CUADROS_FIGURA } from '../nucleo/cuadros-movimiento.js';
 import { imagenMusculo } from './musculos.js';
 import { icono } from './iconos.js';
 
@@ -11,8 +12,25 @@ const ORDEN_EQUIPO = ['rueda_abdominal', 'banco_predicador', 'barra_ez', 'prensa
 export const hayImagen = ruta => IMAGENES.has(ruta);
 export const dibujoEjercicio = id => (hayImagen(`img/ejercicios/${id}.webp`) ? `img/ejercicios/${id}.webp` : null);
 
-/** La misma ilustración en cuatro cuadros, para que se mueva en la ficha (nucleo/cuadros-movimiento.js), o null. */
-export const tiraEjercicio = id => (hayImagen(`img/movimiento/${id}.webp`) ? { src: `img/movimiento/${id}.webp`, mini: srcMiniatura(id) } : null);
+/** La figura 3D de un ejercicio (herramientas/figuras.mjs), de hombre o de mujer según el perfil; si falta una, la otra. */
+function figura(id, carpeta = 'img/figuras') {
+  const hombre = `${carpeta}/${id}.webp`, mujer = `${carpeta}/${id}_mujer.webp`;
+  return (R()?.sexo === 'femenino' ? [mujer, hombre] : [hombre, mujer]).find(hayImagen) || null;
+}
+
+/** El ejercicio en movimiento, para la ficha (nucleo/cuadros-movimiento.js): la figura 3D o, mientras no llega, la
+ *  ilustración en cuatro cuadros. Si no hay ninguna, null. */
+export function tiraEjercicio(id) {
+  const src = figura(id);
+  if (src) return { src, mini: srcMiniatura(id), cuadros: CUADROS_FIGURA, columnas: COLUMNAS_FIGURA };
+  return hayImagen(`img/movimiento/${id}.webp`) ? { src: `img/movimiento/${id}.webp`, mini: srcMiniatura(id), cuadros: CUADROS } : null;
+}
+
+/** La imagen chica que corresponde hoy: si una ruta guardada es la de un ejercicio que ya tiene figura 3D, esa. */
+export function imagenVigente(ruta) {
+  const id = /^img\/ejercicios\/mini\/(\w+)\.webp$/.exec(ruta || '')?.[1];
+  return id && figura(id, 'img/figuras/mini') || ruta;
+}
 
 /** Ícono de la máquina principal de un ejercicio, o null si no usa ninguna. */
 export function maquinaDe(ej) {
@@ -22,7 +40,7 @@ export function maquinaDe(ej) {
 
 /** Misma referencia en las listas, las opciones de cambio y la copia sin conexión. */
 function referencia(id) {
-  const ruta = `img/ejercicios/mini/${id}.webp`;
+  const ruta = imagenVigente(`img/ejercicios/mini/${id}.webp`);
   if (hayImagen(ruta)) return { src: ruta, tipo: 'ejercicio' };
   const ej = indice.porId.get(id);
   if (!ej) return null;

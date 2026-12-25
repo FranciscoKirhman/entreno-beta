@@ -2,9 +2,10 @@
 // frente (Francisco, 22 de diciembre de 2026). Al tocar una, el banco muestra solo lo que se hace en ella.
 import { indice, esc, $, avisar, IMAGENES, asegurarMaquinas } from './comun.js';
 import { abrirHoja, cerrarHoja } from './hoja.js';
+import { imagenVigente } from './imagenes.js';
 import { maquinasPorZona } from '../nucleo/maquinas-foto.js';
 
-const foto = id => { const r = `img/ejercicios/mini/${id}.webp`; return IMAGENES.has(r) ? r : null; };
+const foto = id => { const r = imagenVigente(`img/ejercicios/mini/${id}.webp`); return IMAGENES.has(r) ? r : null; };
 
 export async function elegirMaquina({ volver, alElegir }) {
   let zonas;

@@ -1011,10 +1011,10 @@ span.ej-semana{cursor:default}
 .ficha-animacion svg,.paso-animacion svg{display:block;width:100%;height:100%}
 .paso-animacion{width:min(100%,240px);aspect-ratio:1;margin:8px 0;background:var(--bg)}
 .paso-animacion{--fig-borde:var(--bg)}
-/* La ilustración en movimiento: una tira de cuatro cuadros, sobre blanco como las demás ilustraciones. */
+/* La figura 3D o la ilustración en movimiento: una tira de cuadros, sobre blanco como las demás ilustraciones. */
 .ficha-animacion.con-tira{background:#FFFFFF}
 .tira{position:absolute;inset:0;background:center/100% no-repeat}
-.tira i{position:absolute;inset:0;background-size:400% 100%;background-repeat:no-repeat}
+.tira i{position:absolute;inset:0;background-repeat:no-repeat}
 .tira i+i{opacity:0}
 /* Figura anatómica (app/figura-anatomica.js de lado y app/figura-anatomica-frente.js de frente): cuerpo gris con los músculos a la vista. En rojo, los
    músculos principales del ejercicio según el catálogo, y en rojo claro los secundarios. No mide activación. */
