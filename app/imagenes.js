@@ -26,7 +26,9 @@ export function tiraEjercicio(id, peliculas = puedePelicula()) {
   const src = figura(id, 'img/figuras', peliculas ? ['bin', 'webp'] : ['webp']);
   if (src?.endsWith('.bin')) return { src, mini: srcMiniatura(id), pelicula: true, respaldo: tiraEjercicio(id, false) };
   if (src) return { src, mini: srcMiniatura(id), cuadros: CUADROS_FIGURA, columnas: COLUMNAS_FIGURA };
-  return hayImagen(`img/movimiento/${id}.webp`) ? { src: `img/movimiento/${id}.webp`, mini: srcMiniatura(id), cuadros: CUADROS } : null;
+  // Su foto fija es la de la misma ilustración, no la de la figura 3D: mientras baja no se ve otro dibujo.
+  const mini = hayImagen(`img/ejercicios/mini/${id}.webp`) ? `img/ejercicios/mini/${id}.webp` : srcMiniatura(id);
+  return hayImagen(`img/movimiento/${id}.webp`) ? { src: `img/movimiento/${id}.webp`, mini, cuadros: CUADROS } : null;
 }
 
 /** La imagen chica que corresponde hoy: si una ruta guardada es la de un ejercicio que ya tiene figura 3D, esa. */

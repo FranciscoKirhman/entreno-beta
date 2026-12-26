@@ -216,6 +216,7 @@ function montarTira(caja, anim, { src, mini, cuadros: n = CUADROS, columnas = n 
   const carga = { lista: false, alFallar: null, alLlegar: null };
   img.onload = () => {
     for (const c of cuadros) c.style.backgroundImage = `url('${src}')`;
+    marco.style.backgroundImage = 'none'; // la ilustración es transparente: sin esto la foto fija se ve detrás, encimada
     carga.lista = true;
     carga.alLlegar?.();
     seguir();
