@@ -4,7 +4,8 @@
 // ritmo es el de nucleo/ritmo-animacion.js. Las miniaturas siguen siendo imágenes.
 // Un ejercicio con su ilustración en cuatro cuadros (app/img/movimiento, herramientas/movimiento.mjs) mueve esa misma
 // ilustración en vez de la figura: la foto que se tocó en la lista es la que se mueve (Francisco, 22 de diciembre de 2026).
-// Desde el 24 de diciembre de 2026 la figura 3D (app/img/figuras) reemplaza a la ilustración a medida que llega: 24 cuadros.
+// Desde el 24 de diciembre de 2026 la figura 3D (app/img/figuras) reemplaza a la ilustración a medida que llega: una tira de
+// 24 cuadros o, desde el 26 de diciembre, una película de 63 cuadros nítidos (app/reproductor-figura.js).
 // La figura es de hombre o de mujer según el sexo del perfil, se encuadra sola y se mueve únicamente mientras está a la
 // vista (un solo reloj para todas). Si el teléfono pide reducir movimiento, queda quieta y se puede ver con un toque.
 import { R, esc, indice } from './comun.js';
@@ -16,12 +17,14 @@ import { medidas } from '../nucleo/animacion-ejercicios.js';
 import { enElTiempo } from '../nucleo/ritmo-animacion.js';
 import { encuadre, musculosDePaso } from '../nucleo/animaciones.js';
 import { CUADROS, cuadroEn, lugarDe, mezclaDe, ritmoDe } from '../nucleo/cuadros-movimiento.js';
+import { grupoDe, gruposAlRecorrer, gruposQueVienen } from '../nucleo/pelicula-figura.js';
+import { bajarPelicula, crearReproductor } from './reproductor-figura.js';
 import { sinMovimiento } from './movimiento.js';
 
 const K = 100; // píxeles por metro dentro del dibujo
 let activas = [], cuadro = 0;
 const mirar = typeof IntersectionObserver === 'function'
-  ? new IntersectionObserver(es => { for (const e of es) { const a = activas.find(x => x.caja === e.target); if (a) { a.visible = e.isIntersecting; a.ultimo = null; } } seguir(); }, { rootMargin: '80px' })
+  ? new IntersectionObserver(es => { for (const e of es) { const a = activas.find(x => x.caja === e.target); if (a) { a.visible = e.isIntersecting; a.ultimo = null; if (!a.visible) a.cine?.soltar(); } } seguir(); }, { rootMargin: '80px' })
   : null;
 
 function pintar(a) {
@@ -33,6 +36,7 @@ function pintar(a) {
       a.barra.setAttribute('aria-valuetext', fase.nombre);
     }
   }
+  if (a.cine !== undefined) return pintarPelicula(a);
   if (a.cuadros) return pintarCuadros(a);
   const p = a.anim.pose(s, a.m, fase, enFase);
   a.figura.dibujar({ ...(a.anim.vista === 'frente' ? proyectarPose(p, a.anim.camara) : p), radioCabeza: a.m.cabeza }, { aire });
@@ -45,9 +49,33 @@ function pintarCuadros(a) {
   poner(a.cuadros[1], 'backgroundPosition', lugar(encima));
   poner(a.cuadros[1], 'opacity', opacidad.toFixed(2));
 }
+/**
+ * La película: en marcha se mezclan los dos cuadros vecinos, para que en cámara lenta y al partir o frenar no avance a
+ * saltitos; quieta se ve un cuadro entero, sin mezcla. Al recorrer con el dedo se pide el lugar tocado y el que sigue.
+ */
+function pintarPelicula(a) {
+  if (!a.cine) return; // todavía baja: se ve la foto fija
+  const x = cuadroEn(a.anim, a.tiempo, a.pelicula.n), i = Math.round(x);
+  a.cine.mostrar(a.corre ? x : i, a.corre ? gruposQueVienen(a.pelicula, a.anim, a.tiempo, a.velocidad) : gruposAlRecorrer(a.pelicula, i, a.antes));
+  a.antes = i;
+}
+/** Deja de seguir una animación y libera lo que tenía en memoria. */
+function olvidar(a) {
+  mirar?.unobserve(a.caja);
+  a.cine?.cerrar();
+}
+// Al ir al fondo el iPhone puede cerrar el decodificador y borrar el lienzo: se suelta todo y, a la vuelta, se dibuja de
+// nuevo donde estaba, también si estaba en pausa.
+document.addEventListener('visibilitychange', () => {
+  for (const a of activas) {
+    if (!a.cine) continue;
+    if (document.visibilityState === 'hidden') a.cine.soltar();
+    else if (a.visible) { a.ultimo = null; pintar(a); }
+  }
+});
 function seguir() {
   activas = activas.filter(a => {
-    if (!a.caja.isConnected) mirar?.unobserve(a.caja);
+    if (!a.caja.isConnected) olvidar(a);
     return a.caja.isConnected;
   });
   if (cuadro || !activas.some(a => a.visible && a.corre)) return;
@@ -61,7 +89,7 @@ function seguir() {
       if (!a.visible || !a.corre || a.carga && !a.carga.lista) continue;
       continuar = true;
       // La que quedó tapada por una hoja no se dibuja: sigue desde donde iba cuando la hoja se cierra.
-      if (hoja && !hoja.contains(a.caja)) { a.ultimo = null; continue; }
+      if (hoja && !hoja.contains(a.caja)) { a.ultimo = null; a.cine?.soltar(); continue; }
       if (a.ultimo != null) a.tiempo += Math.min(80, ahora - a.ultimo) * a.velocidad / 1000;
       a.ultimo = ahora;
       pintar(a);
@@ -74,15 +102,16 @@ function seguir() {
 /**
  * Pone la animación dentro de "caja". nombre: para el lector de pantalla. musculos: { primarios, secundarios } del
  * catálogo, que se pintan en rojo; sin músculos, la figura queda gris. tira: { src, mini, cuadros, columnas } si el ejercicio tiene su
- * figura 3D o su ilustración en cuadros; mientras baja, se ve la miniatura, que es el mismo dibujo. desde: el
- * segundo en que parte la tira (nucleo/cuadros-movimiento.js, parteEn).
+ * figura 3D o su ilustración en cuadros, o { src, mini, pelicula: true } si la figura es una película; mientras baja, se ve
+ * la miniatura, que es el mismo dibujo. desde: el segundo en que parte la tira (nucleo/cuadros-movimiento.js, parteEn).
  */
 export function montarAnimacion(caja, anim, { nombre = '', musculos = null, controles = null, tira = null, desde = 0 } = {}) {
   if (!caja || !anim && !tira) return;
   // Una caja puede reutilizarse al cambiar de ejercicio sin salir de la pantalla.
-  activas = activas.filter(a => a.caja !== caja);
-  mirar?.unobserve(caja);
-  const a = { caja, visible: !mirar, corre: !sinMovimiento(), tiempo: tira ? desde : 0, ultimo: null, velocidad: 1, ...(tira ? montarTira(caja, anim, tira, nombre) : montarFigura(caja, anim, nombre, musculos)) };
+  activas = activas.filter(a => { if (a.caja === caja) olvidar(a); return a.caja !== caja; });
+  const a = { caja, visible: !mirar, corre: !sinMovimiento(), tiempo: tira ? desde : 0, ultimo: null, velocidad: 1 };
+  Object.assign(a, tira?.pelicula ? montarPelicula(a, anim, tira, nombre) : tira ? montarTira(caja, anim, tira, nombre) : montarFigura(caja, anim, nombre, musculos));
+  const original = anim;
   anim = a.anim;
   if (controles) controles.hidden = false;
   // Si la figura no llega, no hay nada que pausar ni recorrer: los botones se esconden hasta que llegue.
@@ -92,6 +121,13 @@ export function montarAnimacion(caja, anim, { nombre = '', musculos = null, cont
     if (b) b.hidden = !si;
   };
   if (a.carga) Object.assign(a.carga, { alFallar: () => verBotones(false), alLlegar: () => verBotones(true) });
+  // El teléfono no logró mostrar la película: la tira o la figura que la app ya sabe dibujar y, si no hay, la foto fija.
+  if (tira?.pelicula) a.carga.sinPelicula = () => {
+    if (!original && !tira.respaldo) { verBotones(false); avisoSinMovimiento(caja, 'Este teléfono no pudo mostrar el movimiento.'); return; }
+    const ampliar = caja.querySelector('.ampliar-figura');
+    montarAnimacion(caja, original, { nombre, musculos, controles, tira: tira.respaldo, desde });
+    if (ampliar) caja.append(ampliar);
+  };
   if (controles || !a.corre) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -99,6 +135,7 @@ export function montarAnimacion(caja, anim, { nombre = '', musculos = null, cont
       a.corre = valor;
       a.ultimo = null;
       b.textContent = valor ? 'Pausar' : 'Reproducir';
+      if (!valor && a.cine) pintar(a); // en pausa se ve un cuadro entero, no la mezcla de dos
       seguir();
     };
     b.onclick = () => reproducir(!a.corre);
@@ -115,8 +152,9 @@ export function montarAnimacion(caja, anim, { nombre = '', musculos = null, cont
       const total = anim.fases.reduce((t, f) => t + f.seg, 0);
       a.barra.onpointerdown = () => reproducir(false);
       a.barra.oninput = () => {
+        const lugar = Number(a.barra.value); // antes de pausar: al pintar, la barra vuelve a donde iba el reloj
         reproducir(false);
-        a.tiempo = Math.min(0.999999, Number(a.barra.value) / 1000) * total;
+        a.tiempo = Math.min(0.999999, lugar / 1000) * total;
         pintar(a);
       };
     } else {
@@ -131,30 +169,60 @@ export function montarAnimacion(caja, anim, { nombre = '', musculos = null, cont
   seguir();
 }
 
-/** La figura 3D o la ilustración en cuadros, dentro de la caja. */
-function montarTira(caja, anim, { src, mini, cuadros: n = CUADROS, columnas = n }, nombre) {
+const avisoSinMovimiento = (caja, texto) => { if (!caja.querySelector('.tira-sin-red')) caja.insertAdjacentHTML('beforeend', `<p class="tira-sin-red" role="status">${texto}</p>`); };
+/** Sin señal y sin copia guardada: queda la foto fija y se dice por qué no se mueve. Vuelve sola con la señal. */
+function alVolverLaSenal(caja, marco, pedir) {
+  avisoSinMovimiento(caja, navigator.onLine === false ? 'Sin señal: el movimiento aparece cuando vuelva.' : 'No se pudo cargar el movimiento.');
+  addEventListener('online', () => {
+    if (!caja.isConnected || !caja.contains(marco)) return;
+    caja.querySelector('.tira-sin-red')?.remove();
+    pedir();
+  }, { once: true });
+}
+
+/** El marco con la foto fija de fondo: se queda debajo (el movimiento la tapa entera), así no hay un pestañeo en blanco. */
+function marcoCon(caja, mini, nombre, dentro) {
   caja.classList.remove('figura-anatomica');
   caja.classList.add('con-tira');
-  caja.innerHTML = `<div class="tira" role="img" aria-label="${esc(`Cómo se mueve: ${nombre}`)}"${mini ? ` style="background-image:url('${esc(mini)}')"` : ''}><i></i><i></i></div>`;
-  const marco = caja.firstElementChild, cuadros = [...marco.children], img = new Image();
+  caja.innerHTML = `<div class="tira" role="img" aria-label="${esc(`Cómo se mueve: ${nombre}`)}"${mini ? ` style="background-image:url('${esc(mini)}')"` : ''}>${dentro}</div>`;
+  return caja.firstElementChild;
+}
+
+/** La figura 3D en película (app/reproductor-figura.js). Completa "a" cuando llega; el reloj parte con el primer cuadro. */
+function montarPelicula(a, anim, { src, mini }, nombre) {
+  const { caja } = a, marco = marcoCon(caja, mini, nombre, '<canvas aria-hidden="true"></canvas>'), lienzo = marco.firstElementChild;
+  const carga = { lista: false, alFallar: null, alLlegar: null, sinPelicula: null }, vigente = () => caja.isConnected && caja.contains(marco);
+  const pedir = () => bajarPelicula(src).then(p => {
+    if (!vigente()) return;
+    a.pelicula = p;
+    a.cine = crearReproductor(lienzo, p, {
+      alMostrar: () => { carga.lista = true; carga.alLlegar?.(); seguir(); },
+      alFallar: () => { if (vigente()) carga.sinPelicula?.(); },
+    });
+    pintar(a);
+  }).catch(() => {
+    if (!vigente()) return;
+    carga.alFallar?.();
+    alVolverLaSenal(caja, marco, pedir);
+  });
+  pedir();
+  return { anim: ritmoDe(anim), pelicula: null, cine: null, carga };
+}
+
+/** La tira de la figura 3D o la ilustración en cuadros, dentro de la caja. */
+function montarTira(caja, anim, { src, mini, cuadros: n = CUADROS, columnas = n }, nombre) {
+  const marco = marcoCon(caja, mini, nombre, '<i></i><i></i>'), cuadros = [...marco.children], img = new Image();
   for (const c of cuadros) c.style.backgroundSize = `${100 * columnas}% ${100 * n / columnas}%`;
   const carga = { lista: false, alFallar: null, alLlegar: null };
-  // La foto fija se queda debajo (los cuadros la tapan enteros): así no hay un pestañeo en blanco al cambiar.
   img.onload = () => {
     for (const c of cuadros) c.style.backgroundImage = `url('${src}')`;
     carga.lista = true;
     carga.alLlegar?.();
     seguir();
   };
-  // Sin señal y sin copia guardada: queda la foto fija y se dice por qué no se mueve. Vuelve sola con la señal.
   img.onerror = () => {
     carga.alFallar?.();
-    if (!caja.querySelector('.tira-sin-red')) caja.insertAdjacentHTML('beforeend', `<p class="tira-sin-red" role="status">${navigator.onLine === false ? 'Sin señal: el movimiento aparece cuando vuelva.' : 'No se pudo cargar el movimiento.'}</p>`);
-    addEventListener('online', () => {
-      if (!caja.isConnected || !caja.contains(marco)) return;
-      caja.querySelector('.tira-sin-red')?.remove();
-      img.src = src;
-    }, { once: true });
+    alVolverLaSenal(caja, marco, () => { img.src = src; });
   };
   img.src = src;
   return { anim: ritmoDe(anim), cuadros, n, columnas, carga };

@@ -3,6 +3,7 @@
 import { IMAGENES, indice, esc, R } from './comun.js';
 import { COLUMNAS_FIGURA, CUADROS, CUADROS_FIGURA } from '../nucleo/cuadros-movimiento.js';
 import { imagenMusculo } from './musculos.js';
+import { puedePelicula } from './reproductor-figura.js';
 import { icono } from './iconos.js';
 
 // La máquina que mejor representa el ejercicio va primero (la prensa dice más que "banco").
@@ -13,15 +14,17 @@ export const hayImagen = ruta => IMAGENES.has(ruta);
 export const dibujoEjercicio = id => (hayImagen(`img/ejercicios/${id}.webp`) ? `img/ejercicios/${id}.webp` : null);
 
 /** La figura 3D de un ejercicio (herramientas/figuras.mjs), de hombre o de mujer según el perfil; si falta una, la otra. */
-function figura(id, carpeta = 'img/figuras') {
-  const hombre = `${carpeta}/${id}.webp`, mujer = `${carpeta}/${id}_mujer.webp`;
-  return (R()?.sexo === 'femenino' ? [mujer, hombre] : [hombre, mujer]).find(hayImagen) || null;
+function figura(id, carpeta = 'img/figuras', tipos = ['webp']) {
+  const nombres = R()?.sexo === 'femenino' ? [`${id}_mujer`, id] : [id, `${id}_mujer`];
+  return nombres.flatMap(n => tipos.map(t => `${carpeta}/${n}.${t}`)).find(hayImagen) || null;
 }
 
-/** El ejercicio en movimiento, para la ficha (nucleo/cuadros-movimiento.js): la figura 3D o, mientras no llega, la
- *  ilustración en cuatro cuadros. Si no hay ninguna, null. */
-export function tiraEjercicio(id) {
-  const src = figura(id);
+/** El ejercicio en movimiento, para la ficha (nucleo/cuadros-movimiento.js): la figura 3D (la película .bin o, si todavía
+ *  no la tiene, la tira de 24 cuadros) o, mientras no llega, la ilustración en cuatro cuadros. Si no hay ninguna, null.
+ *  Un teléfono que no puede mostrar películas sigue con lo que haya: la tira, la ilustración o la figura anatómica. */
+export function tiraEjercicio(id, peliculas = puedePelicula()) {
+  const src = figura(id, 'img/figuras', peliculas ? ['bin', 'webp'] : ['webp']);
+  if (src?.endsWith('.bin')) return { src, mini: srcMiniatura(id), pelicula: true, respaldo: tiraEjercicio(id, false) };
   if (src) return { src, mini: srcMiniatura(id), cuadros: CUADROS_FIGURA, columnas: COLUMNAS_FIGURA };
   return hayImagen(`img/movimiento/${id}.webp`) ? { src: `img/movimiento/${id}.webp`, mini: srcMiniatura(id), cuadros: CUADROS } : null;
 }
