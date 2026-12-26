@@ -10,6 +10,7 @@ import { mensajeSesionCoach } from './resumen.js';
 import { faltaMostrarAjustes } from './progresion-sesion.js';
 import { notasDeSesionTexto, huellaNotas } from '../nucleo/revision-semanal.js';
 import { sumarDias } from '../nucleo/agenda.js';
+import { guardadaEnDia } from '../nucleo/dia-aparte.js';
 import * as nube from './nube.js';
 
 // Una sesión de hace más de 7 días ya no se cierra: es el mismo plazo de "Para la próxima" (app/progresion-sesion.js).
@@ -22,7 +23,7 @@ const anotadaAqui = sesion => Object.values(E.registro?.[sesion.fecha] || {}).so
 const ultimaGuardada = () => E.sesiones.filter(s => !s.origen)
   .reduce((m, s) => (!m || s.fecha > m.fecha || (s.fecha === m.fecha && (s.hora || '') > (m.hora || '')) ? s : m), null);
 // Otra sesión empezada después: no se le quita la pantalla para mostrar un resumen viejo.
-const otraEnCurso = sesion => Object.keys(E.inicioSesion || {}).some(f => f > sesion.fecha && !E.sesiones.some(s => s.fecha === f && !s.origen));
+const otraEnCurso = sesion => Object.keys(E.inicioSesion || {}).some(f => f > sesion.fecha && !guardadaEnDia(E, f));
 
 /** Al guardar (app/hoy.js): queda por cerrar hasta que el coach la tenga y "Para la próxima" se haya mostrado. */
 export function marcarPorCerrar(id) { (E.porCerrar ||= {})[id] = Date.now(); }

@@ -6,9 +6,11 @@ import { E, esc, $, indice, guardar, avisar, ctxNucleo, cambiarPlan } from './co
 import { prepararSesionVacia } from '../nucleo/sesion-vacia.js';
 import { editarSesion } from '../nucleo/editar-sesion.js';
 import { sesionDe } from '../nucleo/agenda.js';
+import { abrirAparte, guardadaEnDia } from '../nucleo/dia-aparte.js';
 import { descansoDelPlan } from '../nucleo/descanso-ejercicio.js';
 import { abrirHoja } from './hoja.js';
 import { marcarCambioDeHoy } from './cambios-ui.js';
+import { conservarHechas } from './sesion-libre-ui.js';
 import { icono } from './iconos.js';
 import { plegarCarpeta } from './movimiento.js';
 import { miniatura } from './imagenes.js';
@@ -142,12 +144,12 @@ export function guardarComoRutina(sesion, ir) {
 
 const contexto = () => ({ ...ctxNucleo(), registro: E.registro, sesiones: E.sesiones, cardioHecho: E.cardioHecho });
 
-/** Empezar una rutina: hoy queda como esa rutina al tiro, sin hoja de confirmación (45, 18 de diciembre de 2026). En Hoy
- *  queda la franja con Deshacer, como en la sesión libre, que vuelve a la sesión que tocaba. Lo ya hecho hoy se conserva. */
+/** Empezar una rutina: se abre al tiro, sin hoja de confirmación (45, 18 de diciembre de 2026), aparte de lo que tocaba hoy
+ *  (nucleo/dia-aparte.js): como en la sesión libre, eso vuelve al dejarla o al terminarla. Lo ya hecho hoy se conserva. */
 async function empezarRutina(r, volver, ir) {
   if (!r) return;
   const f = contexto().hoy;
-  if (E.inicioSesion?.[f] && !E.sesiones.some(s => s.fecha === f && !s.origen)) { avisar('Hay una sesión en curso: termínala o descártala antes de empezar otra.'); return; }
+  if (E.inicioSesion?.[f] && !guardadaEnDia(E, f)) { avisar('Hay una sesión en curso: termínala o descártala antes de empezar otra.'); return; }
   const base = prepararSesionVacia(contexto());
   if (base.error) { avisar(base.error.replace(/[–—]/g, ' a ')); return; }
   let plan = base.plan;
@@ -161,16 +163,14 @@ async function empezarRutina(r, volver, ir) {
   }
   const dia = sesionDe(plan, f);
   dia.foco = r.nombre; dia.rutina = r.id; dia.racional = `Tu rutina ${r.nombre}.`;
-  Object.assign((E.retirados ||= {})[f] ||= {}, base.conservar);
-  for (const [id, entrada] of Object.entries(base.conservar)) {
-    if (entrada.ejercicio.ejercicio_id !== id || E.registro[f]?.[id]) continue;
-    ((E.registro[f] ||= {})[id]) = entrada.series.map(s => ({ hecho: true, tipo: s.tipo === 'efectiva' ? 'normal' : s.tipo, kg: s.carga_kg, reps: s.reps ?? s.distancia_m ?? s.duracion_seg, rir: s.rir, rpe: s.rpe }));
-  }
-  const copiaAntes = E.cambiosPlan?.[0];
+  const copiaAntes = E.cambiosPlan?.[0], planAntes = E.plan;
+  const { junta, deshacer } = abrirAparte(E, plan, f);
+  if (junta) conservarHechas(E, f, base.conservar);
   const aviso = await cambiarPlan(plan, `Hoy: ${r.nombre}.${fuera.length ? ` No agregué ${fuera.join(', ')} (no calza con tu equipo o tus restricciones).` : ''}`, nube);
   if (aviso) avisar(aviso);
+  if (E.plan === planAntes) { deshacer(); return; }
   const copia = E.cambiosPlan?.[0];
-  if (copia && copia !== copiaAntes) marcarCambioDeHoy(copia, `Hoy es tu rutina ${r.nombre}.`);
+  if (copia && copia !== copiaAntes && !dia.planificado) marcarCambioDeHoy(copia, `Hoy es tu rutina ${r.nombre}.`);
   (E.inicioSesion ||= {})[f] = Date.now();
   guardar();
   ir('hoy', { sesion: true });

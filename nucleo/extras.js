@@ -32,6 +32,7 @@ const REVISADOS = [
   ['extra_0604', 'encogimientos_maquina', 'Encogimiento de hombros en máquina'],
   ['extra_0582', 'curl_femoral_rodillas', 'Curl femoral de rodillas en máquina'],
   ['extra_0606', 'remo_t_maquina', 'Remo en T en máquina'],
+  ['extra_0578', 'peso_muerto_palancas', 'Peso muerto en máquina'],
 ];
 /** id del banco ampliado → id del catálogo revisado. */
 export const EXTRA_A_CATALOGO = Object.freeze(Object.fromEntries(REVISADOS.map(([extra, id]) => [extra, id])));

@@ -24,7 +24,7 @@ import { redDePeso } from '../nucleo/red-peso.js';
 import { pesoDePartida, textoPartida, textoPrimeraVez } from '../nucleo/peso-partida.js';
 import { sesionViva, aplicarViva } from '../nucleo/sesion-viva.js';
 import { mismoMovimiento } from '../nucleo/movimientos.js';
-import { restanAceptar, contarSegundo, huellaAjuste, ajusteVigente } from '../nucleo/cuenta-viva.js';
+import { restanAceptar, contarSegundo, huellaAjuste, ajusteVigente, pendienteAlDia } from '../nucleo/cuenta-viva.js';
 import { alternativas } from '../nucleo/checkin.js';
 import { lugarDeSesion, puedeElegirLugar, elegirLugar, sinEquipoEn } from '../nucleo/lugar-sesion.js';
 import { filasTrasAjuste, ajustarTiempo, hechasDelDia, duracionReal, minutosRestantes, resumenSesion, recorteGrande, rechazosDeTiempo, RECHAZOS_PARA_CALLAR } from '../nucleo/tiempo-sesion.js';
@@ -96,6 +96,7 @@ import { protegerDialogo } from './modal.js';
 import { ofrecerAccion } from './deshacer-ui.js';
 import { ordenFijoDe } from '../nucleo/orden-fijo.js';
 import { siguienteSerie } from '../nucleo/siguiente-serie.js';
+import { pesoSiguiente, ajusteVale, rangoPedido, consejoVisible } from '../nucleo/proximo-peso.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
 import { serieCompleta } from '../nucleo/serie-completa.js';
 import { errorEscrito, esMismoToque } from '../nucleo/serie-escrita.js';
@@ -106,6 +107,7 @@ import { elegirCardio } from './cardio-ui.js';
 import { abrirMetaCardio, proximaMeta } from './meta-cardio.js';
 import { registroCardio, esEscalera, cardioDeTexto, esDeCardio, cardioDelDia, sinRitmo } from '../nucleo/cardio.js';
 import { metaCardio } from '../nucleo/progreso-cardio.js';
+import { esAparte, esDelDia, guardadaEnDia, anotadoAparte, cerrarAparte, marcaAparte } from '../nucleo/dia-aparte.js';
 import { dibujoVigente, figuraEjercicio, hayImagen, imagenVigente, srcMiniatura } from './imagenes.js';
 import { abrirAjustesSesion, ajuste } from './ajustes-sesion.js';
 import { cuerpoHtml, intensidades } from './cuerpo.js';
@@ -589,6 +591,61 @@ function textoFatiga({ kg, fatiga: x }, modo = null) {
     : `Lo que ya hiciste del mismo músculo te salió más duro de lo pedido (unos ${coma(x.falta)} de reserva menos)`;
   return `${porque}: parte con ${coma(enUnidad(kgVisto(kg, modo)))} en vez de ${coma(enUnidad(kgVisto(x.base, modo)))}.`;
 }
+/**
+ * Consejo para la serie siguiente (nucleo/series.js), según reps, esfuerzo y fallo. Solo en las de trabajo.
+ * Mira también las series ya hechas hoy y cuántas faltan: así dice cuánto bajar (o subir) y lo deja en gris.
+ * Con un brazo, o anotando cada mano, el consejo habla de lo que se ve ("sube a 32,5") y lo que deja en gris se guarda en total.
+ * @param alMenos las series que se suponen por hacer aunque no queden: el ajuste que agrega una serie pregunta con 1
+ */
+function aconsejar(dia, f, e, r, lista = [], i = -1, alMenos = 0) {
+  const modo = brazosHoy(f, e, dia.ejercicios.indexOf(e));
+  e = enSuMaquina(e, dia, f);
+  if (!muestraMitad(modo)) return consejoDe(dia, f, e, r, lista, i, alMenos);
+  const mitad = x => (x?.kg != null ? { ...x, kg: kgVisto(x.kg, modo) } : x);
+  const c = consejoDe(dia, f, { ...e, ...(e.carga_kg != null ? { carga_kg: kgVisto(e.carga_kg, modo) } : {}) }, mitad(r), lista.map(mitad), i, alMenos, modo);
+  return c?.kg != null ? { ...c, kg: kgTotal(c.kg, modo) } : c;
+}
+function consejoDe(dia, f, e, r, lista, i, alMenos, modo = null) {
+  const ej = indice.porId.get(e.ejercicio_id);
+  const previas = lista.slice(0, Math.max(0, i)).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(x => ({ ...comoUnaSerie(x), fallo: tipoDe(x) === 'fallo' }));
+  r = comoUnaSerie(r); // por lados, aconseja con el lado más débil
+  const quedan = i < 0 ? null : Math.max(alMenos, lista.slice(i + 1).filter(x => !x?.hecho && deTrabajo(tipoDe(x))).length);
+  // lastre: a las de peso corporal que lo admiten se les suma peso para seguir, con el cómo de cada una
+  // (nucleo/catalogo.js, comoLastre). Con el lastre ya anotado sube de a 2,5 kg y la serie siguiente lo deja en gris.
+  // tecnica y correccion: técnica primero y la puntería de RIR (extrasHoy). La serie de comprobación dice lo suyo arriba.
+  if (r.comprobacion) return null;
+  // El calentamiento no aconseja nada ni cambia el peso de trabajo (Francisco, 21 de diciembre de 2026).
+  if (tipoDe(r) === 'calentamiento') return null;
+  // El escalón es el del lugar de hoy, el mismo que usan los ajustes en vivo.
+  const paso = ej ? kgVisto(incrementoPara(ej, lugarDe(dia)), modo) ?? (comoLastre(ej) && Number(r.kg) > 0 ? PASO_LASTRE : null) : null;
+  return deTrabajo(tipoDe(r)) ? consejoSerie(e, { ...r, fallo: tipoDe(r) === 'fallo' }, paso, { asistido: esAsistido(ej), lastre: comoLastre(ej) || Boolean(ej && indice.porId.has(`${ej.id}_lastre`)), previas, quedan,
+    tecnica: extrasHoy.tecnica.get(e.ejercicio_id) || null, correccion: extrasHoy.correccion, fase: faseSemana(E.plan, dia.semana), compuesto: ej?.tipo === 'compuesto' }) : null;
+}
+/** El último ajuste en vivo que cambió el peso de un ejercicio, {kg, t}, o null. */
+function ajusteKgDe(f, e) {
+  const h = Object.values(E.vivaHecho?.[f] || {}).filter(x => x.ejercicio_id === e.ejercicio_id && x.carga_kg != null).sort((a, b) => b.t - a.t)[0];
+  return h ? { kg: h.carga_kg, t: h.t } : null;
+}
+const ultimaDeTrabajo = filas => filas.reduce((u, x, j) => (x?.hecho && deTrabajo(tipoDe(x)) ? j : u), -1);
+/**
+ * El consejo de la última serie hecha de cada ejercicio, con la sesión como está ahora. Se guardaba al marcarla y quedaba
+ * viejo si después se agregaba o quitaba una serie, o se corregían sus kilos.
+ */
+function consejosAlDia(dia, f) {
+  dia.ejercicios.forEach((e, k) => {
+    if (modoCardio(e)) return;
+    const filas = filasDe(f, e, k), i = ultimaDeTrabajo(filas);
+    if (i >= 0) filas[i].consejo = aconsejar(dia, f, e, filas[i], filas, i);
+  });
+}
+/** Lo que la tabla muestra para la serie que sigue de un ejercicio, para que los ajustes en vivo usen ese peso. */
+function proximoDe(dia, f, id) {
+  const k = dia.ejercicios.findIndex(x => x.ejercicio_id === id), e = dia.ejercicios[k];
+  if (!e) return null;
+  const filas = filasDe(f, e, k), i = ultimaDeTrabajo(filas), ajuste = ajusteKgDe(f, e);
+  return { kg: pesoSiguiente(filas, i + 1, { ajuste, cargaPlan: cargaHoyDe(e, dia, f).kg }), deAjuste: ajusteVale(ajuste, filas.slice(0, i + 1)),
+    consejo: i < 0 ? null : aconsejar(dia, f, e, filas[i], filas, i, 1) };
+}
 /** Lo que pide la serie siguiente a una ya hecha: lo que sugirió su consejo o, si no sugirió nada, lo mismo que se hizo.
  *  Solo "te sobró" deja que el objetivo suba; antes un "sigue igual" volvía al tope del rango (10 dominadas y después
  *  pedía 12). */
@@ -735,7 +792,7 @@ const ahoraSesion = f => (enCurso(f) && pausaDe(f)?.desde) || Date.now();
 /** Cuándo se marcó la última serie del día (para que guardar tarde no alargue la sesión). */
 const ultimaSerieDe = f => Math.max(0, ...Object.values(E.registro[f] || {}).flatMap(l => (l || []).filter(x => x?.hecho && x.t).map(x => x.t))) || null;
 const minutosDe = f => minutosAlGuardar({ inicio: inicioDe(f), pausa: pausaDe(f), ultimaSerie: ultimaSerieDe(f), ahora: Date.now() });
-const guardadaHoy = f => E.sesiones.some(s => s.fecha === f && !s.origen);
+const guardadaHoy = f => guardadaEnDia(E, f);
 const enCurso = f => Boolean(inicioDe(f)) && !guardadaHoy(f);
 const sugeridoDe = (f, tipo) => E.sugeridos?.[f]?.[tipo] ?? null; // 'agregado' o 'descartado'
 const NOMBRE_PASOS = { cal: 'Calentamiento', est: 'Estiramiento' };
@@ -965,12 +1022,12 @@ function siguienteSerieHtml(dia, f) {
   const tipo = tipoDe(r), posicion = filas.slice(0, i).filter(x => deTrabajo(tipoDe(x))).length;
   const previo = anterior(seriesAqui(e.ejercicio_id, dia), e.ejercicio_id, f)?.series[posicion];
   const aproximacion = r.aprox != null ? aproximacionesHoy(dia, e, filas, f)[r.aprox] : null;
-  const anteriorHoy = [...filas.slice(0, i)].reverse().find(x => deTrabajo(tipoDe(x)) && x.kg != null);
-  const kg = r.kg ?? (deTrabajo(tipo) ? anteriorHoy?.kg ?? cargaPlanDe(e, dia, f) ?? previo?.carga_kg : aproximacion?.kg);
+  const kg = r.kg ?? (deTrabajo(tipo) ? pesoSiguiente(filas, i, { ajuste: ajusteKgDe(f, e), cargaPlan: cargaHoyDe(e, dia, f).kg, anterior: previo?.carga_kg }) : aproximacion?.kg);
   const hechaAntes = [...filas.slice(0, i)].reverse().find(x => x?.hecho && deTrabajo(tipoDe(x)));
   const reps = r.reps ?? (e.unidad === 'seg' ? e.reps_min : e.unidad === 'm' ? e.reps_max : deTrabajo(tipo) ? repsTrasSerie(hechaAntes) ?? repsObjetivoDe(e, kg, f, dia) : aproximacion?.reps);
   const modoB = brazosHoy(f, e, k);
-  const dosis = e.unidad === 'seg' ? `${reps ?? ''} s` : `${kg != null ? `${peso(kgVisto(kg, modoB))}${porCada(modoB)} × ` : ''}${reps ?? ''}${e.unidad === 'm' ? ' m' : ' reps'}`;
+  const repsTexto = r.reps == null && deTrabajo(tipo) && rangoPedido(hechaAntes?.consejo) || (reps ?? ''); // el mismo rango que la casilla
+  const dosis = e.unidad === 'seg' ? `${reps ?? ''} s` : `${kg != null ? `${peso(kgVisto(kg, modoB))}${porCada(modoB)} × ` : ''}${repsTexto}${e.unidad === 'm' ? ' m' : ' reps'}`;
   return `<div class="acc-pasos acc-siguiente" id="acc-siguiente">
     <button type="button" class="acc-abrir" data-siguiente-serie aria-label="${esc(`Sigue: ${nombreDe(e)}, serie ${etiqueta}, ${dosis}. Ir a la serie`)}">
       <span class="acc-icono" aria-hidden="true">${icono('pesa')}</span>
@@ -999,7 +1056,7 @@ function cabSesionHtml(dia) {
     </div>
     <div class="cab-sesion-cifras">
       ${corriendo ? `<button type="button" class="cab-pausa" data-pausar aria-label="${enPausa(f) ? 'Reanudar' : 'Pausar'} la sesión">${icono(enPausa(f) ? 'reproducir' : 'pausa')}</button>` : ''}
-      <span${corriendo || guardada ? ` class="cab-duracion${corriendo && enPausa(f) ? ' en-pausa' : ''}" role="button" tabindex="0" data-ajustar-duracion aria-label="Duración${corriendo && enPausa(f) ? ', en pausa' : ''}: pausar o corregir la hora de inicio y los minutos"` : ''}><small>${corriendo && enPausa(f) ? 'En pausa' : 'Duración'}</small><strong class="num"${corriendo ? ` role="timer" id="solapa-tiempo" data-fecha="${f}"` : ''}>${corriendo ? transcurrido(f) : guardada ? `${E.sesiones.find(s => s.fecha === f && !s.origen)?.duracion_min ?? 0} min` : '0:00'}</strong></span>
+      <span${corriendo || guardada ? ` class="cab-duracion${corriendo && enPausa(f) ? ' en-pausa' : ''}" role="button" tabindex="0" data-ajustar-duracion aria-label="Duración${corriendo && enPausa(f) ? ', en pausa' : ''}: pausar o corregir la hora de inicio y los minutos"` : ''}><small>${corriendo && enPausa(f) ? 'En pausa' : 'Duración'}</small><strong class="num"${corriendo ? ` role="timer" id="solapa-tiempo" data-fecha="${f}"` : ''}>${corriendo ? transcurrido(f) : guardada ? `${E.sesiones.find(s => s.fecha === f && esDelDia(s))?.duracion_min ?? 0} min` : '0:00'}</strong></span>
       <span><small>Volumen</small><strong class="num">${esc(volumenTexto(a.cifras.volumen + volCal))}</strong></span>
       <span><small>Series</small><strong class="num">${a.hechas} de ${a.total}</strong></span>
       ${cuerpoHtml(intensidades(dia.ejercicios.flatMap((e, k) => filasDe(f, e, k).filter(x => x.hecho && deTrabajo(tipoDe(x))).map(() => ({ ejercicio_id: e.ejercicio_id })))).intensidad, { tamano: 'mini', etiqueta: 'Músculos trabajados hoy' })}
@@ -1246,7 +1303,7 @@ function vivaDe(dia, f) {
   const restoMin = minutosRestantes({ ejercicios: dia.ejercicios.filter(noPesas), cardio: dia.cardio, estiramiento: estiramientoPendiente(dia, f) }, hechasDelDia(E.registro[f] || {}), Boolean(marcaCardio?.hecho), factorRitmo());
   const v = sesionViva({ ...dia, ejercicios: dia.ejercicios.map(e => enSuMaquina(e, dia, f)) }, E.registro[f] || {}, { notas, porId: indice.porId, minutos: avance(dia).cifras.minutos, disponibles, restoMin,
     prioridad: R().musculos_prioridad || [], candidato, alternativa, incrementoDe: ej => incrementoPara(ej, lugar),
-    cambioPorNota: (id, texto) => ejercicioDeNota(texto, indice, id), fase: faseSemana(E.plan, dia.semana) });
+    cambioPorNota: (id, texto) => ejercicioDeNota(texto, indice, id), fase: faseSemana(E.plan, dia.semana), proximo: id => proximoDe(dia, f, id) });
   const ya = { ...(E.vivaNo?.[f] || {}), ...(E.vivaHecho?.[f] || {}) };
   // Un ajuste de tiempo que espera a verse no pisa lo que cambió mientras tanto: se calcula de nuevo con lo de ahora.
   // Con más de 3 series hechas ya no se propone (propuestaTiempo), y la sesión sigue como va.
@@ -1268,9 +1325,14 @@ function vivaDe(dia, f) {
       accion: `poner ${kg} en lo que queda`, hecho: `Puse ${kg} en lo que queda`, motivo: `${nombreAsistente()} lo recomendó en su respuesta a tu nota` }];
   });
   const nuevas = [...(tiempo ? [tiempo] : []), ...delCoach, ...v.propuestas].filter(p => !ya[p.id]).map(p => {
-    const k = p.tipo === 'ajustar' ? dia.ejercicios.findIndex(x => x.ejercicio_id === p.ejercicio_id) : -1;
+    const k = ['ajustar', 'agregar_serie'].includes(p.tipo) ? dia.ejercicios.findIndex(x => x.ejercicio_id === p.ejercicio_id) : -1;
     return k >= 0 && muestraMitad(brazosHoy(f, dia.ejercicios[k], k)) ? { ...p, accion: diciendoTotal(p.accion), hecho: diciendoTotal(p.hecho) } : p;
   });
+  // El pendiente se calculó con las series que había: si se marcó otra, se pone al día antes de que se aplique solo.
+  if (E.vivaPend?.[f]) {
+    const vigente = pendienteAlDia(E.vivaPend[f], nuevas, ahoraSesion(f));
+    if (vigente !== E.vivaPend[f]) { if (vigente) E.vivaPend[f] = vigente; else delete E.vivaPend[f]; guardar(); }
+  }
   if (!E.vivaPend?.[f] && nuevas.length) { (E.vivaPend ||= {})[f] = { ...nuevas[0], desde: ahoraSesion(f), ...(nuevas[0].tipo === 'tiempo' ? { huella } : {}) }; guardar(); }
   // Vista previa del cambio pendiente: lo que hay y lo que quedaría, siempre a la vista.
   const pend = E.vivaPend?.[f] || null;
@@ -1287,6 +1349,8 @@ function vivaDe(dia, f) {
 /** El texto corto del ajuste en vivo para la barra de descanso: el pendiente o, si no hay, el último aplicado en los
  *  últimos 3 minutos. El de tiempo no: cambia la sesión entera y se decide arriba, en la pantalla. */
 const RECIENTE_MS = 3 * 60_000;
+/** Un ajuste de peso con una serie hecha después: esa serie ya dejó otro peso, así que el del ajuste no se repite. */
+const pesoSuperado = (h, f) => h.carga_kg != null && !ajusteVale({ kg: h.carga_kg, t: h.t }, E.registro[f]?.[h.ejercicio_id] || []);
 function irAlAvisoViva() {
   const el = document.querySelector('[data-viva-pendiente]') || document.querySelector('.ajuste-vivo.hecho.reciente');
   el?.scrollIntoView({ block: 'center', behavior: sinMovimiento() ? 'auto' : 'smooth' });
@@ -1297,7 +1361,7 @@ function textoAvisoViva(o) {
   // Lo ya aplicado se recuerda solo mientras a ese ejercicio le queden series: terminado, ya no sirve.
   const f = fechaSesionActiva(E, hoy()), dia = sesionDe(E.plan, f);
   const quedan = id => { const e = dia?.ejercicios.find(x => x.ejercicio_id === id); return e && (E.registro[f]?.[id] || []).filter(x => x?.hecho && deTrabajo(tipoDe(x))).length < (Number(e.series) || 0); };
-  const h = (o?.hechos || []).filter(x => x.tipo !== 'tiempo' && x.t && Date.now() - x.t < RECIENTE_MS && quedan(x.ejercicio_id)).sort((a, b) => b.t - a.t)[0];
+  const h = (o?.hechos || []).filter(x => x.tipo !== 'tiempo' && x.t && Date.now() - x.t < RECIENTE_MS && quedan(x.ejercicio_id) && !pesoSuperado(x, f)).sort((a, b) => b.t - a.t)[0];
   return h ? `Ajuste en vivo: ${h.hecho}.` : '';
 }
 // La nota cambió el ejercicio solo hoy: si el de antes sigue en las próximas sesiones, un toque lo deja cambiado también
@@ -1316,7 +1380,7 @@ const vivaHtml = (o, ejercicioId) => {
   const es = t => (ejercicioId === 'tiempo' ? t === 'tiempo' : ejercicioId == null ? t === 'agregar_ejercicio' : false);
   const pend = o?.pendiente && (ejercicioId == null || ejercicioId === 'tiempo' ? es(o.pendiente.tipo) : o.pendiente.ejercicio_id === ejercicioId && !deSesion(o.pendiente.tipo)) ? o.pendiente : null;
   const hechos = (o?.hechos || []).filter(h => (ejercicioId == null || ejercicioId === 'tiempo' ? es(h.tipo) : h.ejercicio_id === ejercicioId && !deSesion(h.tipo)));
-  return `${hechos.map(h => `<div class="ajuste-vivo hecho${h.t && Date.now() - h.t < RECIENTE_MS ? ' reciente' : ''}"><p><b>Ajuste en vivo:</b> ${esc(h.hecho)}, porque ${esc(h.motivo)}.</p><p class="pequeno antes-ahora">Antes: ${esc(h.antes)} · Ahora: ${esc(h.ahora)}</p>${h.tipo === 'tiempo' ? '<div class="fila-propuesta"><button type="button" class="boton chico" data-tiempo-plan>Volver a la sesión del plan</button></div>' : ''}${siempreHtml(h)}</div>`).join('')}
+  return `${hechos.map(h => `<div class="ajuste-vivo hecho${h.t && Date.now() - h.t < RECIENTE_MS ? ' reciente' : ''}"><p><b>Ajuste en vivo:</b> ${esc(h.hecho)}, porque ${esc(h.motivo)}.</p>${pesoSuperado(h, fechaSesionActiva(E, hoy())) ? '' : `<p class="pequeno antes-ahora">Antes: ${esc(h.antes)} · Ahora: ${esc(h.ahora)}</p>`}${h.tipo === 'tiempo' ? '<div class="fila-propuesta"><button type="button" class="boton chico" data-tiempo-plan>Volver a la sesión del plan</button></div>' : ''}${siempreHtml(h)}</div>`).join('')}
   ${pend ? `<div class="ajuste-vivo pendiente" data-viva-pendiente><p><b>Voy a ${esc(pend.accion)}</b>, porque ${esc(pend.motivo)}.</p>
     <p class="pequeno antes-ahora">Antes: ${esc(pend.antes)} · Quedaría: ${esc(pend.ahora)}</p>
     <div class="fila-propuesta"><button type="button" class="boton chico primario" data-viva-si><span>Aceptar (<span data-viva-cuenta>${restanAceptar(pend, ahoraSesion(fechaSesionActiva(E, hoy())))}</span>)</span></button><button type="button" class="boton chico" data-viva-no>Rechazar</button></div></div>` : ''}`;
@@ -1338,8 +1402,10 @@ function rescateHtml(dia) {
 
 function sesionHoy(dia) {
   const f = dia.fecha;
-  vivaActual = vivaDe(dia, f);
+  // En este orden: el consejo de cada serie usa la técnica y la puntería de hoy, y los ajustes en vivo usan el consejo.
   extrasHoy = extrasDe(dia, f);
+  if (enCurso(f)) consejosAlDia(dia, f);
+  vivaActual = vivaDe(dia, f);
   const notas = E.notas[f] || {};
   const progreso = avance(dia), guardada = guardadaHoy(f);
   const todas = seriesAnotadas(E.sesiones, E.registro);
@@ -1354,7 +1420,8 @@ function sesionHoy(dia) {
   ${ajustableHoy(dia) && !guardada ? `<div class="fila-tiempo"><button type="button" class="boton chico boton-tiempo" id="ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>${esc(etiquetaTiempo(dia))}</span><b>Ajustar tiempo</b></button></div>` : ''}
   ${rescateHtml(dia)}
   ${deshacerHtml(dia, f, guardada)}
-  ${!guardada && (dia.libre || /^cuerpo/.test(dia.plantilla || '')) ? `<button type="button" class="boton hoy-mi-semana" data-mi-semana aria-haspopup="dialog">${icono('calendario')}<span>Elegir la sesión de mi semana</span></button>` : ''}
+  ${volverHtml(dia)}
+  ${!guardada && !focoParaVolver(dia) && (dia.libre || /^cuerpo/.test(dia.plantilla || '')) ? `<button type="button" class="boton hoy-mi-semana" data-mi-semana aria-haspopup="dialog">${icono('calendario')}<span>Elegir la sesión de mi semana</span></button>` : ''}
   ${vivaHtml(vivaActual, 'tiempo')}
   ${filaPasosHtml(dia, f, 'cal')}
   ${dia.ejercicios.length || soloCardioHoy(dia) ? '' : `<div class="sesion-vacia-estado">${icono('pesa')}<h2>Comienza</h2><p class="suave">Agrega un ejercicio para empezar tu sesión</p></div>`}
@@ -1485,18 +1552,19 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
   const cabKg = queEs || (brazos === 'uno' ? u : brazos === 'mano' ? `${u} c/u` : brazos === 'dos' || juntas ? `${u} total` : u); // con un brazo hay dos columnas de reps y no cabe más
   const nombreKg = `${u === 'lb' ? 'Libras' : 'Kilos'}${queEs ? ` de ${queEs}` : brazos === 'uno' ? ' de cada brazo' : brazos === 'mano' ? (poleas ? ' de cada polea' : ' de cada mancuerna') : juntas ? (poleas ? ' de las dos poleas' : ' de las dos mancuernas') : brazos ? ' en total' : ''}`;
   let iTrabajo = 0; // posición entre las series de trabajo, para mostrar lo de la vez anterior
-  let kgHoy = null; // el último peso escrito hoy en una serie de trabajo: pasa a ser el gris de las siguientes
   let repsHoy = null; // las repeticiones que sugirió el consejo de la última serie hecha
   let repsAconsejadas = null; // solo si el consejo pidió un número distinto: ahí el gris muestra ese y no el rango
-  let rangoAconsejado = null; // el rango que pidió ese consejo, si se muestra entero ("10 a 12")
+  let rangoAconsejado = null; // el rango que pidió ese consejo ("6 a 8"): el mismo que dice su texto
+  let pidioMenos = false; // el consejo pidió menos por cumplir el esfuerzo: ahí no se busca el récord
   let siguiente = null; // la primera serie de trabajo por hacer, con sus repeticiones en gris (para "Para aquí")
   // Un ajuste en vivo que cambió el peso (nota "pesado", "fácil"…): manda en las filas que quedan.
-  let ajusteKg = Object.values(E.vivaHecho?.[f] || {}).filter(h => h.ejercicio_id === e.ejercicio_id && h.carga_kg != null).sort((a, b) => b.t - a.t)[0] || null;
-  if (ajusteKg) ajusteKg = { kg: ajusteKg.carga_kg, t: ajusteKg.t };
+  const ajusteKg = ajusteKgDe(f, e);
   const cargaHoy = cardio ? { kg: null, fatiga: null } : cargaHoyDe(e, dia, f);
   const cargaPlan = cargaHoy.kg;
   // El consejo del entrenador va solo bajo la última serie de trabajo hecha: las anteriores ya se leyeron.
-  const ultimaHecha = filas.reduce((u, x, j) => (x.hecho && deTrabajo(tipoDe(x)) ? j : u), -1);
+  const ultimaHecha = ultimaDeTrabajo(filas);
+  const lineaConsejo = ultimaHecha < 0 ? null : consejoVisible(filas[ultimaHecha], { ajuste: ajusteKg, quedan: filas.filter(x => !x.hecho && deTrabajo(tipoDe(x))).length,
+    pendiente: vivaActual?.pendiente?.ejercicio_id === e.ejercicio_id ? vivaActual.pendiente : null, peso: kg => `${coma(enUnidad(visto(kg)))} ${u}` });
   const debil = lados ? ladoDebil(filas.filter(x => x.hecho && deTrabajo(tipoDe(x))), { seg }) : null;
   // Terminado (todas las de trabajo hechas, sin un ajuste por decidir en él): el consejo final va en la tarjeta de
   // cierre (app/cierre-ejercicio.js) en vez de una línea bajo la última serie.
@@ -1516,15 +1584,12 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     // historial si el plan no trae peso) o la vez anterior.
     // Las de calentamiento puestas por la app traen su peso y repeticiones en gris (aproximacionesHoy).
     const sug = r.aprox != null ? aprox[r.aprox] : null;
-    const kgGris = trabajo ? ((!r.hecho && ajusteKg ? ajusteKg.kg : null) ?? kgHoy ?? cargaPlan ?? (anteriorSirve(ej, previas?.fecha, f) ? prev?.carga_kg : null) ?? null) : sug?.kg ?? null;
-    if (trabajo && r.kg != null) kgHoy = r.kg;
-    if (trabajo && r.hecho && r.consejo?.kg != null) kgHoy = r.consejo.kg; // el peso que sugirió el consejo pasa al gris
-    if (trabajo && r.hecho && ajusteKg && (r.t || 0) > ajusteKg.t) ajusteKg = null; // ya se hizo una serie después del ajuste
+    const kgGris = trabajo ? pesoSiguiente(filas, i, { ajuste: ajusteKg, cargaPlan, anterior: anteriorSirve(ej, previas?.fecha, f) ? prev?.carga_kg : null }) : sug?.kg ?? null;
     const repsGris = seg ? e.reps_min : trabajo && repsHoy != null ? repsHoy : dist ? e.reps_max : trabajo ? repsObjetivoDe(e, kgGris, f, dia) : sug?.reps ?? null;
     // El récord al alcance, para buscarlo cuando conviene (no si se acaba de pedir menos por cumplir el esfuerzo): solo en la serie que sigue de toda la sesión (una frase a la
     // vez en pantalla), con la sesión empezada, y si queda a dos repeticiones o menos de las pedidas.
     let alcance = '';
-    if (trabajo && !r.hecho && !rangoAconsejado && brazos !== 'uno' && !siguiente && t !== 'fallo' && !seg && !dist && e.ejercicio_id && enCurso(f) && esElQueSigue(dia, f, k)) {
+    if (trabajo && !r.hecho && !pidioMenos && brazos !== 'uno' && !siguiente && t !== 'fallo' && !seg && !dist && e.ejercicio_id && enCurso(f) && esElQueSigue(dia, f, k)) {
       const comoSerie = x => ({ carga_kg: x.kg ?? null, reps: x.reps ?? null });
       const antes = [...seriesAqui(e.ejercicio_id, dia, {}).filter(x => x.ejercicio_id === e.ejercicio_id && x.fecha <= f && x.brazos !== 'uno'),
         ...filas.slice(0, i).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(comoSerie)];
@@ -1537,9 +1602,9 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     const conRango = trabajo && !seg && !dist && Boolean(rangoAconsejado || (repsAconsejadas == null && e.reps_min != null && e.reps_max != null && Number(e.reps_max) > Number(e.reps_min)));
     const repsVista = conRango ? rangoAconsejado || `${e.reps_min} a ${e.reps_max}` : seg ? relojTexto(repsGris) : repsGris ?? '';
     // La serie que sigue, en verde, cuando se puede mejorar: el aviso de subir de nivel o el último consejo fue subir.
-    const mejorable = trabajo && !r.hecho && !siguiente && (nivel || filas[ultimaHecha]?.consejo?.tipo === 'subir');
+    const mejorable = trabajo && !r.hecho && !siguiente && (nivel || lineaConsejo?.tipo === 'subir');
     if (trabajo && !r.hecho && !siguiente) siguiente = { etiqueta: etiq[i], reps: repsGris };
-    if (trabajo && r.hecho) { repsHoy = repsTrasSerie(r); repsAconsejadas = r.consejo?.reps ?? null; rangoAconsejado = r.consejo?.verRango && r.consejo.rango[1] > r.consejo.rango[0] ? r.consejo.rango.join(' a ') : null; }
+    if (trabajo && r.hecho) { repsHoy = repsTrasSerie(r); repsAconsejadas = r.consejo?.reps ?? null; rangoAconsejado = rangoPedido(r.consejo); pidioMenos = Boolean(r.consejo?.verRango && rangoAconsejado); }
     const parPrev = prev && prevLados ? prevLados[iTrabajo - 1] : null;
     const antes = prev && parPrev ? (seg ? `${parPrev[0]}·${parPrev[1]} s` : `${prev.carga_kg != null ? `${coma(enUnidad(visto(prev.carga_kg)))} × ` : ''}${parPrev[0]}·${parPrev[1]}`)
       : prev ? (seg ? ((prev.duracion_seg ?? prev.reps) != null ? `${prev.duracion_seg ?? prev.reps} s` : '')
@@ -1563,7 +1628,7 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
       ${seg ? (r.hecho ? (trabajo && conEsfuerzo ? `<select class="sobra-serie" data-ej="${id}" data-i="${i}" data-c="sobra" aria-label="${esc(`Segundos que te sobraban con buena técnica, serie ${etiq[i]}`)}">${SOBRAS.map(([v, t]) => `<option value="${v}"${String(r.sobra ?? '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select>` : '<span aria-hidden="true"></span>') : !ajuste('cronoFila') ? '<span aria-hidden="true"></span>' : `<button type="button" class="crono-serie" data-crono="${id}" data-i="${i}" aria-label="Contar los segundos de la serie ${etiq[i]}">${icono('reloj', 'icono')}</button>`) : dist || !conEsfuerzo ? '' : trabajo ? cajaEsfuerzo(id, i, r, e, etiq[i]) : '<span aria-hidden="true"></span>'}
       <button type="button" class="check" data-hecho="${id}" data-i="${i}" aria-pressed="${Boolean(r.hecho)}" aria-label="Serie ${etiq[i]} hecha">${r.hecho ? icono('visto', 'visto-serie') : ''}</button>
       ${lados && trabajo && i === ultimaHecha && debil ? `<p class="consejo bajar lado-debil">${esc(textoLadoDebil(debil, seg))}</p>` : ''}
-      ${r.consejo?.texto && trabajo && i === ultimaHecha && !conCierre ? `<p class="consejo ${r.consejo?.tipo || 'bien'}">${esc(r.consejo.texto)}</p>` : ''}
+      ${lineaConsejo && i === ultimaHecha && !conCierre ? `<p class="consejo ${lineaConsejo.tipo}">${esc(lineaConsejo.texto)}</p>` : ''}
       ${alcance ? `<p class="consejo record-alcance">${icono('trofeo')}<span>${esc(alcance)}</span></p>` : ''}</div></div>`;
   }).join('');
   // En una superserie, el descanso va al terminar la vuelta (se elige en el último ejercicio).
@@ -1694,7 +1759,7 @@ function enlazar(ir, dia) {
     if (ev.type === 'keydown' && !['Enter', ' '].includes(ev.key)) return;
     ev.preventDefault();
     // Ya guardada: se corrige la sesión guardada (y se vuelve a subir a la cuenta).
-    const guardadaYa = !enCurso(f) && E.sesiones.find(s => s.fecha === f && !s.origen);
+    const guardadaYa = !enCurso(f) && E.sesiones.find(s => s.fecha === f && esDelDia(s));
     if (guardadaYa) return editarDuracionGuardada(guardadaYa, { volver: ev.currentTarget, alCambiar: repintar });
     const hhmm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     let inicio = inicioDe(f) || Date.now();
@@ -1784,6 +1849,7 @@ function enlazar(ir, dia) {
   const repintar = () => vistaHoyMantener(ir);
   // Partir un cronómetro en pausa reanuda la sesión: sin eso, la barra de la pausa lo taparía.
   const conReloj = partir => { const seguia = reanudarSesion(f); partir(); if (seguia) repintar(); };
+  raiz.querySelector('[data-volver-al-dia]')?.addEventListener('click', () => volverAlDia(f, () => ir('entrenar')));
   raiz.querySelector('[data-mi-semana]')?.addEventListener('click', ev => elegirSesionDeMiSemana({ volver: ev.currentTarget, alCambiar: repintar }));
   raiz.querySelector('[data-rescatar-series]')?.addEventListener('click', async () => {
     const r = rescatarSeriesFuera(E, f, indice.porId);
@@ -1832,32 +1898,7 @@ function enlazar(ir, dia) {
   $('cardio-tiempo')?.addEventListener('blur', ev => { const r = leerReloj(ev.target.value); if (r.seg) ev.target.value = relojTexto(r.seg); });
   const ejercicioDe = id => { const k = dia.ejercicios.findIndex((x, j) => idDe(x, j) === id); return { e: dia.ejercicios[k], k }; };
   const lugar = lugaresDe(R())[0];
-  /** Consejo para la serie siguiente (nucleo/series.js), según reps, esfuerzo y fallo. Solo en las de trabajo. */
-  // Mira también las series ya hechas hoy y cuántas faltan: así dice cuánto bajar (o subir) y lo deja en gris.
-  // Con un brazo, o anotando cada mano, el consejo habla de lo que se ve ("sube a 32,5") y lo que deja en gris se guarda en total.
-  const consejo = (e, r, lista = [], i = -1) => {
-    const modo = brazosHoy(f, e, dia.ejercicios.indexOf(e));
-    e = enSuMaquina(e, dia, f);
-    if (!muestraMitad(modo)) return consejoDe(e, r, lista, i);
-    const mitad = x => (x?.kg != null ? { ...x, kg: kgVisto(x.kg, modo) } : x);
-    const c = consejoDe({ ...e, ...(e.carga_kg != null ? { carga_kg: kgVisto(e.carga_kg, modo) } : {}) }, mitad(r), lista.map(mitad), i, modo);
-    return c?.kg != null ? { ...c, kg: kgTotal(c.kg, modo) } : c;
-  };
-  const consejoDe = (e, r, lista = [], i = -1, modo = null) => {
-    const ej = indice.porId.get(e.ejercicio_id);
-    const previas = lista.slice(0, Math.max(0, i)).filter(x => x?.hecho && deTrabajo(tipoDe(x))).map(x => ({ ...comoUnaSerie(x), fallo: tipoDe(x) === 'fallo' }));
-    r = comoUnaSerie(r); // por lados, aconseja con el lado más débil
-    const quedan = i < 0 ? null : lista.slice(i + 1).filter(x => !x?.hecho && deTrabajo(tipoDe(x))).length;
-    // lastre: a las de peso corporal que lo admiten se les suma peso para seguir, con el cómo de cada una
-    // (nucleo/catalogo.js, comoLastre). Con el lastre ya anotado sube de a 2,5 kg y la serie siguiente lo deja en gris.
-    // tecnica y correccion: técnica primero y la puntería de RIR (extrasHoy). La serie de comprobación dice lo suyo arriba.
-    if (r.comprobacion) return null;
-    // El calentamiento no aconseja nada ni cambia el peso de trabajo (Francisco, 21 de diciembre de 2026).
-    if (tipoDe(r) === 'calentamiento') return null;
-    const paso = ej ? kgVisto(incrementoPara(ej, lugar), modo) ?? (comoLastre(ej) && Number(r.kg) > 0 ? PASO_LASTRE : null) : null;
-    return deTrabajo(tipoDe(r)) ? consejoSerie(e, { ...r, fallo: tipoDe(r) === 'fallo' }, paso, { asistido: esAsistido(ej), lastre: comoLastre(ej) || Boolean(ej && indice.porId.has(`${ej.id}_lastre`)), previas, quedan,
-      tecnica: extrasHoy.tecnica.get(e.ejercicio_id) || null, correccion: extrasHoy.correccion, fase: faseSemana(E.plan, dia.semana), compuesto: ej?.tipo === 'compuesto' }) : null;
-  };
+  const consejo = (e, r, lista = [], i = -1) => aconsejar(dia, f, e, r, lista, i);
 
   // Escribir kilos (o libras) y repeticiones: se guarda en kilos, sin volver a dibujar.
   raiz.addEventListener('input', ev => {
@@ -1894,6 +1935,7 @@ function enlazar(ir, dia) {
     }
   });
   // Al terminar de escribir el RIR de una serie hecha, se actualiza el consejo para la siguiente.
+  let corregida = false; // se corrigieron los kilos o las repeticiones de una serie ya hecha
   const completarAlSalir = ev => {
     const t = ev.target;
     if (ev.type === 'focusout' && t.dataset.c === 'rir') return;
@@ -1910,6 +1952,14 @@ function enlazar(ir, dia) {
       if (nuevo && document.activeElement !== nuevo) nuevo.focus({ preventScroll: true });
     }
     else if (t.dataset.c === 'rir') repintar();
+    // Corregir una serie hecha cambia lo que viene: al salir del campo se dibuja de nuevo con el consejo al día.
+    else if (r.hecho && ev.type === 'change') corregida = true;
+    else if (corregida && ev.type === 'focusout') {
+      corregida = false;
+      repintar();
+      const nuevo = destino && document.querySelector(destino);
+      if (nuevo && document.activeElement !== nuevo) nuevo.focus({ preventScroll: true });
+    }
   };
   // "Sobra" en una serie por tiempo: los segundos que se aguantaban de más. Con eso se decide el siguiente nivel.
   raiz.addEventListener('change', ev => {
@@ -2264,10 +2314,9 @@ function enlazar(ir, dia) {
   function sugerencia(e, lista, i) {
     const posicion = lista.slice(0, i).filter(x => deTrabajo(tipoDe(x))).length;
     const ant = e.ejercicio_id ? anteriorEj(e.ejercicio_id, f, dia.foco, dia) : null, prev = ant?.series[posicion] ?? null;
-    const hoyAntes = [...lista.slice(0, i)].reverse().find(x => deTrabajo(tipoDe(x)) && x.kg != null);
-    // Si el consejo de la serie anterior sugirió otro peso, ese es el que va (lo que se ve en gris).
     const delAnterior = anteriorSirve(indice.porId.get(e.ejercicio_id), ant?.fecha, f) ? prev?.carga_kg : null;
-    return { kg: (hoyAntes?.hecho ? hoyAntes.consejo?.kg : null) ?? hoyAntes?.kg ?? cargaHoyDe(e, dia, f).kg ?? delAnterior ?? null, prev };
+    // El mismo cálculo que la casilla (nucleo/proximo-peso.js): lo que se guarda es lo que se ve, también con un ajuste en vivo.
+    return { kg: pesoSiguiente(lista, i, { ajuste: ajusteKgDe(f, e), cargaPlan: cargaHoyDe(e, dia, f).kg, anterior: delAnterior }), prev };
   }
   function marcarSerie(id, i) {
     const { e, k } = ejercicioDe(id);
@@ -2662,6 +2711,12 @@ function enlazar(ir, dia) {
   // La rueda del tiempo (app/tiempo-ui.js): cuántos minutos hay hoy, antes de empezar o a mitad de la sesión.
   if ($('ajustar-tiempo')) $('ajustar-tiempo').onclick = () => abrirTiempo({ volver: $('ajustar-tiempo'), alCambiar: repintar, cambiar: reemplazarId });
   // Sesión viva (nucleo/sesion-viva.js): el cambio pendiente se acepta solo a los 10 segundos, o con "Aceptar".
+  /** Lo que respondió la cuenta: si no lo guardó o el plan ya es otro, se dice. */
+  const terminarDeGuardar = async (guardando, nuevo) => {
+    const aviso = await guardando;
+    if (aviso && E.plan !== nuevo) avisar(aviso);
+    else if (aviso) repintar(); // el aviso quedó en E.mensaje
+  };
   const aceptarViva = async () => {
     const p = E.vivaPend?.[f];
     if (!p) return;
@@ -2671,8 +2726,8 @@ function enlazar(ir, dia) {
     // El ajuste de tiempo cambia la sesión entera, y queda guardado como el de la rueda: "Volver a la sesión del plan".
     if (p.tipo === 'tiempo') {
       d.ejercicios = p.ejercicios; d.cardio = p.cardio;
-      const aviso = await cambiarPlan(nuevo, `Ajuste en vivo: ${p.hecho}.`, nube);
-      if (E.plan !== nuevo) { if (aviso) avisar(aviso); return; }
+      const guardando = cambiarPlan(nuevo, `Ajuste en vivo: ${p.hecho}.`, nube);
+      if (E.plan !== nuevo) { const aviso = await guardando; if (aviso) avisar(aviso); return; }
       for (const e of d.ejercicios) {
         const lista = E.registro[f]?.[e.ejercicio_id];
         if (!lista) continue;
@@ -2684,6 +2739,7 @@ function enlazar(ir, dia) {
       ((E.vivaHecho ||= {})[f] ||= {})[p.id] = { tipo: 'tiempo', ejercicio_id: null, hecho: p.hecho, motivo: p.motivo, antes: p.antes, ahora: p.ahora, carga_kg: null, t: Date.now() };
       guardar();
       repintar();
+      await terminarDeGuardar(guardando, nuevo);
       return;
     }
     const lugar = lugarDe(d), registros = id => registrosParaCarga(seriesAqui(id, d), id, f);
@@ -2696,8 +2752,10 @@ function enlazar(ir, dia) {
     const cargaAntes = d.ejercicios.find(e => e.ejercicio_id === p.ejercicio_id)?.carga_kg ?? null;
     const r = aplicarViva(d.ejercicios, p, E.registro[f] || {}, nuevoEjercicio);
     d.ejercicios = r.ejercicios;
-    const aviso = await cambiarPlan(nuevo, `Ajuste en vivo: ${p.hecho}.`, nube);
-    if (E.plan !== nuevo) { if (aviso) avisar(aviso); return; }
+    // El plan cambia aquí al tiro y la cuenta responde después (cambiarPlan). Lo aplicado se anota sin esperarla: antes,
+    // mientras respondía, la tabla seguía con el peso viejo y el mismo ajuste se volvía a proponer (dos series de más).
+    const guardando = cambiarPlan(nuevo, `Ajuste en vivo: ${p.hecho}.`, nube);
+    if (E.plan !== nuevo) { const aviso = await guardando; if (aviso) avisar(aviso); return; }
     // La nota dijo que se hace otro ejercicio: lo anotado (series, filas y la nota) pasa al nuevo, porque se hizo ahí.
     if (p.tipo === 'reemplazar' && p.mover && d.ejercicios.some(e => e.ejercicio_id === p.a)) {
       for (const tabla of [E.registro, E.filas, E.notas]) {
@@ -2726,6 +2784,7 @@ function enlazar(ir, dia) {
     destacar(tarjeta?.querySelector('.ajuste-vivo.hecho.reciente'));
     if (p.tipo === 'agregar_serie') entrarFila([...(tarjeta?.querySelectorAll('.serie-contenedor') || [])].at(-1));
     if (p.tipo === 'reemplazar') voltearEjercicio(tarjeta, indice.porId.get(p.ejercicio_id)?.nombre || '');
+    await terminarDeGuardar(guardando, nuevo);
   };
   clearInterval(relojViva); relojViva = null;
   if (E.vivaPend?.[f] && !enPausa(f)) { // en pausa nada se aplica solo
@@ -2849,15 +2908,17 @@ function enlazar(ir, dia) {
     // El id es del teléfono y se mantiene al guardar de nuevo: así la cuenta la reemplaza en vez de duplicarla.
     // Las sesiones importadas (Hevy) de ese día no se tocan.
     terminando = true;
-    const anteriorGuardada = E.sesiones.find(s => s.fecha === f && !s.origen);
+    // Una sesión libre o una rutina se guarda aparte: no reemplaza la del día ni la da por hecha (nucleo/dia-aparte.js).
+    const aparte = esAparte(dia), anteriorGuardada = aparte ? null : E.sesiones.find(s => s.fecha === f && esDelDia(s));
     const id = anteriorGuardada?.id || crypto.randomUUID();
-    E.sesiones = E.sesiones.filter(s => !(s.fecha === f && !s.origen));
+    if (!aparte) E.sesiones = E.sesiones.filter(s => !(s.fecha === f && esDelDia(s)));
     // La hora es la de inicio (como Hevy); sin ella, la de ahora.
     const hora = horaInicio || anteriorGuardada?.hora || ahora().slice(11);
     // Lo que duró: lo escrito al guardar o, si no, desde "Empezar" (o la primera serie) hasta ahora.
     const minutos = minutosElegidos != null ? minutosElegidos : anteriorGuardada ? anteriorGuardada.duracion_min : inicioDe(f) ? minutosDe(f) : avance(dia).cifras.minutos ?? (cardio ? Math.round(cardio.duracion_seg / 60) : null);
     // Con su lugar: una máquina solo se compara con la misma máquina del mismo gimnasio (docs/51, sección 6).
-    E.sesiones.push({ id, fecha: f, hora, titulo, duracion_min: minutos, series, notas, ...(comentario ? { comentario } : {}), ...(lugarDe(dia)?.nombre ? { lugar: lugarDe(dia).nombre } : {}) });
+    const externo = aparte && dia.planificado ? { id_externo: marcaAparte(id) } : {};
+    E.sesiones.push({ id, ...externo, fecha: f, hora, titulo, duracion_min: minutos, series, notas, ...(comentario ? { comentario } : {}), ...(lugarDe(dia)?.nombre ? { lugar: lugarDe(dia).nombre } : {}) });
     // Queda por cerrar hasta que el coach la reciba y "Para la próxima" se muestre: si algo corta el guardado (sin
     // señal, la app cerrada), se completa solo al volver a abrir la app (app/cierre-sesion.js).
     marcarPorCerrar(id);
@@ -2872,8 +2933,11 @@ function enlazar(ir, dia) {
       E.descansosMedidos = Object.fromEntries(descansos ? [[id, descansos], ...resto] : resto);
       datoCambiado('descansos');
     }
-    E.mensaje = `Sesión guardada: ${series.length} serie${series.length === 1 ? '' : 's'}.`;
+    E.mensaje = `Sesión guardada: ${series.length} serie${series.length === 1 ? '' : 's'}.${aparte && dia.planificado?.ejercicios?.length && !E.sesiones.some(s => s.fecha === f && esDelDia(s)) ? ` ${dia.planificado.foco} sigue disponible.` : ''}`;
     detenerDescanso();
+    // Lo que tocaba vuelve a su lugar. En un día sin sesión, la que se hizo queda como la de ese día y sube a la cuenta.
+    const planAntes = E.plan, subirDia = aparte && cerrarAparte(E, f, { terminada: true });
+    if (subirDia) { const conDia = E.plan; E.plan = planAntes; cambiarPlan(conDia, E.mensaje, nube).then(aviso => { if (aviso) avisar(aviso); }); }
     guardar();
     // La sesión (lo hecho contra el plan, récords y las notas para el entrenador) va al coach con IA: su respuesta queda
     // en el chat y es el comentario del resumen. Una vez por versión: guardar de nuevo sin cambios no la repite.
@@ -2892,7 +2956,7 @@ function enlazar(ir, dia) {
     ir('resumen', { id });
     if (nube.conectado()) {
       // Si subió o quedó esperando señal lo cuenta la campanita (app/campana.js), no el aviso de guardado.
-      await subirACuenta('sesion', id, { fecha: f, hora, titulo, duracion_min: minutos, series, notas, ...(comentario ? { comentario } : {}) }).catch(() => {});
+      await subirACuenta('sesion', id, { ...externo, fecha: f, hora, titulo, duracion_min: minutos, series, notas, ...(comentario ? { comentario } : {}) }).catch(() => {});
     }
     // Al coach después de subirla, como antes. Si mientras tanto tocó "Pedir comentario" en el resumen, no se repite.
     if (alCoach && pedidas() === antes) {
@@ -2902,7 +2966,7 @@ function enlazar(ir, dia) {
   };
   // Terminar, como en Hevy: antes de guardar, una pantalla con el título, las cifras, cómo te fue y lo que no se marcó.
   raiz.querySelectorAll('[data-terminar]').forEach(b => b.onclick = () => {
-    const a = avance(dia), anterior = E.sesiones.find(s => s.fecha === f && !s.origen);
+    const a = avance(dia), anterior = esAparte(dia) ? null : E.sesiones.find(s => s.fecha === f && esDelDia(s));
     const sinMarcar = a.total - a.hechas, cardioHecho = Boolean(registroCardio(cardioHoy(), E.cardioHecho?.[f]));
     if (!a.hechas && !cardioHecho) { avisar('Marca al menos una serie como hecha.'); return; }
     // Sin pausas y, si guardas mucho después de la última serie, hasta poco después de ella (nucleo/duracion-sesion.js).
@@ -2961,13 +3025,14 @@ function enlazar(ir, dia) {
 /** Descartar la sesión en curso, como en Hevy: borra lo anotado hoy (series, notas, pasos) después de confirmar.
  *  Las sesiones ya guardadas y las importadas de Hevy no se tocan. */
 export function descartarSesion({ volver = null, alDescartar } = {}) {
-  const f = fechaSesionActiva(E, hoy());
+  const f = fechaSesionActiva(E, hoy()), dia = E.plan && sesionDe(E.plan, f), foco = esAparte(dia) && dia.planificado ? nombreAlVolver(dia) : null;
   abrirHoja({
     titulo: '¿Descartar la sesión?', volver,
-    nota: 'Se borra lo que anotaste hoy en esta sesión: series, notas y pasos. No se puede deshacer.',
+    nota: `Se borra lo que anotaste hoy en esta sesión: series, notas y pasos. No se puede deshacer.${foco ? ` ${foco} vuelve como estaba.` : ''}`,
     opciones: [{ valor: 'si', icono: icono('basurero'), clase: 'quitar', nombre: 'Sí, descartar', peligro: true }, { valor: 'no', icono: icono('flecha'), nombre: 'No, seguir entrenando' }],
     alElegir: v => {
       if (v !== 'si') return;
+      if (foco || esAparte(dia)) return volverAlDia(f, alDescartar);
       for (const k of ['inicioSesion', 'pausas', 'registro', 'filas', 'aproxPuestas', 'notas', 'pasos', 'pasosClaves', 'pasosSaltados', 'pasosMedidas', 'cardioHecho', 'retirados']) if (E[k]?.[f]) delete E[k][f];
       detenerDescanso();
       pasosAbierta = null;
@@ -2978,6 +3043,30 @@ export function descartarSesion({ volver = null, alDescartar } = {}) {
     },
   });
 }
+
+/** Cierra la sesión libre (o la rutina) sin guardarla: vuelve lo que tocaba, con lo que ya tenía anotado, y no queda rastro
+ *  (nucleo/dia-aparte.js). */
+export function volverAlDia(f = fechaSesionActiva(E, hoy()), alVolver = null) {
+  const antes = E.plan && sesionDe(E.plan, f), foco = antes?.planificado && nombreAlVolver(antes);
+  cerrarAparte(E, f);
+  detenerDescanso();
+  pasosAbierta = null;
+  guardar();
+  actualizarPantalla();
+  avisar(foco ? `Hoy sigue ${foco}.` : 'Sesión descartada.');
+  alVolver?.();
+}
+/** La sesión que Entrenar traía marcada antes de abrir la aparte: puede no ser la del plan (nucleo/sesion-elegida.js), y es a
+ *  la que se vuelve. */
+let marcadaHoy = null; // {fecha, foco}
+export const recordarMarcada = (fecha, foco) => { marcadaHoy = foco ? { fecha, foco } : null; };
+const nombreAlVolver = dia => (marcadaHoy?.fecha === dia.fecha ? marcadaHoy.foco : dia.planificado.foco);
+/** "Volver a Pierna B": con una sesión aparte abierta y nada anotado en ella, un toque basta. */
+export const focoParaVolver = dia => (esAparte(dia) && dia.planificado?.ejercicios?.length && !anotadoAparte(E, dia) ? nombreAlVolver(dia) : null);
+export const volverHtml = dia => {
+  const foco = focoParaVolver(dia);
+  return foco ? `<button type="button" class="boton hoy-mi-semana" data-volver-al-dia>${icono('flecha', 'icono flecha-atras')}<span>Volver a ${esc(foco)}</span></button>` : '';
+};
 
 /** Lo que hay que saber de hoy para la pestaña Entrenar (app/entrenar.js). */
 export function estadoHoy() {

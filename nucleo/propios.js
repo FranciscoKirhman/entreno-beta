@@ -6,6 +6,7 @@ import { normalizar } from './catalogo.js';
 import { REVISADOS_POR_NOMBRE } from './extras.js';
 import { sesionEnTotal } from './brazos.js';
 import { medidaDe } from './motor-plan.js';
+import { diasDeCuenta, esAparte } from './dia-aparte.js';
 
 export const PREFIJO = 'propio_';
 // "Propio" aquí es "no está en el catálogo del servidor": los creados por la persona y los del banco ampliado
@@ -49,22 +50,26 @@ export function crearPropio(datos, indice) {
 
 /** El plan para subir a la cuenta: sin los ejercicios propios (el servidor solo conoce el catálogo). */
 export function planSinPropios(plan) {
+  // Con una sesión libre abierta, a la cuenta va lo que tocaba ese día (nucleo/dia-aparte.js).
+  const dias = diasDeCuenta(plan?.dias);
+  if (dias !== plan?.dias) plan = { ...plan, dias };
   if (!plan?.dias?.some(d => d.ejercicios?.some(e => esPropio(e.ejercicio_id)))) return plan;
   return { ...plan, dias: plan.dias.map(d => ({ ...d, ejercicios: d.ejercicios.filter(e => !esPropio(e.ejercicio_id)).map((e, i) => ({ ...e, orden: i })) })) };
 }
 
 // Los ejercicios fuera del catálogo de cada día del plan, con su posición: fecha → [[ejercicio, índice], …].
-const propiosPorDia = plan => new Map((plan?.dias || []).map(d => [d.fecha, (d.ejercicios || []).map((e, i) => [e, i]).filter(([e]) => esPropio(e.ejercicio_id))]).filter(([, xs]) => xs.length));
+const propiosPorDia = plan => new Map(diasDeCuenta(plan?.dias || []).map(d => [d.fecha, (d.ejercicios || []).map((e, i) => [e, i]).filter(([e]) => esPropio(e.ejercicio_id))]).filter(([, xs]) => xs.length));
 
 function juntar(planCuenta, propios) {
   if (!propios.size) return planCuenta;
-  return { ...planCuenta, dias: planCuenta.dias.map(d => {
-    const xs = propios.get(d.fecha);
+  const conSuyos = d => {
+    const xs = d && propios.get(d.fecha);
     if (!xs) return d;
     const ejercicios = [...d.ejercicios];
     for (const [e, i] of xs) if (!ejercicios.some(x => x.ejercicio_id === e.ejercicio_id)) ejercicios.splice(Math.min(i, ejercicios.length), 0, e);
     return { ...d, ejercicios: ejercicios.map((e, i) => ({ ...e, orden: i })) };
-  }) };
+  };
+  return { ...planCuenta, dias: planCuenta.dias.map(d => (esAparte(d) ? { ...d, planificado: d.planificado && conSuyos({ ...d.planificado, fecha: d.fecha }) } : conSuyos(d))) };
 }
 
 /** Al bajar el plan de la cuenta, vuelve a poner los ejercicios propios del plan del teléfono en sus días. */

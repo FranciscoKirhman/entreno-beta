@@ -1,5 +1,6 @@
 import { validarCambio } from './validador.js';
 import { seriesRetiradas } from './series-retiradas.js';
+import { esDelDia } from './dia-aparte.js';
 import { registroCardio, cardioDelDia } from './cardio.js';
 
 // Cambia solo la selección de hoy. Los registros realizados siguen perteneciendo a la persona.
@@ -28,7 +29,7 @@ export function prepararSesionVacia(ctx) {
   }
   // También se conserva cardio o ejercicios del historial que no estén en la selección actual.
   const cubiertos = new Set(Object.keys(conservar));
-  for (const s of sesiones.find(s => s.fecha === hoy && !s.origen)?.series || []) {
+  for (const s of sesiones.find(s => s.fecha === hoy && esDelDia(s))?.series || []) {
     const id = s.ejercicio_id || `guardado:${s.ejercicio_nombre || 'Cardio'}`;
     if (cubiertos.has(id) || anterior?.ejercicios.some(e => e.ejercicio_id === id && registro[hoy]?.[id])) continue;
     (conservar[id] ||= { ejercicio: { ejercicio_id: s.ejercicio_id, nombre: s.ejercicio_nombre }, series: [] }).series.push(structuredClone(s));

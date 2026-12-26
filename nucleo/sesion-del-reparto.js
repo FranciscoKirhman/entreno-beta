@@ -7,6 +7,7 @@ import { generarPlan } from './motor-plan.js';
 import { aplicarFase } from './ciclos.js';
 import { familia } from './agenda.js';
 import { conDia, conDatos } from './plan-al-sincronizar.js';
+import { esAparte } from './dia-aparte.js';
 import { grupos, soltar, vueltas } from './superseries.js';
 
 /**
@@ -44,7 +45,11 @@ export function hoyConSesion(plan, fecha, sesion, estado, porId) {
   // Una superserie que quedó sin su pareja se hace como series normales, con el descanso de su vuelta.
   const v = vueltas(sesion.ejercicios || []), g = grupos(ejercicios);
   ejercicios.forEach((e, i) => { e.orden = i; if (e.superserie && !g[i]) soltar(e, v.get(e.superserie)); });
-  const { libre, ...base } = actual || {};
+  const { libre, rutina, ...base } = actual || {};
+  // Con una sesión libre abierta (nucleo/dia-aparte.js): si elige justo la que tocaba, es la de ese día, con lo que anotó; si
+  // elige otra, sigue aparte y la que tocaba no se pierde.
+  if (esAparte(actual) && actual.planificado?.plantilla && actual.planificado.plantilla === sesion.plantilla
+    && !(estado?.sesiones || []).some(s => s.fecha === fecha && !s.origen)) { delete base.planificado; delete base.antes; delete base.abierta; }
   const dia = { ...base, fecha, semana: actual?.semana ?? sesion.semana, lugar: actual?.lugar ?? sesion.lugar,
     plantilla: sesion.plantilla, foco: sesion.foco, racional: sesion.racional, calentamiento: structuredClone(sesion.calentamiento || []),
     estiramiento: structuredClone(sesion.estiramiento || []), cardio: actual?.cardio ?? sesion.cardio ?? null, ejercicios };

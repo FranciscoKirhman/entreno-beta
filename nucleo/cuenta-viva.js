@@ -31,3 +31,18 @@ export const huellaAjuste = (firma, hechas) => `${firma}|${JSON.stringify(hechas
  * Lo demás (y lo que no está pendiente) no caduca por esto.
  */
 export const ajusteVigente = (p, huella) => p?.tipo !== 'tiempo' || p.huella === huella;
+
+const MISMO = ['accion', 'carga_kg', 'series', 'a', 'rir'];
+/**
+ * El cambio pendiente de un ejercicio, contra lo que la sesión propone ahora. Se calculó con las series que había: si
+ * se marcó otra entremedio, el peso que traía ya no corresponde. El 26 de diciembre de 2026 el ajuste de la primera
+ * serie (42,5 kg) quedó esperando con el teléfono bloqueado y se aplicó justo después de marcar la segunda con 60.
+ * @param propuestas las de ahora, sin las ya aplicadas ni las rechazadas
+ * @returns el mismo (sigue su cuenta), el nuevo con la cuenta desde cero, o null si ya no va
+ */
+export function pendienteAlDia(p, propuestas, ahora = Date.now()) {
+  if (!p || p.tipo === 'tiempo') return p || null;
+  const q = propuestas.find(x => x.id === p.id);
+  if (!q) return null;
+  return MISMO.every(k => (p[k] ?? null) === (q[k] ?? null)) ? p : { ...q, desde: ahora };
+}

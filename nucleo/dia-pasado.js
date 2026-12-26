@@ -43,7 +43,8 @@ export function borradorDeSesion(s, indice) {
     const trabajo = g.series.filter(x => ['efectiva', 'fallo'].includes(x.tipo || 'efectiva'));
     (r.lados || []).forEach(([a, b], i) => { if (trabajo[i] && a != null) Object.assign(trabajo[i], { reps: a, reps2: b ?? a }); });
   }
-  return { id: s.id, fecha: s.fecha, hora: s.hora, titulo: s.titulo || 'Sesión', duracion_min: s.duracion_min ?? null, comentario: s.comentario || '', notas: s.notas || [], ejercicios };
+  // id_externo: una sesión aparte de su día lo sigue siendo al corregirla (nucleo/dia-aparte.js).
+  return { id: s.id, ...(s.id_externo ? { id_externo: s.id_externo } : {}), fecha: s.fecha, hora: s.hora, titulo: s.titulo || 'Sesión', duracion_min: s.duracion_min ?? null, comentario: s.comentario || '', notas: s.notas || [], ejercicios };
 }
 
 export const nuevaSerie = vacia;
@@ -104,7 +105,7 @@ export function notasDelBorrador(b, indice = null, { mancuernas = null } = {}) {
 /** La sesión lista para guardar (mantiene el id si se está corrigiendo). */
 export function sesionDelBorrador(b, nuevoId, indice = null, { mancuernas = null } = {}) {
   const n = Number(b.duracion_min);
-  return { id: b.id || nuevoId, fecha: b.fecha, hora: b.hora || null, // sin hora inventada: la cuenta usa mediodía
+  return { id: b.id || nuevoId, ...(b.id_externo ? { id_externo: b.id_externo } : {}), fecha: b.fecha, hora: b.hora || null, // sin hora inventada: la cuenta usa mediodía
     titulo: (b.titulo || '').trim() || 'Sesión',
     duracion_min: n > 0 ? Math.round(n) : null, comentario: (b.comentario || '').trim() || null, series: seriesDelBorrador(b), notas: notasDelBorrador(b, indice, { mancuernas }) };
 }

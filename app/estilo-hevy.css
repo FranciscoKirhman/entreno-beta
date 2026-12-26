@@ -190,6 +190,13 @@ body.con-mini-sesion .pie-rapido{bottom:calc(env(safe-area-inset-bottom,0px) + 1
 .hoy-entrenar-cab{display:flex;flex-direction:column;gap:2px}
 .hoy-entrenar-titulo{margin:0;font:700 24px/1.2 var(--f-titulo)}
 .hoy-entrenar-cab p{margin:0}
+/* Las dos opciones de hoy (nucleo/sesion-elegida.js): la recomendada ya marcada y la otra al lado, a un toque. */
+.hoy-opciones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hoy-opcion{display:flex;flex-direction:column;gap:3px;min-width:0;min-height:76px;padding:12px;border:0;border-radius:14px;background:var(--fill);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.hoy-opcion small{font-size:13px;color:var(--ink-muted)}
+.hoy-opcion strong{font:600 16px/1.25 var(--f-texto);overflow-wrap:anywhere}
+.hoy-opcion[aria-checked="true"]{background:color-mix(in srgb,var(--accent) 12%,var(--surface));box-shadow:inset 0 0 0 2px var(--accent)}
+.hoy-opcion[aria-checked="true"] small{color:var(--accent);font-weight:600}
 .hoy-entrenar-cambio{margin:0;color:var(--ink)}
 .hoy-entrenar-cambio .enlace{min-height:32px;padding:0 4px}
 .hoy-entrenar-acciones{display:flex;flex-wrap:wrap;gap:8px}

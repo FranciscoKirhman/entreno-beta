@@ -9,13 +9,14 @@ import { fechaDicha } from './premios-ui.js';
 import { CARDIOS, cardioPorId, cardioEnFechas, motivoNoCardio } from '../nucleo/cardio.js';
 import { minutosPorSesion, restoDeSemana, siguienteMeta } from '../nucleo/meta-cardio.js';
 import { lunesDe } from '../nucleo/premios.js';
+import { esDelDia } from '../nucleo/dia-aparte.js';
 import * as nube from './nube.js';
 
 const TOPE = 600;
 
 /** Lo que queda de la semana y la meta recomendada. p: la cuenta de cardio (app/premios-ui.js: cuentaCardio). */
 export function proximaMeta(p, f = hoyDe()) {
-  const resto = restoDeSemana({ plan: E.plan, hoy: f, hoyListo: p.hoyHecho || (E.sesiones || []).some(s => s.fecha === f && !s.origen) });
+  const resto = restoDeSemana({ plan: E.plan, hoy: f, hoyListo: p.hoyHecho || (E.sesiones || []).some(s => s.fecha === f && esDelDia(s)) });
   const habitual = cardioHabitualHoy();
   return { ...resto, habitual, recomendada: p.semana >= p.meta ? siguienteMeta({ semana: p.semana, sesiones: resto.fechas.length, minutos: habitual?.minutos }) : p.meta };
 }

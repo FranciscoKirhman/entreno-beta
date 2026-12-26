@@ -8,13 +8,14 @@ import { avisoCheckin } from './checkin.js';
 import { avisoPausa, enlazarPausa } from './esta-semana.js';
 import { avisoDescargaCorto } from './temporada.js';
 import { descansoHtml, planPorPartir } from './estados-visuales.js';
-import { estadoHoy, empezarHoy, descartarSesion, enPausa, reanudarSesion } from './hoy.js';
+import { estadoHoy, empezarHoy, descartarSesion, enPausa, reanudarSesion, volverAlDia, volverHtml, focoParaVolver, recordarMarcada } from './hoy.js';
+import { esAparte } from '../nucleo/dia-aparte.js';
 import { novedadesDeHoy, mostrarAntes } from './antes-de-entrenar.js';
 import { volarAlDestino, plegarCarpeta } from './movimiento.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { elegirCardio, ponerCardioHabitual } from './cardio-ui.js';
-import { proponer, elegirDiaPara, elegirSesionDeHoy, elegirSesionDeMiSemana, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy, hacerHoyLoQueFalta } from './cambios-ui.js';
-import { balanceDeHoy, NOMBRE } from '../nucleo/semana-balance.js';
+import { proponer, elegirDiaPara, elegirSesionDeHoy, elegirSesionDeMiSemana, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy, ponerSesionElegida, puestaPorLaPersona } from './cambios-ui.js';
+import { sesionElegida, textoSemana } from '../nucleo/sesion-elegida.js';
 import { avisarQueNoVoy } from './calendario-asistencia.js';
 import { ctxNucleo } from './comun.js';
 import { abrirTiempo, minutosDeBoton, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
@@ -77,7 +78,7 @@ const dosisDe = e => `${e.series} × ${e.reps_min}${e.reps_max !== e.reps_min ? 
  * espera de inmediato (Francisco, 9 de noviembre de 2026). Arriba Empezar y, a la vista, Ajustar tiempo, que costaba
  * encontrar, y Cambiar sesión, para hacer hoy otra sin pasar por el chat. Ver un ejercicio no inicia la sesión.
  */
-function hoyHtml(s) {
+function hoyHtml(s, eleccion = null) {
   const d = s.dia, cardio = cardioDelDia(d?.cardio, E.cardioHecho?.[s.f]);
   if (!d) return descansoHtml(s.proxima, { compacta: true });
   if (s.hechaEnHevy) return `${s.registradoHtml}<button type="button" class="boton primario grande" data-ir-sesion>Ver la sesión del plan</button>`;
@@ -87,15 +88,20 @@ function hoyHtml(s) {
   const estado = s.enCurso ? `${pausada ? 'En pausa' : 'En curso'} · ${a.hechas} de ${a.total} series` : s.guardada ? `Guardada hoy · ${a.hechas} de ${a.total} series` : soloCardio ? 'Hoy solo cardio' : `${d.ejercicios.length} ejercicio${d.ejercicios.length === 1 ? '' : 's'}`;
   const cambio = ultimoCambioDeHoy();
   return `<section class="tarjeta hoy-entrenar">
+    ${opcionesHoyHtml(eleccion)}
     <div class="hoy-entrenar-cab">
-      <h2 class="hoy-entrenar-titulo">${esc(d.foco)}</h2>
+      <h2 class="${eleccion?.opciones.length > 1 ? 'sr-only' : 'hoy-entrenar-titulo'}">${esc(d.foco)}</h2>
       <p class="pequeno suave">${esc(estado)}</p>
+      ${!s.enCurso && !s.guardada && E.marcasPlan?.[s.f] === 'saltada' ? '<p class="pequeno" role="status">Hoy descansas. Si cambias de idea, toca Empezar.</p>' : ''}
+      ${eleccion ? `<p class="pequeno suave">${esc(eleccion.cubierta ? 'Tu semana ya está cubierta: esta es de más.' : `${eleccion.sinSesion ? 'Hoy no tenías sesión; si vas a entrenar, te toca esta. ' : ''}${textoSemana(eleccion)}`)}</p>` : ''}
     </div>
     ${cambio ? `<p class="hoy-entrenar-cambio pequeno" role="status">${esc(cambio)} <button type="button" class="enlace" id="hoy-deshacer">Deshacer</button></p>` : ''}
     ${s.enCurso ? `<button type="button" class="boton primario grande" data-ir-sesion${pausada ? ' data-reanudar' : ''}>${pausada ? 'Reanudar' : 'Seguir'} la sesión</button>`
       : s.guardada ? '<button type="button" class="boton primario grande" data-ir-sesion>Ver la sesión</button>'
       : '<button type="button" class="boton primario grande" data-empezar-hoy>Empezar</button>'}
-    ${!s.guardada && (d.libre || /^cuerpo/.test(d.plantilla || '')) ? `<button type="button" class="boton hoy-mi-semana" id="hoy-mi-semana" aria-haspopup="dialog">${icono('calendario')}<span>Elegir la sesión de mi semana</span></button>` : ''}
+    ${eleccion?.cubierta && !eleccion.sinSesion ? '<button type="button" class="enlace" id="hoy-saltar">Hoy descanso</button>' : ''}
+    ${volverHtml(d)}
+    ${!s.guardada && !focoParaVolver(d) && (d.libre || /^cuerpo/.test(d.plantilla || '')) ? `<button type="button" class="boton hoy-mi-semana" id="hoy-mi-semana" aria-haspopup="dialog">${icono('calendario')}<span>Elegir la sesión de mi semana</span></button>` : ''}
     ${ajustableHoy(d) && !s.guardada ? `<div class="hoy-entrenar-acciones">
       <button type="button" class="boton hoy-tiempo" id="hoy-ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>Ajustar tiempo</span><b class="num">${esc(minutosDeBoton(d))}</b></button>
       ${!s.enCurso && hayOtraSesionParaHoy() ? `<button type="button" class="boton hoy-cambiar" id="hoy-otra-sesion" aria-haspopup="dialog">${icono('cambiar')}<span>Cambiar sesión</span></button>` : ''}
@@ -103,7 +109,7 @@ function hoyHtml(s) {
     </div>` : ''}
     ${hay || soloCardio ? `<ol class="hoy-entrenar-lista">${(s.guardada && hechosHoy(d, s.f).length ? hechosHoy(d, s.f) : d.ejercicios).map(e => `<li><button type="button" data-ir-sesion="${esc(e.ejercicio_id || '')}" aria-label="${esc(`Ver ${nombreEj(e)} en la sesión de hoy`)}">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<span><strong>${esc(nombreEj(e))}</strong><small class="num">${esc(dosisDe(e))}</small></span></button></li>`).join('')}
       ${cardio ? `<li class="hoy-entrenar-cardio pequeno suave">${esc(cardio)}</li>` : ''}</ol>` : ''}
-    ${s.enCurso ? '<button type="button" class="enlace hoy-descartar" id="descartar-en-entrenar">Descartar sesión</button>' : ''}
+    ${s.enCurso && !focoParaVolver(d) ? '<button type="button" class="enlace hoy-descartar" id="descartar-en-entrenar">Descartar sesión</button>' : ''}
   </section>`;
 }
 
@@ -177,31 +183,39 @@ function avisoRepartoViejo() {
 }
 
 /**
- * La semana real ya cubrió lo que trae la sesión de hoy (nucleo/semana-balance.js): se avisa con lo hecho y se propone
- * hacer hoy lo que falta, o saltar la de más. Nada cambia sin el toque (regla 10), y "Dejarlo así" la esconde por hoy.
+ * La sesión con que abre Entrenar (nucleo/sesion-elegida.js, 26 de diciembre de 2026): la que toca según lo entrenado de
+ * verdad ya viene marcada, y la otra que también cabe queda al lado, a un toque. Mirar o cambiar de opción no toca el
+ * plan: la vista se dibuja sobre una copia, y recién Empezar (o entrar a la sesión, o ajustarla) la guarda.
  */
-let balanceHoy = null;
-function avisoBalanceSemana(s) {
-  balanceHoy = null;
-  if (s.enCurso || s.guardada || !E.plan?.dias?.length) return '';
-  const saltadas = Object.entries(E.marcasPlan || {}).filter(([, v]) => v === 'saltada').map(([k]) => k);
-  const p = balanceDeHoy({ plan: E.plan, sesiones: E.sesiones || [], hoy: s.f, indice, hechas: ctxNucleo().hechas || [], saltadas, respuestas: ctxNucleo().respuestas });
-  if (!p || E.ajustesSesion?.balanceVisto === p.clave) return '';
-  balanceHoy = p;
-  const titulo = p.tipo === 'cambiar' ? `Hoy te conviene ${NOMBRE[p.falta]}` : 'Tu semana ya está cubierta';
-  const botones = p.tipo === 'cambiar'
-    ? `<button type="button" class="boton" data-balance-no>Dejarlo así</button><button type="button" class="boton primario" data-balance-si>Hacer ${esc(NOMBRE[p.falta])} hoy</button>`
-    : `<button type="button" class="boton" data-balance-no>Hacerla igual</button><button type="button" class="boton primario" data-balance-saltar>Saltarla</button>`;
-  return `<section class="tarjeta destacada aviso-balance-semana"><h3>${esc(titulo)}</h3><p class="pequeno">${esc(p.texto)}</p><div class="fila-botones">${botones}</div></section>`;
+let opcionTocada = null; // {fecha, clave}: la que la persona marcó; vale hasta que cambie el día o el plan
+function eleccionDeHoy(s) {
+  // Con una sesión libre o una rutina abierta no se recomienda otra: lo de hoy vuelve al cerrarla (nucleo/dia-aparte.js).
+  if (s.enCurso || s.guardada || s.hechaEnHevy || s.f !== hoy() || planPorPartir() || esAparte(sesionDe(E.plan, s.f))) return null;
+  const ctx = ctxNucleo(), marcas = Object.entries(E.marcasPlan || {});
+  const e = sesionElegida({ plan: E.plan, sesiones: E.sesiones || [], hoy: s.f, indice, hechas: ctx.hechas || [], respuestas: ctx.respuestas,
+    saltadas: marcas.filter(([, v]) => v === 'saltada').map(([k]) => k), marcadas: marcas.filter(([, v]) => v === 'hecha').map(([k]) => k), puestaPorLaPersona: puestaPorLaPersona(s.f) });
+  if (!e) return null;
+  const marcada = (opcionTocada?.fecha === s.f && e.opciones.find(o => o.clave === opcionTocada.clave)) || e.opciones[0];
+  return { ...e, marcada };
+}
+
+/** Las dos opciones de hoy, una al lado de la otra. Con una sola no hay nada que elegir: queda el título de siempre. */
+function opcionesHoyHtml(e) {
+  if (!e || e.opciones.length < 2) return '';
+  return `<div class="hoy-opciones" role="radiogroup" aria-label="Qué entrenas hoy">${e.opciones.map(o => `<button type="button" class="hoy-opcion" role="radio" aria-checked="${o === e.marcada}" data-opcion-hoy="${esc(o.clave)}">
+      <small>${esc(o.nota)}</small><strong>${esc(o.foco)}</strong></button>`).join('')}</div>`;
 }
 
 export function vistaEntrenar(ir, { armarPlan = null } = {}) {
   if (armarPlan) armarPlanDesdeEntrenar = armarPlan;
   // El cardio de siempre, si hoy no trae: al ponerlo se vuelve a dibujar con él.
   ponerCardioHabitual().then(puso => { if (puso && document.getElementById('vista-entrenar')) vistaEntrenar(ir); }).catch(() => {});
-  const s = estadoHoy();
+  const s = estadoHoy(), eleccion = eleccionDeHoy(s), marcada = eleccion?.marcada;
   const feed = modeloFeed();
-  const plan = E.plan;
+  // La pantalla se dibuja con el plan como quedaría con la opción marcada: hoy y la lista de la semana dicen lo mismo.
+  const plan = marcada?.plan || E.plan;
+  if (marcada) s.dia = sesionDe(plan, s.f);
+  if (!esAparte(s.dia)) recordarMarcada(s.f, marcada?.foco);
   // Esta semana; si ya no le queda ninguna sesión por delante (o el plan parte la próxima), la próxima.
   let [desde, hasta] = semanaDe(s.f), cual = 'esta semana';
   if (!(plan?.dias || []).some(d => d.fecha >= s.f && d.fecha <= hasta)) {
@@ -219,8 +233,7 @@ export function vistaEntrenar(ir, { armarPlan = null } = {}) {
     ${propuestasHtml({ enCurso: s.enCurso })}
     ${pausa}
     ${s.enCurso ? '' : avisoRepartoViejo()}
-    ${avisoBalanceSemana(s)}
-    ${hoyHtml(s)}
+    ${hoyHtml(s, eleccion)}
     ${cumplimientoHtml(s)}
     ${filaHistoriasHtml()}
     <div class="entrenar-herramientas"><button type="button" class="boton" id="sesion-vacia">Sesión vacía</button></div>
@@ -236,22 +249,34 @@ export function vistaEntrenar(ir, { armarPlan = null } = {}) {
     ${feedHtml(feed)}
   </div>`;
   const raiz = $('vista-entrenar');
+  // Lo que se hace con la sesión a la vista (empezarla, entrar, ajustarla, moverla) primero la deja puesta en el plan.
+  // false si el plan no se puede cambiar ahora (ya se avisó): así no parte otra sesión que la que se ve.
+  const fijar = () => !marcada?.movidas.length || E.plan === marcada.plan || ponerSesionElegida(marcada);
+  raiz.querySelectorAll('[data-opcion-hoy]').forEach(b => b.onclick = () => {
+    if (b.dataset.opcionHoy === marcada.clave) return;
+    opcionTocada = { fecha: s.f, clave: b.dataset.opcionHoy };
+    vistaEntrenar(ir);
+    document.querySelector('.hoy-opcion[aria-checked="true"]')?.focus({ preventScroll: true });
+  });
+  $('hoy-saltar')?.addEventListener('click', () => avisarQueNoVoy(s.f, () => vistaEntrenar(ir)));
   $('abrir-graficos').onclick = () => ir('progreso', { desde: 'entrenar' });
   $('descartar-en-entrenar')?.addEventListener('click', ev => descartarSesion({ volver: ev.currentTarget, alDescartar: () => vistaEntrenar(ir) }));
+  raiz.querySelector('[data-volver-al-dia]')?.addEventListener('click', () => volverAlDia(s.f, () => vistaEntrenar(ir)));
   enlazarPropuestas(raiz, () => vistaEntrenar(ir));
   enlazarFeed(raiz, ir, () => vistaEntrenar(ir), feed);
-  raiz.querySelectorAll('[data-ir-sesion]').forEach(b => b.onclick = () => { if (b.hasAttribute('data-reanudar')) reanudarSesion(s.f); ir('hoy', { sesion: true, ...(b.dataset.irSesion ? { ej: b.dataset.irSesion } : {}) }); });
+  raiz.querySelectorAll('[data-ir-sesion]').forEach(b => b.onclick = () => { if (!fijar()) return; if (b.hasAttribute('data-reanudar')) reanudarSesion(s.f); ir('hoy', { sesion: true, ...(b.dataset.irSesion ? { ej: b.dataset.irSesion } : {}) }); });
   // "Cambiar" en la lista de ejercicios lleva al banco para reemplazarlo (máquina ocupada), como ⋯ Reemplazar.
-  $('hoy-ajustar-tiempo')?.addEventListener('click', ev => abrirTiempo({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir),
-    cambiar: id => ir('banco', { desde: 'hoy', despues: null, reemplazar: { id, fecha: hoy() } }) }));
+  $('hoy-ajustar-tiempo')?.addEventListener('click', ev => { if (!fijar()) return; abrirTiempo({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir),
+    cambiar: id => ir('banco', { desde: 'hoy', despues: null, reemplazar: { id, fecha: hoy() } }) }); });
   $('hoy-mi-semana')?.addEventListener('click', ev => elegirSesionDeMiSemana({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));
   $('hoy-otra-sesion')?.addEventListener('click', ev => elegirSesionDeHoy({ volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir), alVacia: () => proponerSesionVacia({ ir, alCambiar: ids => { empezarHoy(); ir('hoy', { sesion: true, ej: ids?.[0] }); } }) }));
   // La persona elige el día: antes marcaba una falta y la sesión podía quedar fuera de la semana.
-  $('hoy-mover')?.addEventListener('click', ev => elegirDiaPara(hoy(), { volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }));
-  $('hoy-deshacer')?.addEventListener('click', () => deshacerCambioDeHoy(() => vistaEntrenar(ir)));
+  $('hoy-mover')?.addEventListener('click', ev => { if (!fijar()) return; elegirDiaPara(hoy(), { volver: ev.currentTarget, alCambiar: () => vistaEntrenar(ir) }); });
+  $('hoy-deshacer')?.addEventListener('click', () => { opcionTocada = null; deshacerCambioDeHoy(() => vistaEntrenar(ir)); });
   // Las historias de la semana, el mes y el año (app/historias.js): al cerrar, el anillo deja de estar nuevo.
   raiz.querySelectorAll('[data-historia]').forEach(b => b.onclick = () => abrirPorId(b.dataset.historia, { volver: b, alCerrar: () => vistaEntrenar(ir) }));
   raiz.querySelectorAll('[data-empezar-hoy]').forEach(b => b.onclick = () => {
+    if (!fijar()) return;
     const empezar = desde => {
       empezarHoy(); ir('hoy', { sesion: true });
       // El botón vuela hasta Terminar en la cabecera de la sesión (app/movimiento.js).
@@ -277,16 +302,12 @@ export function vistaEntrenar(ir, { armarPlan = null } = {}) {
   raiz.querySelector('[data-reparto-viejo-no]')?.addEventListener('click', () => {
     E.ajustesSesion = { ...(E.ajustesSesion || {}), repartoViejoVisto: E.plan.inicio }; guardar(); vistaEntrenar(ir);
   });
-  raiz.querySelector('[data-balance-si]')?.addEventListener('click', () => { if (balanceHoy) hacerHoyLoQueFalta(balanceHoy, { alCambiar: () => vistaEntrenar(ir) }); });
-  raiz.querySelector('[data-balance-saltar]')?.addEventListener('click', () => avisarQueNoVoy(s.f, () => vistaEntrenar(ir)));
-  raiz.querySelector('[data-balance-no]')?.addEventListener('click', () => {
-    if (!balanceHoy) return;
-    E.ajustesSesion = { ...(E.ajustesSesion || {}), balanceVisto: balanceHoy.clave }; guardar(); vistaEntrenar(ir);
-  });
   $('carpeta-plan').onclick = ev => plegarCarpeta(ev.currentTarget, () => { planAbierto = !planAbierto; vistaEntrenar(ir); $('carpeta-plan')?.focus(); });
   // Hacer hoy otra sesión de la semana: el entrenador muestra cómo queda y pregunta (mover o intercambiar los días).
   raiz.querySelectorAll('[data-traer]').forEach(b => b.onclick = () => {
-    const de = b.dataset.traer;
+    // La lista muestra el plan con la opción marcada: de vuelta a la fecha que esa sesión tiene hoy en el plan.
+    const de = marcada?.movidas.find(m => m.a === b.dataset.traer)?.de ?? b.dataset.traer;
+    if (de === s.f) { opcionTocada = { fecha: s.f, clave: eleccion.opciones.find(o => o.delPlan)?.clave }; vistaEntrenar(ir); return; }
     const accion = sesionDe(E.plan, s.f) ? { tipo: 'intercambiar', fechas: [s.f, de] } : { tipo: 'mover', de, a: s.f };
     proponer(accion, { titulo: `Hacer hoy ${sesionDe(E.plan, de)?.foco || 'esta sesión'}`, volver: b, alCambiar: () => ir('hoy', { sesion: true }) });
   });

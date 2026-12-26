@@ -4,6 +4,7 @@
 import { unBrazoEn } from './brazos.js';
 import { maquinaEn, deMaquinaActual, deOtraMaquina } from './maquinas.js';
 import { estadoDelPlan } from './registrado.js';
+import { sesionAparte } from './dia-aparte.js';
 import { ajustarSemana } from './progresion.js';
 import { e1rm } from './motor-plan.js';
 import { conReservaReportada, doloresDeNotas } from './notas.js';
@@ -111,7 +112,7 @@ export function datosDeLaSemana({ plan, semana, sesiones = [], registro = {}, no
  */
 export function seriesAnotadas(sesiones = [], registro = {}, desde = '', { maquinaActual = false } = {}) {
   const out = [];
-  const conSesion = new Set(sesiones.map(s => s.fecha));
+  const conSesion = new Set(sesiones.filter(s => !sesionAparte(s)).map(s => s.fecha)); // lo de una sesión aparte ya guardada no está en el registro
   for (const ses of sesiones) {
     if (ses.fecha < desde) continue;
     for (const s of ses.series || []) if (paraElMotor(s)) out.push({ ...(unBrazoEn(ses, s.ejercicio_id) ? { brazos: 'uno' } : {}), ...(maquinaEn(ses, s.ejercicio_id) > 1 ? { maquina: maquinaEn(ses, s.ejercicio_id) } : {}), fecha: ses.fecha, ejercicio_id: s.ejercicio_id, carga_kg: s.carga_kg ?? null, reps: s.reps ?? null, duracion_seg: s.duracion_seg ?? null, distancia_m: s.distancia_m ?? null, rir: s.tipo === 'fallo' ? 0 : s.rir ?? null, rpe: s.rpe ?? null, ...(ses.lugar ? { lugar: ses.lugar } : {}) });

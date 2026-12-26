@@ -1,5 +1,6 @@
 import { E, R, esc, ctxNucleo, cambiarPlan, avisar, recordarCardioFijo, hoy, guardar } from './comun.js';
 import { sesionDe } from '../nucleo/agenda.js';
+import { esDelDia } from '../nucleo/dia-aparte.js';
 import { minutosDe } from './ritmo.js';
 import { CARDIOS, cardioPorId, actividadPropia, esDeCardio, cardioDeSerie, motivoNoCardio, avisoCardio, editarCardio, cardioHabitual, marcaAlCambiar, minutosAlElegir } from '../nucleo/cardio.js';
 import { abrirHoja, pasoHoja } from './hoja.js';
@@ -115,7 +116,7 @@ export async function ponerCardioHabitual() {
   if (metaElegida(f)?.listo) return false; // se quedó con lo que hizo esta semana (app/meta-cardio.js)
   E.cardioDefecto ||= {};
   if (E.cardioDefecto[f] === d.foco) return false;
-  const yaHecha = (E.sesiones || []).some(s => s.fecha === f && !s.origen);
+  const yaHecha = (E.sesiones || []).some(s => s.fecha === f && esDelDia(s));
   // Si el cardio ya va como un ejercicio de la sesión, no se suma otro.
   const comoEjercicio = d.ejercicios.some(e => CARDIOS.some(c => c.id === e.ejercicio_id));
   if (d.cardio || comoEjercicio || yaHecha || E.cardioHecho?.[f]?.hecho) { E.cardioDefecto = { [f]: d.foco }; guardar(); return false; }

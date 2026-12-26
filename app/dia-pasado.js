@@ -15,6 +15,7 @@ import * as nube from './nube.js';
 import { modoCardio, leerReloj, relojTexto } from '../nucleo/unidades.js';
 import { conLasDosManos } from '../nucleo/manos.js';
 import { porLados } from '../nucleo/lados.js';
+import { esDelDia, sesionAparte } from '../nucleo/dia-aparte.js';
 import { admiteUnBrazo, modoDeMano, kgVisto, kgTotal } from '../nucleo/brazos.js';
 
 const TIPO = { efectiva: '', calentamiento: 'C', fallo: 'F', drop: 'D' };
@@ -114,7 +115,7 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
     if (!f || f > ayer) { avisar('Elige un día anterior a hoy. Para hoy, usa Hoy.'); ev.target.value = b.fecha; return; }
     b.fecha = f;
     // Si ese día ya hay una sesión anotada en la app y el borrador está vacío, se abre esa para corregirla.
-    const otra = E.sesiones.find(s => s.fecha === f && !s.origen && s.id !== b.id);
+    const otra = E.sesiones.find(s => s.fecha === f && esDelDia(s) && s.id !== b.id);
     if (otra && !b.ejercicios.some(e => e.series.some(s => s.reps != null))) { E.borradorPasado = borradorDeSesion(otra, indice); guardar(); avisar('Ese día ya tenía una sesión anotada: la abrí para corregirla.'); return vistaDiaPasado(ir, { id: otra.id }); }
     const p = E.plan && sesionDe(E.plan, f);
     if (!corrigiendo && p && !b.ejercicios.length) b.titulo = p.foco;
@@ -172,7 +173,7 @@ export function vistaDiaPasado(ir, { id = null } = {}) {
   $('p-guardar').onclick = async () => {
     const problema = problemaBorrador(b, hoy());
     if (problema) return avisar(problema);
-    const otra = E.sesiones.find(s => s.fecha === b.fecha && !s.origen && s.id !== b.id);
+    const otra = E.sesiones.find(s => s.fecha === b.fecha && esDelDia(s) && !sesionAparte(b) && s.id !== b.id);
     if (otra) return avisar(`El ${fechaCorta(b.fecha)} ya tiene una sesión anotada: ábrela desde el historial para corregirla.`);
     const ses = sesionDelBorrador(b, crypto.randomUUID(), indice, { mancuernas: R()?.mancuernas });
     E.sesiones = [...E.sesiones.filter(s => s.id !== ses.id), ses];

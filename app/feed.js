@@ -10,12 +10,13 @@ import * as nube from './nube.js';
 import { comparacionMes, nombreMes } from '../nucleo/medidas-mes.js';
 import { desempenoEjercicio, textoSeries, textoReserva, textoTendencia } from '../nucleo/desempeno-ejercicio.js';
 import { esAsistido } from '../nucleo/catalogo.js';
+import { guardadaEnDia } from '../nucleo/dia-aparte.js';
 import { elegirSeccionProgreso } from './progreso-hevy.js';
 import { unidadPeso, enUnidad } from './comun.js';
 
 const estados = new WeakMap();
 function estado() { if (!estados.has(E)) estados.set(E, { historial: false, verTodo: false, revisiones: new Map() }); return estados.get(E); }
-const contexto = () => ({ ...ctxNucleo(), marcas: E.marcasPlan || {}, enCurso: Object.keys(E.inicioSesion || {}).filter(f => !E.sesiones.some(s => s.fecha === f && !s.origen)) });
+const contexto = () => ({ ...ctxNucleo(), marcas: E.marcasPlan || {}, enCurso: Object.keys(E.inicioSesion || {}).filter(f => !guardadaEnDia(E, f)) });
 export const modeloFeed = () => armarFeed({ ...E, descansos: E.descansosMedidos || {}, indice, hoy: hoy(), marcas: E.marcasPlan || {} });
 const etiqueta = t => ({ pregunta: 'Tu coach pregunta', avance: 'Tu avance', cambio: 'Cambios del plan', falta: 'Lo que falta', respondida: 'Ya respondiste', medidas: 'Solo para ti' })[t];
 function grafico(puntos) {

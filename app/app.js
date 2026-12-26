@@ -77,6 +77,7 @@ import { instalarAtras, accionAtras, esVuelta, recordarPantalla, alturaDe, volvi
 import { alOcultar, cambiarPlan, avisar as avisarAhora, fechaCorta, mostrarSemana } from './comun.js';
 import { estadoMesociclo } from '../nucleo/mesociclo.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
+import { dejadasSinUsar, devolverReemplazados } from '../nucleo/dia-aparte.js';
 import { pantallaGuardada, retornoGuardado } from '../nucleo/retorno-app.js';
 import { actualizarChatConfirmado, configurarAceptar } from './propuesta-chat.js';
 import { instalarActualizacion, guardarImagenesDelPlan, revisarEspacio } from './actualizacion.js';
@@ -279,6 +280,26 @@ function previaSemana(cambios) {
 
 const TEXTO_REINICIO = 'Con lo que cambiaste, las semanas que quedan de este bloque ya no calzan con el plan nuevo. Si sigues, el plan nuevo parte el lunes como bloque 1 de una temporada nueva y se pierde la fase en que ibas.';
 
+/** Devuelve lo que tocaba en los días con una sesión libre que se dejó sin usar. Es solo de este teléfono: en la cuenta
+ *  nunca dejó de estar. */
+function cerrarDejadas() {
+  if (!E.plan?.dias?.length) return;
+  const vuelven = dejadasSinUsar(E, hoy());
+  if (!vuelven.length) return;
+  const deHoy = vuelven.find(x => x.fecha === hoy())?.foco;
+  if (deHoy) E.mensaje = `Cerré la sesión que dejaste sin anotar nada. Hoy sigue ${deHoy}.`;
+  guardar();
+}
+/** Un día que una versión anterior reemplazó por una sesión libre que no se usó: vuelve desde Cambios del plan, y sube a la
+ *  cuenta. Con la cuenta ya al día, para no pisar un arreglo hecho allá. */
+async function devolverDiasReemplazados() {
+  const r = devolverReemplazados(E, hoy());
+  if (!r) return;
+  const nombres = r.dias.map(d => `${d.foco} del ${fechaCorta(d.fecha)}`);
+  const aviso = await cambiarPlan(r.plan, `Recuperé ${nombres.join(' y ')}: una sesión libre sin usar la había reemplazado.`, nube);
+  if (aviso) avisarAhora(aviso);
+}
+
 let quedoPorSenal = false; // volvió la señal a media sesión y falta ponerse al día (alDiaPorSenal, abajo)
 /** Al entrar: si la cuenta ya tiene plan, se usa ese; si no, se sube lo de este teléfono. */
 async function sincronizarAlEntrar({ forzar = false } = {}) {
@@ -426,6 +447,9 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
   // ahora", forzar, o la primera vez en este teléfono); las que ya están en el teléfono se conservan (unirSesiones).
   const marca = !forzar && E.sincSesiones?.usuario === usuario ? E.sincSesiones.hasta : null;
   const [cambiadas, bienestarCuenta] = await consultar(() => Promise.all([nube.cargarSesionesCambiadas(marca), nube.cargarBienestar()]));
+  // Lo del banco ampliado vuelve sin id y lo recupera por su nombre: en un teléfono que todavía no lo usaba, el banco no
+  // estaba cargado y esas series quedaban fuera del historial del ejercicio.
+  if (cambiadas.sesiones.some(s => s.series?.some(x => !x.ejercicio_id))) { await asegurarExtras().catch(() => {}); comprobar(); }
   E.sesiones = unirSesiones(E.sesiones, idsPropios(cambiadas.sesiones, [...(E.ejerciciosPropios || []), ...EXTRAS]), E.pendientes || []);
   limpiarProgresionSesion(E.sesiones);
   if (cambiadas.hasta) E.sincSesiones = { usuario, hasta: cambiadas.hasta };
@@ -497,6 +521,8 @@ function ir(vista, extra) {
   if (E.plan !== planConImagenes && reservaEnEscala(E.plan)) guardar();
   // Plan nuevo, u otro sexo en el perfil (cambia la figura): sus dibujos, para verlos sin señal.
   if (E.plan !== planConImagenes || R()?.sexo !== sexoConImagenes) { planConImagenes = E.plan; sexoConImagenes = R()?.sexo; guardarImagenesDelPlan(); }
+  // Una sesión libre abierta solo para mirar y dejada sin anotar nada: vuelve lo que tocaba (nucleo/dia-aparte.js).
+  if (primeraVista || vista === 'entrenar') cerrarDejadas();
   const anterior = E.vista;
   // La sesión es una pantalla aparte: llegar a 'hoy' sin sesión en curso ni pedirla (al abrir la app, después de un
   // cambio del Coach) muestra Entrenar. Volver de una ficha o del banco sí vuelve a la sesión.
@@ -715,6 +741,8 @@ async function iniciarEnSegundoPlano() {
     if (!vigente()) return;
     anotarApertura('cuenta');
     // Con la cuenta al día: la revisión de la semana que terminó y las notas que quedaron sin enviar.
+    if (resultado) await devolverDiasReemplazados().catch(e => console.warn('No pude devolver un día reemplazado', e));
+    if (!vigente()) return;
     revisarSemanaSiToca();
     if (nube.entroPorEnlace()) {
       if (resultado?.completa) E.mensaje = `Entraste como ${nube.correo()}.`;

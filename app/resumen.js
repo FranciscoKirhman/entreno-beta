@@ -27,6 +27,7 @@ import { sinUnBrazo, unBrazoEn, kgVisto } from '../nucleo/brazos.js';
 import { subirACuenta } from './cola.js';
 import { contarCifras, entrarEnOrden, destacar, marcarCopiado } from './movimiento.js';
 import { reloj, tendenciaDescansos } from '../nucleo/descansos.js';
+import { sesionAparte } from '../nucleo/dia-aparte.js';
 
 const vistos = new Set(); // resúmenes ya abiertos en esta visita: las cifras se cuentan solo la primera vez
 const nombreEj = (id, respaldo) => indice.porId.get(id)?.nombre || respaldo || 'Ejercicio';
@@ -161,7 +162,9 @@ function datosResumen(sesion) {
   // parece (nucleo/registrado.js), que puede ser de otro día si se recuperó o se adelantó.
   let dia = null;
   if (E.plan) {
-    if (!sesion.origen) dia = sesionDe(E.plan, sesion.fecha);
+    // Una sesión libre o una rutina hecha aparte no se compara con lo que tocaba ese día (nucleo/dia-aparte.js).
+    if (sesionAparte(sesion)) dia = null;
+    else if (!sesion.origen) dia = sesionDe(E.plan, sesion.fecha);
     else {
       const reg = estadoDelPlan(E.plan, E.sesiones, { hoy: hoy(), marcas: E.marcasPlan || {} });
       const fecha = [...reg.porDia].find(([, e]) => e.sesion === sesion)?.[0];

@@ -59,7 +59,7 @@ export const NO_VAN = { pierna_posterior: ['cuadriceps'], torso_empuje: ['biceps
 // Qué ejercicios cuentan como cada movimiento fijo. Si ninguno se puede hacer, va otro del mismo patrón.
 export const FIJOS = {
   hip_thrust: ['hip_thrust_barra', 'hip_thrust_maquina', 'hip_thrust_smith', 'hip_thrust_de_pie_maquina'],
-  peso_muerto: ['peso_muerto_rumano_barra', 'peso_muerto_rumano_smith', 'peso_muerto_rumano_mancuernas', 'peso_muerto_barra', 'peso_muerto_sumo_barra', 'peso_muerto_smith'],
+  peso_muerto: ['peso_muerto_rumano_barra', 'peso_muerto_rumano_smith', 'peso_muerto_rumano_mancuernas', 'peso_muerto_barra', 'peso_muerto_sumo_barra', 'peso_muerto_smith', 'peso_muerto_rumano_palancas', 'peso_muerto_palancas'],
   patada: ['patada_gluteo_maquina', 'patada_gluteo_polea', 'patada_gluteo_suelo'],
   abductores: ['abductora', 'abductor_de_pie', 'abduccion_polea', 'caminata_lateral_banda'],
   sentadilla_libre: ['sentadilla_barra', 'sentadilla_mancuernas', 'sentadilla_goblet', 'sentadilla_cajon_barra', 'sentadilla_frontal_barra', 'sentadilla_smith', 'sentadilla_zercher', 'sentadilla_corporal'],

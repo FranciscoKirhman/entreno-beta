@@ -13,6 +13,7 @@
 // Y si ya pasó, Hoy ofrece traer de vuelta las series que quedaron fuera (seriesFuera y rescatarSeriesFuera).
 import { borradorSesion, CLAVES_SESION } from './sesion-borrador.js';
 import { retiradosAlCambiar } from './series-retiradas.js';
+import { esAparte, guardadaEnDia, aparteConPlan } from './dia-aparte.js';
 import { descansoTipico } from './descanso-ejercicio.js';
 import { grupos, soltar, vueltas } from './superseries.js';
 
@@ -45,6 +46,7 @@ export const conDatos = (estado, fecha, id) => {
  */
 export function juntarDia(diaNuevo, diaLocal, estado, fecha) {
   if (!diaLocal) return structuredClone(diaNuevo);
+  if (esAparte(diaLocal)) return aparteConPlan(diaLocal, diaNuevo); // la sesión libre sigue abierta y guarda lo que toca
   if (!diaNuevo) return structuredClone(diaLocal);
   const datos = e => Boolean(e.ejercicio_id) && conDatos(estado, fecha, e.ejercicio_id);
   const nuevos = diaNuevo.ejercicios || [], locales = diaLocal.ejercicios || [];
@@ -59,7 +61,7 @@ export function juntarDia(diaNuevo, diaLocal, estado, fecha) {
 }
 
 /** Las fechas con datos tuyos en alguna serie y sin una sesión guardada ese día. */
-const fechasConDatos = estado => Object.keys(estado.registro || {}).filter(f => !(estado.sesiones || []).some(s => s.fecha === f && !s.origen)
+const fechasConDatos = estado => Object.keys(estado.registro || {}).filter(f => !guardadaEnDia(estado, f)
   && Object.keys(estado.registro[f] || {}).some(id => conDatos(estado, f, id)));
 
 /**
@@ -72,7 +74,9 @@ export function planAlSincronizar(planNuevo, estado) {
   let plan = planNuevo;
   const juntados = [];
   if (planNuevo?.dias && estado.plan?.dias) {
-    for (const f of fechasConDatos(estado)) {
+    // Una sesión aparte abierta sigue abierta aunque todavía no tenga nada anotado (nucleo/dia-aparte.js).
+    const abiertas = estado.plan.dias.filter(esAparte).map(d => d.fecha);
+    for (const f of new Set([...fechasConDatos(estado), ...abiertas])) {
       const local = estado.plan.dias.find(d => d.fecha === f), nuevo = planNuevo.dias.find(d => d.fecha === f);
       if (!local) continue;
       const dia = juntarDia(nuevo, local, estado, f);
@@ -91,7 +95,7 @@ export function planAlSincronizar(planNuevo, estado) {
  * devuelve si la puso.
  */
 export function reponerSesionEnCurso(estado, enCurso) {
-  if (!enCurso || (estado.sesiones || []).some(s => s.fecha === enCurso.fecha && !s.origen)) return false;
+  if (!enCurso || (!esAparte(enCurso.dia) && guardadaEnDia(estado, enCurso.fecha))) return false;
   for (const k of CLAVES_SESION) if (enCurso.datos[k] != null) (estado[k] ||= {})[enCurso.fecha] = structuredClone(enCurso.datos[k]);
   if (enCurso.dia) estado.plan = conDia(estado.plan, juntarDia(estado.plan?.dias?.find(d => d.fecha === enCurso.fecha), enCurso.dia, estado, enCurso.fecha));
   return true;

@@ -1,6 +1,7 @@
+import { esDelDia } from './dia-aparte.js';
 /** Una serie anotada es progreso parcial; solo guardar la sesión la termina. */
 export function estadoSesion(fecha, sesiones = [], registro = {}) {
-  if (sesiones.some(s => s.fecha === fecha && !s.origen && s.finalizada !== false)) return 'terminada';
+  if (sesiones.some(s => s.fecha === fecha && esDelDia(s) && s.finalizada !== false)) return 'terminada';
   if (Object.values(registro[fecha] || {}).some(l => Array.isArray(l) && l.some(x => x?.hecho))) return 'en_curso';
   return 'pendiente';
 }

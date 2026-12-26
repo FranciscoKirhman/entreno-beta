@@ -27,6 +27,7 @@ import { anotarReemplazo } from '../nucleo/reemplazos-fijos.js';
 import { anotarOrden } from '../nucleo/orden-fijo.js';
 import { firmaAlPreferir, respuestasSubidas } from '../nucleo/respuestas-cuenta.js';
 import { FALTA_CHAT, faltaSenal } from '../nucleo/estado-cuenta.js';
+import { seguirAparte, soloAparte } from '../nucleo/dia-aparte.js';
 import { tocaAvisoGuardado, textoAvisoGuardado, ESPERA_AVISO_GUARDADO_MS } from '../nucleo/aviso-guardado.js';
 
 // La portada de la versión de prueba ya pidió estos archivos (herramientas/beta.mjs, precargas): se usa esa respuesta.
@@ -478,7 +479,9 @@ export async function cambiarPlan(plan, mensaje, nube) {
     for (const fn of alGuardarPlanCuenta) fn({ bloqueado: aviso });
     return aviso;
   }
-  const remoto = nube?.conectado() && !plan.libre;
+  seguirAparte(E.plan, plan); // con una sesión libre abierta, mover el día mueve lo que tocaba
+  // Lo de una sesión libre abierta queda en este teléfono: en la cuenta sigue lo que tocaba ese día (nucleo/dia-aparte.js).
+  const remoto = nube?.conectado() && !plan.libre && (E.planPendiente || !soloAparte(E.plan, plan));
   // La base de este cambio: el plan de la cuenta que el teléfono tenía antes de tocarlo. Con un cambio todavía sin
   // subir, la base sigue siendo la de ese primer cambio (nucleo/base-plan.js).
   if (!E.planPendiente && E.plan?.id) E.planBase = E.plan.id;

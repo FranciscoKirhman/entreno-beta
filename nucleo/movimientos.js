@@ -25,7 +25,7 @@ export const FAMILIAS = Object.freeze([
   ['pullover_polea', 'pullover_maquina'],
   ['encogimientos', 'encogimientos_barra', 'encogimientos_maquina'],
   ['hip_thrust_maquina', 'hip_thrust_de_pie_maquina'],
-  ['zancadas_mancuernas', 'zancadas_atras_mancuernas', 'zancadas_atras_smith', 'zancadas_caminando'],
+  ['zancadas_mancuernas', 'zancadas_atras_mancuernas', 'zancadas_atras_smith', 'zancadas_caminando', 'zancadas_palancas'],
   ['press_banca_smith', 'press_banca_barra'],
   ['press_inclinado_smith', 'press_inclinado_barra'],
   ['dominadas_escapulares', 'dominadas_escapulares_asistidas', 'jalon_escapular'],

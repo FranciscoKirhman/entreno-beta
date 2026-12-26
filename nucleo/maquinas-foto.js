@@ -14,7 +14,8 @@ const ZONAS = [
   ['Abdomen', ['core']],
 ];
 /** Smith, poleas, dominadas asistidas, paralelas: sirven para varios músculos y se buscan aparte. */
-const deVarias = (m, musculos) => new Set(musculos).size >= (m.carga === 'polea' ? 2 : 3);
+const deVarias = (m, musculos) => new Set(musculos).size >= (m.carga === 'polea' ? 2 : 3)
+  && new Set(musculos.map(x => ZONAS.findIndex(([, ms]) => ms.includes(x)))).size > 1; // femoral, glúteo y cuádriceps son una sola zona
 
 /**
  * @param maquinas de contenido/maquinas.json

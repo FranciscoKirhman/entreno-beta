@@ -3,6 +3,7 @@
 // tiene, no pasa nada. El navegador la suelta al salir de la app, por eso se vuelve a pedir al volver.
 import { E, hoy } from './comun.js';
 import { fechaSesionActiva } from '../nucleo/sesion-activa.js';
+import { guardadaEnDia } from '../nucleo/dia-aparte.js';
 
 let bloqueo = null;
 let querer = false;
@@ -13,7 +14,7 @@ export const encendidaDisponible = () => 'wakeLock' in navigator;
 export function sesionEnCurso() {
   const f = fechaSesionActiva(E, hoy());
   const marcada = Object.values(E.registro[f] || {}).some(filas => (filas || []).some(x => x?.hecho));
-  return (marcada || Boolean(E.inicioSesion?.[f])) && !E.sesiones.some(s => s.fecha === f && !s.origen);
+  return (marcada || Boolean(E.inicioSesion?.[f])) && !guardadaEnDia(E, f);
 }
 
 async function pedir() {

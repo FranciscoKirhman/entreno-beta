@@ -24,6 +24,7 @@ import { sumarDias as sumar } from '../nucleo/agenda.js';
 import { constanciaEntreno } from '../nucleo/constancia.js';
 import { recordsPorSesion } from '../nucleo/records.js';
 import { normalizar } from '../nucleo/catalogo.js';
+import { guardadaEnDia } from '../nucleo/dia-aparte.js';
 import { ritmoDe, textoRitmo } from './progreso-ejercicio.js';
 import { miniatura } from './imagenes.js';
 import { icono } from './iconos.js';
@@ -44,7 +45,7 @@ function historial() {
   const out = E.sesiones.map(s => ({ id: s.id, fecha: s.fecha, titulo: s.titulo, origen: s.origen, comentario: s.comentario, duracion_min: s.duracion_min, hora: s.hora,
     series: (s.series || []).map(x => ({ ejercicio_id: x.ejercicio_id, nombre: x.ejercicio_nombre || nombreEj(x.ejercicio_id), carga_kg: x.carga_kg, reps: x.reps ?? x.duracion_seg, tipo: x.tipo, asistido: esAsistido(indice.porId.get(x.ejercicio_id)), distancia_m: x.distancia_m, duracion_seg: x.duracion_seg })) }));
   for (const [fecha, porEj] of Object.entries(E.registro)) {
-    if (E.sesiones.some(s => s.fecha === fecha && !s.origen)) continue;
+    if (guardadaEnDia(E, fecha)) continue;
     const series = Object.entries(porEj || {}).flatMap(([id, l]) => (l || []).filter(x => x?.hecho)
       .map(x => ({ ejercicio_id: id, nombre: nombreEj(id), carga_kg: x.kg ?? null, reps: x.reps ?? null, tipo: tipoParaGuardar(x) })));
     if (series.length) out.push({ fecha, titulo: (E.plan && sesionDe(E.plan, fecha)?.foco) || 'Sesión', sinTerminar: true, series });

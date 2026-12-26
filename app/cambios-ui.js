@@ -10,6 +10,7 @@ import { responder, aplicarOpcion, PREGUNTAS_CUIDADO, SIGUE_A_TU_PROFESIONAL } f
 import { abrirHoja, pasoHoja } from './hoja.js';
 import { cambiarConDeshacer, ofrecerDeshacer } from './deshacer-ui.js';
 import { icono } from './iconos.js';
+import { esAparte, cerrarAparte, planificadoDe } from '../nucleo/dia-aparte.js';
 import { soltarSesion } from '../nucleo/arrastre-semana.js';
 import { cambiarFirmeza } from '../nucleo/sesion-opcional.js';
 import { srcMiniatura } from './imagenes.js';
@@ -20,6 +21,7 @@ import { macroActual, historialReciente } from './temporada.js';
 import { ritmoHoy } from './ritmo.js';
 import { sesionesDelReparto, hoyConSesion } from '../nucleo/sesion-del-reparto.js';
 import { ladoPrioritario, recuperable } from '../nucleo/semana-balance.js';
+import { textoCambio } from '../nucleo/sesion-elegida.js';
 
 const iconoDe = a => (a.tipo === 'confirmar' ? ['visto', 'confirmar'] : a.tipo === 'nada' ? ['cerrar', 'nada'] : ['flecha', '']);
 
@@ -119,6 +121,8 @@ export async function deshacerCambioDeHoy(alCambiar) {
   const copia = E.cambiosPlan?.[0];
   if (!copia || copia.cuando !== cambioDeHoy?.cuando) return;
   cambioDeHoy = null;
+  // Una sesión libre abierta se deshace entera, con lo suyo: el día queda como estaba (nucleo/dia-aparte.js).
+  if (esAparte(sesionDe(E.plan, hoy())) && !esAparte(sesionDe(copia.plan, hoy()))) { cerrarAparte(E, hoy()); guardar(); return alCambiar?.(); }
   const aviso = await cambiarPlan(structuredClone(copia.plan), null, nube);
   if (aviso) avisar(aviso);
   alCambiar?.();
@@ -163,21 +167,29 @@ export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } =
 }
 
 /**
- * La semana real ya cubrió lo de hoy y falta otra cosa (nucleo/semana-balance.js): un toque hace hoy la que falta,
- * intercambiando los días, con Deshacer en Entrenar como al hacer hoy otra sesión (26 de diciembre de 2026).
+ * La sesión de hoy la puso la persona (la movió, la cambió o la eligió) hoy mismo o en los últimos días: Entrenar no le
+ * recomienda otra. Se lee de las copias que cambiarPlan deja para deshacer (las últimas tres). Una copia hecha con una
+ * sesión libre abierta cuenta por lo que tocaba ese día: abrirla y cerrarla no es elegir otra sesión.
  */
-export async function hacerHoyLoQueFalta(p, { alCambiar } = {}) {
-  const f = hoy(), actual = sesionDe(E.plan, f);
-  const r = aplicarOpcion({ tipo: 'confirmar', accion: p.accion }, ctxNucleo());
-  if (!r.plan) { avisar(r.texto); return; }
-  const guardado = cambiarPlan(r.plan, r.texto, nube);
-  if (E.plan === r.plan) {
-    E.mensaje = null;
-    cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto: `${mayuscula(nombreSimple(actual?.foco || p.de))} pasó al ${fechaEnPalabras(p.fecha)}.` };
-    alCambiar?.();
-  }
-  const aviso = await guardado;
-  if (aviso) { avisar(aviso); alCambiar?.(); }
+export function puestaPorLaPersona(f) {
+  const loQueTocaba = d => (esAparte(d) ? planificadoDe(d) : d), ahora_ = loQueTocaba(sesionDe(E.plan, f))?.foco;
+  return Boolean(ahora_) && (E.cambiosPlan || []).some(c => c.mensaje !== 'Antes de rehacer el plan' && String(c.cuando || '') >= sumarDias(f, -3)
+    && c.plan?.inicio === E.plan.inicio && loQueTocaba(sesionDe(c.plan, f))?.foco !== ahora_);
+}
+
+/**
+ * Deja en el plan la opción marcada en Entrenar (nucleo/sesion-elegida.js), con Deshacer ahí mismo como al hacer hoy
+ * otra sesión. El teléfono cambia al tiro; la cuenta confirma después y, si no la acepta, se avisa.
+ * @returns true si el plan del teléfono quedó con esa sesión hoy
+ */
+export function ponerSesionElegida(opcion) {
+  const f = hoy(), texto = textoCambio(opcion, sesionDe(E.plan, f), f);
+  const guardado = cambiarPlan(opcion.plan, `Hoy: ${opcion.foco}. ${texto}`, nube);
+  guardado.then(aviso => { if (aviso) avisar(aviso); });
+  if (E.plan !== opcion.plan) return false;
+  E.mensaje = null;
+  cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto };
+  return true;
 }
 
 /**

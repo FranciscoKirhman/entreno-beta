@@ -9,6 +9,7 @@
 import { SERIES_SESION } from './fatiga-sesion.js';
 import { repetidosDelDia } from './movimientos.js';
 import { queCede, quedoPesado } from './bajo-rango.js';
+import { rangoPedido } from './proximo-peso.js';
 
 export const SEGUNDOS_PARA_ACEPTAR = 10;
 const TRABAJO = new Set(['normal', 'fallo']);
@@ -74,10 +75,13 @@ export function leerNota(texto) {
  *                  (nucleo/cambio-por-nota.js: "Va a ser incline level row"), o null
  * @param o.fase    la fase del bloque: en semanas de subir cargas, un ejercicio grande que queda apenas bajo el rango con la
  *                  reserva pedida sigue con su peso (nucleo/bajo-rango.js)
+ * @param o.proximo (ejercicio_id) => {kg, consejo, deAjuste}: el peso que la tabla muestra para la serie que sigue, el
+ *                  consejo de la última hecha como si quedara otra (nucleo/series.js), y si ese peso ya es de un ajuste.
+ *                  Con esto los ajustes usan ese mismo peso y no uno propio; sin esto (null) lo sacan de lo levantado.
  * @returns {{propuestas: object[], hechas: {[musculo]: number}}}
  *   propuesta: {id, tipo, ejercicio_id, nombre, accion (lo que va a hacer), hecho (lo que hizo), motivo, cambio}
  */
-export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = null, disponibles = null, prioridad = [], candidato = null, alternativa = null, incrementoDe = () => 2.5, restoMin = 0, cambioPorNota = null, fase = null } = {}) {
+export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = null, disponibles = null, prioridad = [], candidato = null, alternativa = null, incrementoDe = () => 2.5, restoMin = 0, cambioPorNota = null, fase = null, proximo = null } = {}) {
   const ejs = dia?.ejercicios || [];
   const filas = e => registro[e.ejercicio_id] || [];
   const hechasDe = e => filas(e).filter(s => s?.hecho && deTrabajo(s));
@@ -130,6 +134,11 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
     if (!cuenta(ej) || (e.unidad || 'reps') !== 'reps') return;
     const h = hechasDe(e), quedan = faltan(e), nombre = ej.nombre, inc = incrementoDe(ej) || 2.5;
     const base = { ejercicio_id: e.ejercicio_id, nombre };
+    // El peso de la tabla para la serie que sigue. Las notas parten de lo recién levantado (o del último ajuste), no del
+    // peso con que partió el plan, y nunca van en contra de lo que ya aconsejó la última serie.
+    const sigue = proximo?.(e.ejercicio_id) || null, consejo = h.length ? sigue?.consejo || null : null;
+    const tabla = Number(sigue?.kg) || null, levantado = Number(h.at(-1)?.kg) || null;
+    const desdeKg = sigue ? (sigue.deAjuste ? tabla : levantado ?? tabla) : Number(e.carga_kg) || null;
 
     // La nota dice que se hace otro ejercicio ("Va a ser incline level row"): se cambia, y lo ya anotado pasa con él,
     // porque se hizo en ese otro (Francisco, 1 de diciembre de 2026). Va antes que todo lo demás de la nota.
@@ -151,13 +160,13 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
       }
       if (nota === 'dolor_fuerte' && quedan) return poner({ ...base, id, tipo: 'quitar_series', series: h.length, accion: quedan === 1 ? 'quitar la serie que queda' : `quitar las ${quedan} que quedan`, hecho: quedan === 1 ? 'Quité la serie que quedaba' : `Quité las ${quedan} que quedaban`, motivo: 'anotaste que duele bastante; si sigue, cuéntaselo al coach' });
       // El peso al que va, no "un escalón": así se lee sin hacer la cuenta (28 de octubre de 2026).
-      if ((nota === 'molestia' || nota === 'pesado') && quedan && e.carga_kg) {
-        const f = nota === 'molestia' ? 0.9 : 0.95, nuevo = bajarA(Number(e.carga_kg), f, inc);
+      if ((nota === 'molestia' || nota === 'pesado') && quedan && desdeKg) {
+        const f = nota === 'molestia' ? 0.9 : 0.95, nuevo = Math.min(bajarA(desdeKg, f, inc), tabla ?? Infinity);
         return poner({ ...base, id, tipo: 'ajustar', carga_kg: nuevo, rir: Math.min(4, (e.rir ?? 2) + (nota === 'molestia' ? 1 : 0)),
           accion: `bajar a ${kgTexto(nuevo)} lo que queda`, hecho: `Bajé a ${kgTexto(nuevo)} lo que queda`, motivo: nota === 'molestia' ? 'anotaste una molestia: más liviano y con una de reserva más' : 'anotaste que te está costando' });
       }
-      if (nota === 'facil' && quedan && e.carga_kg) {
-        const nuevo = Number(e.carga_kg) + inc;
+      if (nota === 'facil' && quedan && desdeKg) {
+        const nuevo = Math.max(desdeKg + inc, tabla ?? 0);
         return poner({ ...base, id, tipo: 'ajustar', carga_kg: nuevo, accion: `subir a ${kgTexto(nuevo)} lo que queda`, hecho: `Subí a ${kgTexto(nuevo)} lo que queda`, motivo: 'anotaste que está fácil' });
       }
     }
@@ -168,6 +177,8 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
     const alFallo = ult.length === 2 && ult.every(s => e.rir >= 1 && reservaDe(s) != null && reservaDe(s) <= 0);
     // Bajo el rango pero sin llegar al fallo, y con dos o más series por hacer: el peso quedó alto. Se baja cerca de
     // un 10% y se sigue, en vez de perder las series que quedan (revisión del 11 de noviembre de 2026).
+    // Con el esfuerzo anotado ya lo dijo el consejo de la última serie, y su peso está en la tabla: no hay otro que poner.
+    if (quedan >= 2 && bajo && !alFallo && consejo && reservaDe(h.at(-1)) != null) return;
     if (quedan >= 2 && bajo && !alFallo && e.carga_kg && bajarA(Number(e.carga_kg), 0.9, inc) < Number(e.carga_kg)) {
       const nuevo = bajarA(Number(e.carga_kg), 0.9, inc);
       return poner({ ...base, id: `bajar-peso:${e.ejercicio_id}`, tipo: 'ajustar', carga_kg: nuevo, accion: `bajar a ${kgTexto(nuevo)} lo que queda`, hecho: `Bajé a ${kgTexto(nuevo)} lo que queda`,
@@ -203,16 +214,19 @@ export function sesionViva(dia, registro = {}, { notas = {}, porId, minutos = nu
     // aviso previo (por ejemplo, con las series marcadas juntas), se propone igual.
     const faciles = h.length >= 1 && h.every(s => (reservaDe(s) != null && reservaDe(s) >= (e.rir ?? 2) + 1.5) || (Number(s.reps) > (e.reps_max || 99) && (reservaDe(s) ?? e.rir) >= (e.rir ?? 2)));
     const antesDeLaUltima = quedan === 1 && h.length >= 1;
-    if (((!quedan && h.length >= 2) || antesDeLaUltima) && faciles && !lleno(ej, MUCHO) && e.series < 6) {
-      const kg = Number(h.at(-1).kg), sube = kg > 0 ? kg + inc : null;
+    // El peso es el del consejo de la última serie. Si ese consejo no es subir (técnica primero, descarga), tampoco se
+    // agrega una serie "porque te sobró".
+    if (((!quedan && h.length >= 2) || antesDeLaUltima) && faciles && !lleno(ej, MUCHO) && e.series < 6 && (!consejo || consejo.tipo === 'subir')) {
+      const kg = Number(h.at(-1).kg), sube = consejo ? consejo.kg ?? null : kg > 0 ? kg + inc : null;
+      const rango = sube ? rangoPedido(consejo) : null, para = rango ? ` para ${rango} repeticiones` : '';
       const sobro = h.length === 1 ? 'la primera serie' : `las ${h.length} series`;
       if (antesDeLaUltima) {
         poner({ ...base, id: `agregar-serie:${e.ejercicio_id}`, tipo: 'agregar_serie', carga_kg: sube, antes_de_la_ultima: true,
-          accion: `agregar una serie más${sube ? ` y hacer lo que queda con ${kgTexto(sube)}` : ''}`, hecho: `Agregué una serie más${sube ? ` y subí a ${kgTexto(sube)} lo que queda` : ''}`,
+          accion: `agregar una serie más${sube ? ` y hacer lo que queda con ${kgTexto(sube)}${para}` : ''}`, hecho: `Agregué una serie más${sube ? ` y subí a ${kgTexto(sube)} lo que queda` : ''}`,
           motivo: `te sobró en ${sobro}: quedan 2 series, no te vayas de la máquina` });
       } else {
         poner({ ...base, id: `agregar-serie:${e.ejercicio_id}`, tipo: 'agregar_serie', carga_kg: sube,
-          accion: `agregar una serie más${sube ? ` con ${kgTexto(sube)}` : ''}`, hecho: `Agregué una serie más${sube ? ` con ${kgTexto(sube)}` : ''}`, motivo: `te sobró en ${sobro}` });
+          accion: `agregar una serie más${sube ? ` con ${kgTexto(sube)}${para}` : ''}`, hecho: `Agregué una serie más${sube ? ` con ${kgTexto(sube)}` : ''}`, motivo: `te sobró en ${sobro}` });
       }
     }
   });

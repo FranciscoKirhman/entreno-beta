@@ -39,6 +39,7 @@ import { sinGuiones } from '../nucleo/sin-guiones.js';
 import { etiquetarMensaje, historialParaTema, temasDe } from '../nucleo/tema-chat.js';
 import { prepararDictado, dictadoDisponible } from './dictado.js';
 import { paraIADictado } from '../nucleo/dictado.js';
+import { esDelDia } from '../nucleo/dia-aparte.js';
 // Propuestas recién aceptadas: la próxima vez que se pintan, su visto se dibuja (una sola vez).
 const aplicadasRecien = new WeakSet();
 // La respuesta que acaba de llegar aparece subiendo un poco y aclarándose, una sola vez (coach.css, .llega).
@@ -432,7 +433,7 @@ function holaHtml() {
   // Una sesión abierta (también la de ayer, pasada la medianoche) manda sobre lo que diga el calendario.
   const abierta = conPlan && sesionEnCurso() ? sesionDe(E.plan, fechaSesionActiva(E, hoy())) : null;
   const dia = abierta || (conPlan ? sesionDe(E.plan, hoy()) : null), proxima = conPlan && !dia ? E.plan.dias.find(d => d.fecha > hoy()) : null;
-  const registrada = Boolean(dia) && E.sesiones.some(s => s.fecha === dia.fecha && !s.origen);
+  const registrada = Boolean(dia) && E.sesiones.some(s => s.fecha === dia.fecha && esDelDia(s));
   const linea = !E.plan ? 'Cuéntame qué quieres entrenar. Para armar tu primer plan, completa tu edad y acepta los términos en tu perfil.'
     : !conPlan ? 'Revisa las indicaciones de tu perfil antes de armar un plan.'
     : abierta ? `Tienes ${abierta.foco} en curso.`
