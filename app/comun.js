@@ -20,6 +20,7 @@ import { revisarTrasladoCuenta } from '../nucleo/consentimiento-nube.js';
 import { corregirHistorial } from '../nucleo/corregir-historial.js';
 import { EXTRA_A_CATALOGO, EXTRA_ASISTIDOS } from '../nucleo/extras.js';
 import { compactarChat } from '../nucleo/compactar-chat.js';
+import { filasAlCambiarPlan } from '../nucleo/tiempo-sesion.js';
 import { retiradosAlCambiar } from '../nucleo/series-retiradas.js';
 import { baseParaGuardar } from '../nucleo/base-plan.js';
 import { anotarReemplazo } from '../nucleo/reemplazos-fijos.js';
@@ -433,7 +434,7 @@ function fechasConEntreno() {
   return [...new Set([...enRegistro, ...marcadas, ...(E.sesiones || []).map(x => x.fecha).filter(Boolean)])];
 }
 export const ctxNucleo = () => ({
-  plan: E.plan, hoy: hoy(), respuestas: R(), derivados: D(), indice, evidencia: EVIDENCIA, consentimientos: E.consentimientos, indicaciones: E.indicaciones,
+  plan: E.plan, hoy: hoy(), respuestas: R(), derivados: D(), indice, evidencia: EVIDENCIA, consentimientos: E.consentimientos, indicaciones: E.indicaciones, registro: E.registro,
   hechas: hechasDelPlan(),
   // Para las pausas (nucleo/pausas.js): cualquier día entrenado cuenta, también lo marcado como hecho sin anotar.
   entrenadas: fechasConEntreno(),
@@ -493,6 +494,7 @@ export async function cambiarPlan(plan, mensaje, nube) {
   const anterior = E.plan;
   // Un ejercicio que sale de la sesión en curso (reemplazado, ajustado) conserva sus series hechas para guardarlas.
   if (Object.keys(E.registro || {}).length) E.retirados = retiradosAlCambiar(anterior, plan, { registro: E.registro, sesiones: E.sesiones, retirados: E.retirados || {} });
+  filasAlCambiarPlan(anterior, plan, E.registro, E.filas);
   E.plan = plan; E.mensaje = mensaje || null; guardar();
   for (const fn of alCambiarPlan) fn(anterior, plan);
   // El plan libre (entrenar sin plan) queda en el teléfono; las sesiones sí se sincronizan.
@@ -552,8 +554,77 @@ export const alAvisar = new Set();
 let abrirAvisos = null;
 /** La campanita entrega cómo abrirse en un aviso: tocar el aviso flotante lo abre ahí, con el texto completo. */
 export const configurarAvisos = fn => { abrirAvisos = fn; };
+// Las barras de abajo sobre las que se para un aviso, para no tapar "Seguir", "Deshacer" ni los botones de la sesión.
+const BARRAS_ABAJO = '.nav-inferior, #mini-sesion, #coach-redaccion, .acciones-sesion, .acc-pasos, .ts-barra, .pie-rapido, #barra-pausa, #barra-deshacer, #descanso.visible:not(.grande)';
+
+/** Deja el aviso abajo, sobre lo que haya ahí (una barra o una hoja), así no tapa títulos ni "Cancelar". Con el teclado
+ *  abierto o el descanso a pantalla completa va arriba. Devuelve false si una hoja alta no le deja lugar. */
+function ubicarAviso(el) {
+  const alto = window.innerHeight, arriba = () => { el.style.top = 'calc(env(safe-area-inset-top,0px) + 8px)'; el.style.bottom = 'auto'; };
+  el.style.top = el.style.bottom = '';
+  const hoja = document.querySelector('#hoja .hoja');
+  if (hoja) {
+    // Sobre la hoja; si Deshacer ya está ahí, sobre él.
+    const barra = document.querySelector('#barra-deshacer.visible');
+    const base = hoja.offsetHeight + (barra && barra !== el && barra.style.visibility !== 'hidden' ? barra.offsetHeight + 8 : 0);
+    if (alto - base < el.offsetHeight + 60) { arriba(); return false; }
+    el.style.bottom = `${base + 8}px`;
+    return true;
+  }
+  if ((window.visualViewport?.height ?? alto) < alto - 120 || document.querySelector('#descanso.visible.grande')) { arriba(); return true; }
+  sobreLasBarras(el);
+  return true;
+}
+/** Sube `el` sobre las barras que haya abajo (el menú, la sesión minimizada, los botones de la sesión o Deshacer). */
+export function sobreLasBarras(el) {
+  const alto = window.innerHeight;
+  const topes = [...(document.querySelectorAll?.(BARRAS_ABAJO) || [])]
+    .filter(x => x !== el && getComputedStyle(x).visibility !== 'hidden')
+    .map(x => x.getBoundingClientRect()).filter(r => r.height && r.top < alto && r.bottom > alto - 220).map(r => r.top);
+  el.style.bottom = topes.length ? `${Math.round(alto - Math.min(...topes)) + 8}px` : '';
+}
+let enEspera = null; // el aviso que no cupo sobre una hoja alta: sale al cerrarla
+let vigia = null;
+/** Lo de abajo cambia solo (otra pantalla, la sesión que se minimiza, el descanso, una hoja): el aviso y Deshacer que
+ *  estén a la vista se vuelven a ubicar. */
+export function recolocar() {
+  const barra = document.getElementById('barra-deshacer'), el = document.getElementById('aviso-flotante');
+  const hayBarra = barra?.classList.contains('visible');
+  // Sin lugar sobre una hoja alta, Deshacer se esconde para no tapar sus botones, y vuelve si queda espacio.
+  if (hayBarra) { barra.style.visibility = ''; if (!ubicarAviso(barra)) barra.style.visibility = 'hidden'; }
+  const hayAviso = el?.classList.contains('visible');
+  if (hayAviso && !ubicarAviso(el) && !el.classList.contains('ojo')) {
+    enEspera = { texto: el.firstChild.textContent };
+    el.classList.remove('visible'); clearTimeout(relojAviso);
+  }
+  if (!hayBarra && !hayAviso) { clearInterval(vigia); vigia = null; }
+}
+/** Mira lo de abajo mientras haya algo a la vista, y deja de mirar cuando no queda nada. */
+export function vigilarAbajo() { vigia ||= globalThis.setInterval?.(recolocar, 150) ?? null; }
+if (typeof document !== 'undefined') {
+  document.addEventListener?.('cambio-abajo', recolocar);
+  document.addEventListener?.('hoja-cerrada', () => {
+    const e = enEspera;
+    if (!e || document.getElementById('hoja')) return;
+    enEspera = null;
+    mostrarAviso(document.getElementById('aviso-flotante'), e.texto);
+  });
+}
+
+function mostrarAviso(el, texto) {
+  cancelAnimationFrame(marcoAviso);
+  clearTimeout(relojAviso);
+  marcoAviso = requestAnimationFrame(() => {
+    // Con una hoja que llena la pantalla, lo que salió bien espera a que se cierre; lo que no resultó se ve al tiro.
+    if (!ubicarAviso(el) && !el.classList.contains('ojo')) { enEspera = { texto }; el.classList.remove('visible'); return; }
+    el.classList.add('visible');
+    relojAviso = setTimeout(() => el.classList.remove('visible'), duracionAviso(texto));
+    vigilarAbajo();
+  });
+}
+
 /**
- * Aviso arriba, como una notificación del teléfono: se ve desde cualquier parte de la página, se va solo en 4 a 6,5
+ * Aviso abajo, sobre la barra: se ve desde cualquier parte de la página, se va solo en 4 a 6,5
  * segundos y, al tocarlo, se abre en Avisos con el texto completo. Lo que no resultó lleva el punto naranjo, no el
  * verde (Francisco, 5 de noviembre de 2026).
  */
@@ -576,10 +647,8 @@ export function avisar(texto, tipo = /no se pudo|no pude|no se activ|no lo acept
   el.innerHTML = `<span class="aviso-texto"></span><span class="aviso-ver" aria-hidden="true">›</span><i class="aviso-resta" aria-hidden="true" style="--dur:${duracionAviso(texto)}ms"></i>`;
   el.firstChild.textContent = texto;
   for (const fn of alAvisar) { try { fn({ texto, tipo, cuando }); } catch { /* el aviso se ve igual */ } }
-  cancelAnimationFrame(marcoAviso);
-  marcoAviso = requestAnimationFrame(() => el.classList.add('visible'));
-  clearTimeout(relojAviso);
-  relojAviso = setTimeout(() => el.classList.remove('visible'), duracionAviso(texto));
+  enEspera = null;
+  mostrarAviso(el, texto);
 }
 /** Muestra una sola vez el mensaje que dejó la última acción (E.mensaje). */
 export function mostrarMensaje() {

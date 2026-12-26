@@ -177,7 +177,7 @@ p,li{text-wrap:pretty}
 #aviso-flotante .aviso-resta{position:absolute;left:0;bottom:0;width:100%;height:2px;background:var(--good);opacity:0;transform-origin:left;pointer-events:none}
 #aviso-flotante.ojo .aviso-resta{background:var(--warning)}
 @media (prefers-reduced-motion:no-preference){
-  #aviso-flotante{transform:translateY(calc(-100% - 20px));transition:opacity .15s,transform .25s ease-in}
+  #aviso-flotante{transform:translateY(24px);transition:opacity .15s,transform .25s ease-in}
   #aviso-flotante.visible{transform:none;transition:opacity .15s,transform .45s cubic-bezier(.22,1.3,.36,1)}
   #aviso-flotante.visible .aviso-resta{opacity:.7;animation:aviso-resta var(--dur,4s) linear forwards}
   @keyframes aviso-resta{from{transform:scaleX(1)}to{transform:scaleX(0)}}

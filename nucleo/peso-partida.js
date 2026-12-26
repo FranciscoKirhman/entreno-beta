@@ -91,3 +91,11 @@ export function textoPartida(p, formato = kg => `${String(kg).replace('.', ',')}
       : `de tus series de ${p.de}, que es parecido`;
   return `Peso de partida ${formato(p.kg)}: sale ${que}. Tómalo como serie de prueba; la app ajusta la siguiente con lo que anotes.`;
 }
+
+/** Sin historial ni peso que sugerir: cómo elegir el primero, con las repeticiones y la reserva de ese ejercicio. */
+export function textoPrimeraVez(e) {
+  const rango = e.reps_max && e.reps_max !== e.reps_min ? `${e.reps_min} a ${e.reps_max}` : `${e.reps_min}`;
+  const rir = Number(e.rir) || 0;
+  const sobren = rir > 0 ? ` y te ${rir === 1 ? 'sobre' : 'sobren'} ${String(rir).replace('.', ',')}` : '';
+  return `Primera vez: parte con un peso con el que hagas ${rango} repeticiones${sobren}. Si te ${rir > 0 ? 'sobran más' : 'sobran'}, súbelo.`;
+}

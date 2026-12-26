@@ -111,7 +111,7 @@ function resumen(r, base, hechas, enCurso, delPlan = false, lleva = null) {
   if (!r.ejercicios.length && cardio && !enCurso) return `Hoy solo cardio: ${nombreCardio(r.cardio).toLowerCase()} ${cardio} minutos, sin pesas. Unos ${r.minutos} minutos.`;
   const partes = [`${ejercicios} ejercicio${ejercicios === 1 ? '' : 's'}`, `${series} serie${series === 1 ? '' : 's'}${series !== antes ? ` (el plan trae ${antes})` : ''}`];
   if (r.cardio !== base.cardio) partes.push(cardio ? `cardio de ${cardio} min` : 'sin cardio');
-  const fuera = r.quitados.length ? ` Hoy no van: ${r.quitados.map(nombre).join(', ')}.` : '';
+  const fuera = r.quitados.length ? ` Hoy no ${r.quitados.length === 1 ? 'va' : 'van'}: ${r.quitados.map(nombre).join(', ')}.` : '';
   const juntas = r.superseries?.length ? ` En superserie: ${r.superseries.map(ids => ids.map(nombre).join(' con ')).join(', ')}.` : '';
   const suma = r.agregados?.length ? ` Suma, como opcional: ${r.agregados.map(nombre).join(', ')}.` : '';
   // Aunque se pidan tres horas, la sesión crece hasta lo razonable (series por músculo y por sesión).
@@ -216,10 +216,16 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
   // Ejercicios que la persona eligió hacer (fijos) o sacó (fuera) en la lista de abajo: mandan sobre la sugerencia.
   const fijos = new Set(), fuera = new Set();
   const esPlan = n => n === redondear(mostrar(planMin)) && !sin && (cm == null || cm === cardioPlan) && !fijos.size && !fuera.size;
+  // Los minutos de lo ajustado se cuentan igual que en Hoy (con el estiramiento que tendrá esa sesión): antes la hoja y el
+  // aviso decían 35 y la pantalla 32 (auditoría, 26 de diciembre de 2026).
+  const comoEnHoy = r => {
+    const d = conEstiramiento({ ...dia, ejercicios: r.ejercicios, cardio: r.cardio }, f);
+    return { ...r, minutos: (enCurso ? minutosRestantes(d, hechas, cardioHecho, ritmo) : duracionReal(d, ritmo)) ?? r.minutos };
+  };
   const calcular = n => (esPlan(n) ? { ejercicios: structuredClone(base.ejercicios), cardio: base.cardio, minutos: planMin, quitados: [], agregados: [] }
-    : ajustarTiempo(desde(), { minutos: aRestantes(n), ...opciones, cardioMin: sin ? maxCardio(n) : cm == null ? null : Math.min(cm, maxCardio(n)), sinPesas: sin, fijos: [...fijos], fuera: [...fuera] }));
+    : comoEnHoy(ajustarTiempo(desde(), { minutos: aRestantes(n), ...opciones, cardioMin: sin ? maxCardio(n) : cm == null ? null : Math.min(cm, maxCardio(n)), sinPesas: sin, fijos: [...fijos], fuera: [...fuera] })));
   // Si la sesión no crece hasta lo pedido (el tope de lo razonable), el botón dice los minutos que de verdad tendrá.
-  const textoBoton = n => { if (esPlan(n)) return `Dejar la sesión del plan (unos ${mostrar(planMin)} min${enTotal()})`; const r = calcular(n); return r.tope && mostrar(r.minutos) < n - 5 ? `Ajustar: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo razonable para hoy` : `Ajustar a ${n} minutos${enTotal()}`; };
+  const textoBoton = n => { if (esPlan(n)) return `Dejar la sesión del plan (unos ${mostrar(planMin)} min${enTotal()})`; const r = calcular(n), m = mostrar(r.minutos); return r.tope && m < n - 5 ? `Ajustar: unos ${m} minutos${enTotal()}, lo razonable para hoy` : m === n ? `Ajustar a ${n} minutos${enTotal()}` : `Ajustar: unos ${m} minutos${enTotal()}`; };
   const textoCambio = () => (modo === 'total' ? `Llevas ${lleva} min · Ver tiempo restante` : 'Ver tiempo total');
   const cambio = enCurso ? `<button type="button" class="enlace tiempo-modo" data-tiempo-modo>${esc(textoCambio())}</button>` : '';
 
@@ -245,8 +251,10 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
     hoja.querySelector('.rueda-valor').setAttribute('d', arco(0, Math.max(0.01, gradosDe(v))));
     const [x, y] = punto(gradosDe(v));
     const p = hoja.querySelector('.rueda-perilla'); p.setAttribute('cx', x.toFixed(1)); p.setAttribute('cy', y.toFixed(1));
-    centro.querySelector('strong').textContent = v;
-    centro.setAttribute('aria-valuenow', v); centro.setAttribute('aria-valuetext', `${v} minutos`);
+    // En la marca del plan, el dial dice los mismos minutos que el botón y el resumen (la rueda va de 5 en 5).
+    const dicho = esPlan(v) ? mostrar(planMin) : v;
+    centro.querySelector('strong').textContent = dicho;
+    centro.setAttribute('aria-valuenow', v); centro.setAttribute('aria-valuetext', `${dicho} minutos`);
     boton.lastChild.textContent = textoBoton(v);
     const r = calcular(v);
     texto.textContent = resumen(r, base, hechas, enCurso, esPlan(v), total() ? lleva : null);
@@ -382,10 +390,13 @@ export function abrirTiempo({ volver = null, alCambiar, cambiar = null } = {}) {
 
   async function aplicar(minutos) {
     if (minutos === 'plan') { cm = null; sin = false; fijos.clear(); fuera.clear(); } // la sesión del plan trae su cardio y sus pesas
-    const r = minutos === 'plan' ? calcular(redondear(mostrar(planMin))) : ajustarTiempo(desde(), { minutos: minutos == null ? null : aRestantes(minutos), ...opciones,
-      cardioMin: sin ? maxCardio(minutos ?? v) : cm, sinPesas: sin, fijos: [...fijos], fuera: [...fuera] });
-    const mensaje = minutos === 'plan' ? 'Sesión de hoy de vuelta como venía en el plan.' : minutos == null ? `Sesión de hoy sin límite: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo más que rinde hoy.`
-      : r.tope && mostrar(r.minutos) < minutos - 5 ? `Sesión de hoy ajustada: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo razonable para hoy.` : `Sesión de hoy ajustada a ${minutos} minutos${enTotal()}.`;
+    const r = minutos === 'plan' ? calcular(redondear(mostrar(planMin))) : comoEnHoy(ajustarTiempo(desde(), { minutos: minutos == null ? null : aRestantes(minutos), ...opciones,
+      cardioMin: sin ? maxCardio(minutos ?? v) : cm, sinPesas: sin, fijos: [...fijos], fuera: [...fuera] }));
+    const n = r.quitados.length;
+    const salen = n ? ` Hoy no ${n === 1 ? 'va' : 'van'} ${n} de ${base.ejercicios.length} ejercicios.` : '';
+    const delPlan = `unos ${mostrar(planMin)} minutos${enTotal()}`;
+    const mensaje = minutos === 'plan' ? (ajustada ? `Sesión de hoy de vuelta como venía en el plan: ${delPlan}.` : `Tu sesión no cambió: es la del plan, ${delPlan}.`) : minutos == null ? `Sesión de hoy sin límite: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo más que rinde hoy.${salen}`
+      : r.tope && mostrar(r.minutos) < minutos - 5 ? `Sesión de hoy ajustada: unos ${mostrar(r.minutos)} minutos${enTotal()}, lo razonable para hoy.${salen}` : `Sesión de hoy ajustada a ${mostrar(r.minutos) === minutos ? '' : 'unos '}${mostrar(r.minutos)} minutos${enTotal()}.${salen}`;
     // Se guarda el total: lo que queda más lo que ya pasó.
     const guardado = minutos === 'plan' || minutos == null ? minutos : total() ? minutos : minutos + lleva;
     await guardarTiempo({ f, r, minutos: guardado, base, mensaje, alCambiar });

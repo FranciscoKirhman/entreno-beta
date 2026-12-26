@@ -13,7 +13,7 @@ import { e1rm } from './motor-plan.js';
 
 export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const LETRAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+const LETRAS = ['L', 'Ma', 'Mi', 'J', 'V', 'S', 'D'];
 const PRIORIDAD = ['peso', 'menos_ayuda', 'e1rm', 'reps_con_peso', 'reps_con_ayuda', 'reps', 'volumen', 'duracion'];
 const lunesDe = f => sumarDias(f, -((diaSemana(f) + 6) % 7));
 const finDeMes = mes => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -225,7 +225,7 @@ export function historiaSemana({ sesiones = [], plan = null, bienestar = {}, ind
       frase: descargaProx ? 'Menos series y más reserva: llegas con energía al bloque siguiente.' : `${plural(prox.length, 'sesión', 'sesiones')}. Vamos con todo.` });
   } else if (delPlan.length && !plan.libre && delPlan.every(d => d.fecha <= hasta)) {
     pantallas.push({ id: 'viene', forma: 'lista', tema: 'grafito', pose: 'calendario', etiqueta: 'Lo que viene', titulo: 'Tu bloque terminó', items: [],
-      frase: 'Arma el siguiente desde Entrenar: parte con los pesos que de verdad levantas.' });
+      frase: 'Arma el siguiente desde Plan: parte con los pesos que de verdad levantas.' });
   }
   pantallas.push({ id: 'cierre', forma: 'cierre', tema: 'naranjo', pose: 'celebra', etiqueta: 'Tu semana', titulo: 'Esa fue tu semana',
     frase: n >= Math.max(1, p) ? 'Nos vemos el lunes. Lo hiciste muy bien.' : 'Nos vemos el lunes. Cada semana se construye sobre la anterior.' });

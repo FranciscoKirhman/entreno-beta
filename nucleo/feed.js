@@ -3,6 +3,7 @@ import { porSesion } from './progreso-ejercicio.js';
 import { esDeTrabajoGuardada } from './registro.js';
 import { esAsistido } from './catalogo.js';
 import { sesionesPorRevisar } from './sin-registro.js';
+import { fechaSesionActiva } from './sesion-activa.js';
 import { preguntasCoach } from './preguntas-coach.js';
 import { sumarDias, diaSemana } from './agenda.js';
 import { tarjetaMedidasMes } from './medidas-mes.js';
@@ -17,7 +18,7 @@ const lista = xs => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', '
 const accionable = t => (t.tipo === 'pregunta' || t.tipo === 'falta' ? 0 : 1);
 
 /** Una identidad por hecho; las vistas pasan al historial. Las preguntas respondidas nunca vuelven al feed. */
-export function armarFeed({ sesiones = [], plan = null, indice, hoy, progresionSesion = {}, vivaHecho = {}, feedVistas = {}, respuestas = {}, marcas = {}, descansos = {}, notas = {}, saludFeed = {}, consentimientos = {} }) {
+export function armarFeed({ sesiones = [], plan = null, indice, hoy, progresionSesion = {}, vivaHecho = {}, feedVistas = {}, respuestas = {}, marcas = {}, descansos = {}, notas = {}, saludFeed = {}, consentimientos = {}, inicioSesion = {}, registro = {} }) {
   const tarjetas = [], asistidos = new Set(indice.ejercicios.filter(esAsistido).map(e => e.id));
   const ss = [...sesiones].filter(s => s.fecha <= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.hora || '').localeCompare(b.hora || ''));
   const records = recordsPorSesion(ss, { asistidos });
@@ -64,7 +65,8 @@ export function armarFeed({ sesiones = [], plan = null, indice, hoy, progresionS
   for (const [fecha, cambios] of Object.entries(vivaHecho).filter(([f]) => f <= hoy)) for (const [id, c] of Object.entries(cambios || {})) {
     tarjetas.push({ id: `viva:${fecha}:${id}`, tipo: 'cambio', fecha, cuando: c.t, titulo: 'Ajuste durante la sesión', texto: `${c.hecho || 'Sesión ajustada'}. ${c.motivo || ''}`, antes: c.antes, ahora: c.ahora });
   }
-  for (const d of sesionesPorRevisar(plan, ss, { hoy, marcas })) tarjetas.push({ id: `falta:${d.fecha}`, tipo: 'falta', fecha: d.fecha, titulo: `${d.foco} quedó sin registro`, texto: 'Revisa si la hiciste o elige cómo recuperarla.', accion: 'revisar' });
+  const abierta = fechaSesionActiva({ plan, sesiones: ss, inicioSesion, registro }, hoy);
+  for (const d of sesionesPorRevisar(plan, ss, { hoy, marcas, abierta })) tarjetas.push({ id: `falta:${d.fecha}`, tipo: 'falta', fecha: d.fecha, titulo: `${d.foco} quedó sin registro`, texto: 'Revisa si la hiciste o elige cómo recuperarla.', accion: 'revisar' });
   const preguntas = preguntasCoach({ plan, sesiones: ss, respuestas, descansos, notas, saludFeed, indice, hoy });
   tarjetas.push(...preguntas.map(p => ({ ...p, tipo: 'pregunta', pregunta: p })));
   // La tarjeta mensual privada de medidas y fotos, solo con permiso y sin valores adentro (nucleo/medidas-mes.js).

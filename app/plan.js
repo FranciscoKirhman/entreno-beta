@@ -11,10 +11,11 @@ import { fechasEntrenadas } from './temporada.js';
 import { abrirHoja } from './hoja.js';
 import { icono } from './iconos.js';
 import { miniatura } from './imagenes.js';
+import { minutosDe } from './ritmo.js';
 import { cuentaNuevaHtml, enlazarCuentaNueva, sinCuenta } from './cuenta-ui.js';
 import { grupos, etiquetaSuperserie } from '../nucleo/superseries.js';
 
-const LETRA = ['L', 'M', 'Mi', 'J', 'V', 'S', 'D'];
+const LETRA = ['L', 'Ma', 'Mi', 'J', 'V', 'S', 'D'];
 const NOMBRE_DIA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const ESTADO = { si: ['✓', 'Cumple'], parcial: ['~', 'En parte'], no: ['✕', 'No se pudo'] };
 const CORTO = { cuerpo: 'Todo', torso: 'Torso', pierna: 'Pierna', empuje: 'Empuje', tiron: 'Tirón' };
@@ -25,7 +26,7 @@ export function vistaPlan(ir, { armarPlan, nuevo = false } = {}) {
   const p = E.plan;
   if (!p || p.bloqueado) return ir('inicio');
   const d = D();
-  const s = resumenPlan({ plan: p, respuestas: R(), derivados: d, indice, hoy: hoy() });
+  const s = resumenPlan({ plan: p, respuestas: R(), derivados: d, indice, hoy: hoy(), minutosDe });
   const nv = progresoNivel({ respuestas: R(), fechas: fechasEntrenadas(), hoy: hoy() });
   const o = OBJETIVO_VISTA[s.objetivo.id] || OBJETIVO_VISTA.salud;
   const n = NIVEL_VISTA[s.nivel];

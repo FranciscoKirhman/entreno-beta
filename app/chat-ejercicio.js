@@ -20,7 +20,9 @@ const textoPersona = m => m.notaEj?.nota || m.texto;
 /** La conversación de un ejercicio en la hoja: lo enviado a la derecha y las respuestas con sus botones. */
 export function hiloHtml(f, ids) {
   const hilo = hiloDeEjercicio(E.chat || [], { fecha: f, ids }), quien = esc(nombreAsistente());
-  if (!hilo.length) return `<p class="chat-ej-vacio pequeno suave">Pregúntale lo que necesites de este ejercicio: el peso, la técnica, una molestia. Responde aquí, entre series.</p>`;
+  if (!hilo.length) return nube.hay() && !nube.usuarioId()
+    ? `<p class="chat-ej-vacio pequeno">Para que ${quien} te responda tienes que entrar a tu cuenta. Sin cuenta, lo que escribas queda en cola.</p><button type="button" class="boton" data-entrar-cuenta>Entrar a mi cuenta</button>`
+    : `<p class="chat-ej-vacio pequeno suave">Pregúntale lo que necesites de este ejercicio: el peso, la técnica, una molestia. Responde aquí, entre series.</p>`;
   const ultimoCoach = [...hilo].reverse().find(k => E.chat[k]?.rol === 'coach' && !E.chat[k].pendiente);
   return hilo.map(k => {
     const m = E.chat[k];
@@ -76,6 +78,7 @@ export function abrirChatEjercicio({ f, id, ids, ejercicioId, nombre, contexto, 
   const hoja = document.querySelector('#hoja .hoja');
   if (!hoja) return;
   hoja.classList.add('hoja-chat-ej');
+  hoja.addEventListener('click', ev => { if (ev.target.closest('[data-entrar-cuenta]')) { cerrarHoja(); ir('mas', { panel: 'cuenta' }); } });
   const caja = hoja.querySelector('[data-chat-ej]'), enviar = hoja.querySelector('[data-enviar-ej]'), hiloEl = hoja.querySelector('.chat-ej-hilo');
   const abajo = () => { hiloEl.lastElementChild?.scrollIntoView?.({ block: 'end' }); };
   const pintar = () => {

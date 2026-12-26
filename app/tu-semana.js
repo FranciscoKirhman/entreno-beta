@@ -11,7 +11,8 @@
 // dos formas de esos días y cómo queda cada uno.
 //
 // El reparto lo decide el motor (nucleo/division.js); aquí solo se eligen las respuestas y se muestra lo que sale.
-import { E, R, esc, $, hoy, fechaCorta, guardar, mostrarMensaje, avisar, subirRespuestas } from './comun.js';
+import { E, R, C, esc, $, hoy, fechaCorta, guardar, mostrarMensaje, avisar, subirRespuestas } from './comun.js';
+import { derivar } from '../nucleo/derivar.js';
 import { abrirHoja } from './hoja.js';
 import { avanceEnBoton } from './boton-avance.js';
 import { ofrecerDeshacer } from './deshacer-ui.js';
@@ -31,7 +32,9 @@ const DIA_LARGO = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'vierne
 const diaDe = f => new Date(f + 'T12:00:00Z').getUTCDay();
 const PIERNA = new Set(['pierna_a', 'pierna_b', 'pierna_posterior', 'pierna_anterior']);
 const TORSO = new Set(['torso_a', 'torso_b', 'torso_empuje', 'torso_tiron']);
-const OPCIONES_DIAS = r => [...new Set([2, 3, 4, 5, 6, Number(r.dias_meta) || 4])].sort((a, b) => a - b);
+// Con el paso de los días saltado no hay dias_meta: cuentan los mismos que usa el plan (nucleo/derivar.js).
+const diasDe = r => Number(r.dias_meta) || derivar(r, C, hoy()).dias_meta;
+const OPCIONES_DIAS = r => [...new Set([2, 3, 4, 5, 6, diasDe(r)])].sort((a, b) => a - b);
 const OPCIONES_MIN = r => [...new Set(['45', '60', '75', '90', String(r.duracion_min || 60)])].sort((a, b) => a - b);
 
 const ahora = () => ({ ...R(), ...cambios });
@@ -40,7 +43,7 @@ const hayCambios = () => Object.entries(cambios).some(([k, v]) => !igual(v, R()[
 
 /** Cómo se lee la semana en una línea: «4 días · 90 min · pierna separada». */
 export function resumenSemana(r = R()) {
-  const n = Number(r.dias_meta) || 0, partes = [`${n} días`, `${r.duracion_min || 60} min`];
+  const n = diasDe(r), partes = [`${n} días`, `${r.duracion_min || 60} min`];
   if (n === 3 && r.reparto === 'pierna') partes.push('2 de pierna');
   else if (n === 3 && r.reparto === 'torso') partes.push('2 de tren superior');
   else if (n === 3 && r.reparto === 'cuerpo') partes.push('cuerpo completo');
@@ -76,7 +79,7 @@ const segmento = (campo, opciones, valor, nombre) => `<div class="ts-seg" role="
 /** La pantalla (57). `desde`: 'perfil' vuelve a Perfil; si no, a Plan. */
 export function vistaTuSemana(ir, { desde = 'miplan', nueva = true } = {}) {
   if (nueva) cambios = {};
-  const r = ahora(), n = Number(r.dias_meta) || 4;
+  const r = ahora(), n = diasDe(r);
   const conGluteo = (r.musculos_prioridad || []).includes('gluteo');
   const volverA = desde === 'perfil' ? 'Tu perfil' : 'Plan';
   const reparto = n === 3

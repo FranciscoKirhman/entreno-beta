@@ -33,13 +33,14 @@ export const rutinas = () => E.rutinas || [];
 /** La carpeta "Mis rutinas" de Entrenar. */
 export function misRutinasHtml() {
   const xs = rutinas();
+  if (!xs.length) return ''; // sin rutinas basta el botón "Nueva rutina" de Mi plan
   return `<section class="carpeta-rutinas">
     <button type="button" class="carpeta-cab" id="carpeta-mias" aria-expanded="${carpetaAbierta}">${icono('flecha', `icono carpeta-flecha${carpetaAbierta ? ' abierta' : ''}`)}<span>Mis rutinas (${xs.length})</span></button>
-    ${carpetaAbierta ? (xs.length ? `<ul class="rutinas">${xs.map(r => `<li class="rutina">
+    ${carpetaAbierta ? `<ul class="rutinas">${xs.map(r => `<li class="rutina">
         <div class="rutina-cab"><h3>${esc(r.nombre)}</h3><button type="button" class="boton-icono" data-rutina-menu="${esc(r.id)}" aria-label="${esc(`Opciones de ${r.nombre}`)}">${icono('puntos')}</button></div>
         <p class="pequeno suave rutina-ejercicios">${esc(r.ejercicios.map(e => nombreEj(e.ejercicio_id)).join(', ') || 'Sin ejercicios')}</p>
         <button type="button" class="boton primario" data-rutina-empezar="${esc(r.id)}"${r.ejercicios.length ? '' : ' disabled'}>Empezar rutina</button>
-      </li>`).join('')}</ul>` : `<button type="button" class="rutina-nueva-vacia" data-rutina-nueva>${icono('mas')} Agregar una rutina</button>`) : ''}
+      </li>`).join('')}</ul>` : ''}
   </section>`;
 }
 

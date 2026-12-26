@@ -61,7 +61,7 @@ export function agenda(caja,fichas,esc,prescripcion,accion,inicial,grupo=false){
         (grupo?boton('Abrir ficha en este día',a):accion&&f>=hoy?boton('Proponer sesión para este día',a):'')+'</article>';
     }).join('');
     caja.innerHTML='<div class="mes"><div class="nav"><button aria-label="Mes anterior" data-salto="'+mes(f,-1).inicio+'">‹</button><b>'+formato(f,{month:'long',year:'numeric'})+'</b><button aria-label="Mes siguiente" data-salto="'+mes(f,1).inicio+'">›</button></div>'+
-      '<div class="dias">'+['L','M','X','J','V','S','D'].map(x=>'<b>'+x+'</b>').join('')+'<span></span>'.repeat(margen)+celdas.join('')+'</div>'+
+      '<div class="dias">'+['L','Ma','Mi','J','V','S','D'].map(x=>'<b>'+x+'</b>').join('')+'<span></span>'.repeat(margen)+celdas.join('')+'</div>'+
       '<div class="clave"><span><i class="Registro"></i> Registro</span><span><i class="Plan"></i> Plan</span><span><i class="Indicación"></i> Indicación</span></div>'+
       '<div class="atajos"><button data-salto="'+hoy+'">Hoy</button>'+(ultima?'<button data-salto="'+ultima+'">Última sesión</button>':'')+(proxima?'<button data-salto="'+proxima+'">Próximo plan</button>':'')+'</div>'+
       '<small>'+(fichas.every(a=>a.d.ficticio)?'Ejemplo de cuatro semanas. ':fichas.every(a=>a.d.semanas_historial===12)?'Hasta 96 sesiones de 12 semanas y el plan activo desde hoy. ':accion?'La ficha puede estar limitada a 8 sesiones y 7 días de plan. ':'Solo datos sincronizados disponibles. ')+'Un día vacío no indica inasistencia.</small>'+(!grupo&&fichas.length?bloque(fichas[0].d,hoy,esc):'')+'</div>'+

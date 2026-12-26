@@ -588,7 +588,9 @@ function mesocicloHtml() {
 function pintarModo() {
   const m = $('modo');
   // En la bienvenida no: ahí está la tarjeta "Ya tengo cuenta" y la píldora la repetía (prueba de usuario nuevo, 6 dic).
-  const entrar = !modoEjemplo && navigator.onLine && sinCuenta() && E.vista !== 'inicio';
+  // Durante la sesión tampoco: ocupaba la parte de arriba, junto a Terminar.
+  const enSesion = E.vista === 'hoy' || (['banco', 'ejercicio'].includes(E.vista) && sesionEnCurso());
+  const entrar = !modoEjemplo && navigator.onLine && sinCuenta() && E.vista !== 'inicio' && !enSesion;
   m.classList.toggle('entrar', entrar);
   m.removeAttribute('aria-haspopup');
   if (entrar) {
@@ -618,7 +620,7 @@ function pintarModo() {
   m.setAttribute('role', modoEjemplo ? 'button' : 'status');
   m.tabIndex = modoEjemplo ? 0 : -1;
   m.onkeydown = e => { if (modoEjemplo && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); m.click(); } };
-  m.hidden = !aviso;
+  m.hidden = !aviso || (enSesion && texto === 'Sin cuenta');
   m.classList.toggle('sin-senal', !navigator.onLine);
 }
 addEventListener('online', pintarModo);

@@ -89,7 +89,7 @@ function diasHtml(dias) {
   return `<ol class="hist-dias">${dias.map((d, i) => `<li class="${d.hecho ? 'hecho' : d.planeado ? 'planeado' : ''}" style="--i:${i}"><i aria-hidden="true">${d.hecho ? icono('visto') : ''}</i><span aria-hidden="true">${d.letra}</span><span class="sr-only">${Number(d.fecha.slice(8))}: ${estado(d)}</span></li>`).join('')}</ol>`;
 }
 function calendarioHtml(c) {
-  const cab = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(l => `<span class="cab" aria-hidden="true">${l}</span>`).join('');
+  const cab = ['L', 'Ma', 'Mi', 'J', 'V', 'S', 'D'].map(l => `<span class="cab" aria-hidden="true">${l}</span>`).join('');
   const vacios = Array.from({ length: c.primero }, () => '<span aria-hidden="true"></span>').join('');
   return `<div class="hist-cal" role="img" aria-label="${esc(`Entrenaste los días ${c.dias.filter(d => d.hecho).map(d => d.dia).join(', ')}`)}">${cab}${vacios}${c.dias.map(d => `<span class="${d.hecho ? 'hecho' : ''}" aria-hidden="true">${d.dia}</span>`).join('')}</div>`;
 }

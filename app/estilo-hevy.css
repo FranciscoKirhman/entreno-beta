@@ -173,12 +173,11 @@ body.en-sesion:has(.acciones-sesion).con-descanso.con-aviso-viva .acciones-sesio
 body:not(.con-mini-sesion) #mini-sesion{display:none}
 .mini-sesion-abrir{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 4px;border:0;background:none;color:var(--ink);text-align:left;cursor:pointer}
 .mini-sesion-icono{display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:50%;background:var(--accent-soft);color:var(--accent)}
-.mini-sesion-icono .icono,.mini-sesion-descartar .icono{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mini-sesion-icono .icono{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .mini-sesion-textos{display:flex;flex-direction:column;min-width:0}
 .mini-sesion-textos strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini-sesion-textos small{font-size:12px;color:var(--ink-muted)}
 .mini-sesion-seguir{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:600;cursor:pointer}
-.mini-sesion-descartar{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--critical);cursor:pointer}
 body.con-mini-sesion main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 150px)}
 body.con-mini-sesion #descanso{display:none!important}
 /* Los botones fijos de otras pantallas van sobre la barra de la sesión en curso: quedaban detrás y no se podían tocar. */
@@ -506,8 +505,6 @@ button.historial-ficha-cab{cursor:pointer}
 /* ── Rutinas propias ── */
 .botones-rutinas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .botones-rutinas .boton{flex-direction:column;justify-content:center;gap:4px;min-height:64px;padding:8px 4px;font-size:14px;text-align:center}
-.rutina-nueva-vacia{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:64px;border:1.5px dashed var(--border);border-radius:14px;background:none;color:var(--accent);font:600 16px/1.2 var(--f-texto);cursor:pointer}
-.rutina-nueva-vacia .icono{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2}
 .rutina-cab .boton-icono .icono{transform:none}
 .rutina-nombre{width:100%;margin:6px 0 12px;padding:12px 14px;border:0;border-radius:12px;background:var(--surface);font:700 20px/1.2 var(--f-titulo)}
 .rutina-guardar{background:var(--accent)!important;color:var(--accent-ink)!important}
@@ -976,7 +973,7 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 #nombre-maquina{width:100%;min-height:48px;margin:8px 0;padding:0 12px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);font-size:16px}
 .maquina-fila{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;margin:2px 0 8px}
 .maquina-fila .maquina-ej{margin:0}
-.maquina-ingles{font-size:13px;color:var(--ink-muted)}
+.maquina-para{font-size:13px}
 .ficha-ingles{margin:-4px 0 8px}
 
 /* Cambios por aceptar, arriba en Entrenar (app/propuestas-ui.js) */
@@ -1010,3 +1007,6 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 .cardio-otra{display:grid;gap:6px;margin:4px 0 12px}
 .cardio-tarjeta small{font-size:12px;color:var(--ink-muted)}
 .cardio-tarjeta[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft)}
+
+/* Descartar va al final de la tarjeta de Hoy, lejos de Seguir la sesión. */
+.hoy-entrenar .hoy-descartar{display:block;margin:28px auto 0;color:var(--critical)}

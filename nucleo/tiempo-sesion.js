@@ -374,6 +374,26 @@ export function filasTrasAjuste(lista = [], series) {
   return { lista: nueva, filas: cal + n };
 }
 
+/**
+ * Cuando el plan cambia las series de un ejercicio (alargar, acortar o deshacerlo), las filas vacías de la sesión siguen
+ * al plan: antes, deshacer dejaba filas de más (decía 3 series y mostraba 4). Lo hecho o escrito no se toca, ni las filas
+ * de un ejercicio cuyas series no cambiaron. Cambia `registro` y `filas` en el lugar.
+ */
+export function filasAlCambiarPlan(antes, plan, registro = {}, filas = {}) {
+  for (const d of plan?.dias || []) {
+    const previo = antes?.dias.find(x => x.fecha === d.fecha);
+    for (const e of d.ejercicios) {
+      const id = e.ejercicio_id, a = previo?.ejercicios.find(x => x.ejercicio_id === id);
+      if (!id || !a || a.series === e.series) continue;
+      const lista = registro[d.fecha]?.[id], guardadas = filas[d.fecha]?.[id];
+      if (!lista) continue;
+      const t = filasTrasAjuste(lista, e.series);
+      registro[d.fecha][id] = t.lista;
+      if (guardadas != null) filas[d.fecha][id] = t.filas;
+    }
+  }
+}
+
 // ── Cuando el recorte de tiempo se rechaza una y otra vez ────────────────────
 // Medido en la beta (10 de noviembre de 2026): con un perfil de 75 minutos, las sesiones reales de 13 series duraban
 // 75, y una de 15 no cabe; la app proponía recortar casi todos los días y la persona lo rechazaba. Después de dos

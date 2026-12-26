@@ -296,12 +296,18 @@ export function volarAlDestino(desde, destino, { lista = [] } = {}) {
   if (!desde || !destino?.animate || sinMovimiento() || typeof requestAnimationFrame !== 'function') return;
   const texto = destino.textContent.trim();
   destino.style.visibility = 'hidden';
+  // Es un adorno: si el teléfono se demora en dibujarlo, no parte, y nunca dura más que esto desde el toque. Antes podía
+  // aparecer tarde y quedar un "Empezar" flotando sobre las series.
+  const pedido = performance.now();
+  let v = null;
+  const fin = () => { destino.style.visibility = ''; v?.remove(); };
+  setTimeout(fin, 900);
   [...lista].slice(0, 6).forEach((el, i) => animar(el, [{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 300, delay: 220 + i * 60, fill: 'backwards' }));
   // Dos cuadros: la pantalla nueva ya se acomodó (va arriba, o al ejercicio en curso) y la cabecera está en su lugar.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const hasta = destino.getBoundingClientRect(), cs = getComputedStyle(destino);
-    if (!hasta.width) { destino.style.visibility = ''; return; }
-    const v = document.createElement('div');
+    if (!hasta.width || !destino.isConnected || performance.now() - pedido > 300) return fin();
+    v = document.createElement('div');
     v.setAttribute('aria-hidden', 'true');
     v.style.cssText = `position:fixed;z-index:30;left:0;top:0;display:grid;place-items:center;overflow:hidden;white-space:nowrap;pointer-events:none;background:${cs.backgroundColor};color:${cs.color};font:${cs.font}`;
     v.innerHTML = `<span style="grid-area:1/1">Empezar</span><span style="grid-area:1/1;opacity:0">${texto.replace(/[<&]/g, '')}</span>`;
@@ -311,9 +317,7 @@ export function volarAlDestino(desde, destino, { lista = [] } = {}) {
       { duration: 500, easing: 'cubic-bezier(.3,1.15,.4,1)', fill: 'forwards' });
     v.firstElementChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
     v.lastElementChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 200, fill: 'forwards' });
-    const fin = () => { destino.style.visibility = ''; v.remove(); };
     vuelo.finished.then(fin, fin);
-    setTimeout(fin, 900); // por reloj, por si la app pasa a segundo plano a medio vuelo
   }));
 }
 
@@ -447,7 +451,9 @@ export function actualizarTitulo() {
     barraTitulo.innerHTML = '<span></span>';
     document.body.append(barraTitulo);
   }
-  const arriba = document.querySelector('.barra')?.offsetHeight || 0;
+  // Sin cuenta la barra se va con la página (no queda pegada): la barra chica va arriba del todo, no a media pantalla.
+  const cabecera = document.querySelector('.barra');
+  const arriba = cabecera && getComputedStyle(cabecera).position === 'sticky' ? cabecera.offsetHeight : 0;
   barraTitulo.style.top = `${arriba}px`;
   barraTitulo.firstChild.textContent = h1.textContent.trim();
   barraTitulo.classList.add('ver');

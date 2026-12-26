@@ -142,7 +142,7 @@ export function vistaCheckin(ir, semanaPedida) {
       ${hecho ? `<p class="pequeno suave">Ya lo hiciste el ${esc(fechaCorta(hecho.fecha))}. Si cambiaste algo de la semana, puedes revisarlo de nuevo.</p>` : ''}
     </section>
     ${p.descarga ? `<div class="aviso ojo">La semana ${p.siguiente} es de descarga: mismos ejercicios, la mitad de las series y más reserva. Las cargas no se cambian; lo de esta semana queda guardado para el próximo bloque.</div>` : ''}
-    ${!p.series ? '<div class="aviso ojo">No anotaste series esta semana, así que las cargas se mantienen. Marca cada serie con ✓ en Entrenar para que la app pueda ajustarlas.</div>' : ''}
+    ${!p.series ? '<div class="aviso ojo">No anotaste series esta semana, así que las cargas se mantienen. Marca cada serie con ✓ en la pestaña Hoy para que la app pueda ajustarlas.</div>' : ''}
     ${repite.length ? `<section class="tarjeta se-repite"><h3>Lo que se repite</h3>${repite.map(x => `<div class="se-repite-item"><p>${esc(x.texto)}</p><div class="fila-botones"><button type="button" class="boton" data-repite-no="${esc(x.clave)}">No, gracias</button><button type="button" class="boton primario" data-repite-si="${esc(x.clave)}">Sí, déjalo</button></div></div>`).join('')}<p class="pequeno suave">Si dices que sí, el coach te muestra cómo quedaría el plan y nada cambia hasta que lo aceptes.</p></section>` : ''}
     <form id="form-checkin">
       ${preguntasHtml(respuestas, { faltas: sesionesHechas < p.dias.length })}

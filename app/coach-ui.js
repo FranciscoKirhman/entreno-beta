@@ -135,7 +135,9 @@ export function vistaCoach(ir, mensajeInicial) {
   // Desde Tu plan: {plan: 'afinar' | 'explicar'} abre una conversación de planificación con la IA.
   const desdePlan = mensajeInicial && typeof mensajeInicial === 'object' && mensajeInicial.plan;
   if (desdePlan) E.chatModo = 'plan';
-  const leerPorRevisar = () => sesionesPorRevisar(E.plan, E.sesiones, { hoy: hoy(), marcas: E.marcasPlan || {}, despues: E.revisarDespues || {} });
+  // La sesión que sigue abierta (pasada la medianoche) no se pregunta: la barra de abajo la muestra en curso.
+  const abierta = () => (sesionEnCurso() ? fechaSesionActiva(E, hoy()) : null);
+  const leerPorRevisar = () => sesionesPorRevisar(E.plan, E.sesiones, { hoy: hoy(), marcas: E.marcasPlan || {}, despues: E.revisarDespues || {} }).filter(x => x.fecha !== abierta());
   let porRevisar = leerPorRevisar();
   const listaHtml = () => `${E.chat.map(burbuja).join('')}${E.chat.some(m => m.pendiente) ? '' : revisionHtml(porRevisar.filter(x => !abiertaEnChat(x.fecha)))}`;
   irActual = ir;
@@ -427,17 +429,20 @@ const iaSinCuenta = () => nube.hay() && !nube.usuarioId();
 function holaHtml() {
   const h = new Date().getHours(), saludo = h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
   const conPlan = Array.isArray(E.plan?.dias) && !E.plan.bloqueado;
-  const dia = conPlan ? sesionDe(E.plan, hoy()) : null, proxima = conPlan && !dia ? E.plan.dias.find(d => d.fecha > hoy()) : null;
+  // Una sesión abierta (también la de ayer, pasada la medianoche) manda sobre lo que diga el calendario.
+  const abierta = conPlan && sesionEnCurso() ? sesionDe(E.plan, fechaSesionActiva(E, hoy())) : null;
+  const dia = abierta || (conPlan ? sesionDe(E.plan, hoy()) : null), proxima = conPlan && !dia ? E.plan.dias.find(d => d.fecha > hoy()) : null;
   const registrada = Boolean(dia) && E.sesiones.some(s => s.fecha === dia.fecha && !s.origen);
   const linea = !E.plan ? 'Cuéntame qué quieres entrenar. Para armar tu primer plan, completa tu edad y acepta los términos en tu perfil.'
     : !conPlan ? 'Revisa las indicaciones de tu perfil antes de armar un plan.'
+    : abierta ? `Tienes ${abierta.foco} en curso.`
     : dia && registrada ? `Hoy registraste ${dia.foco}.`
     : dia ? `Hoy toca ${dia.foco}: ${dia.ejercicios.length} ${dia.ejercicios.length === 1 ? 'ejercicio' : 'ejercicios'}, unos ${minutosDe(dia)} min.`
     : proxima ? `Hoy descansas. La próxima es ${proxima.foco}, el ${diaCorto(proxima.fecha)}.` : 'Hoy descansas.';
   const acciones = !E.plan ? '<button type="button" class="boton primario" id="perfil-chat">Completar mi perfil</button>'
-    : dia ? '<button type="button" class="boton primario" data-coach-ir="hoy">' + (registrada ? 'Ver la sesión' : 'Empezar') + '</button><button type="button" class="boton" data-coach-ir="semana">Ver la semana</button>'
+    : dia ? '<button type="button" class="boton primario" data-coach-ir="hoy">' + (sesionEnCurso() ? 'Seguir la sesión' : registrada ? 'Ver la sesión' : 'Empezar') + '</button><button type="button" class="boton" data-coach-ir="semana">Ver la semana</button>'
     : conPlan ? '<button type="button" class="boton" data-coach-ir="semana">Ver la semana</button>' : '';
-  const nota = iaSinCuenta() ? '<div class="coach-sin-cuenta"><p class="pequeno">Para conversar con el coach con IA necesitas tu cuenta. Las herramientas del ＋ funcionan igual.</p><button type="button" class="boton" id="entrar-chat">Entrar o crear cuenta</button></div>'
+  const nota = iaSinCuenta() ? '<div class="coach-sin-cuenta"><p class="pequeno">Sin cuenta puedes usar las herramientas del ＋: tu plan explicado, cambiar lo de hoy y las calculadoras. Para que te responda lo que escribas, entra a tu cuenta.</p><button type="button" class="boton" id="entrar-chat">Entrar o crear cuenta</button></div>'
     : sinSenal() ? '<p class="pequeno">Sin señal: lo que escribas queda en espera y las herramientas del ＋ funcionan igual.</p>' : '';
   return `<section class="coach-hola">${imagenAsistente(sinSenal() ? 'sin_senal' : 'saludo', 'asistente-grande')}<h2>${saludo}</h2><p>${esc(linea)}</p>${nota}<div class="coach-acciones">${acciones}</div></section>`;
 }
@@ -496,7 +501,7 @@ function lineaCambio(texto) {
 }
 async function deshacerCambio(ir) {
   const m = E.chat.findLast(x => x.deshacer), copia = E.cambiosPlan?.[0];
-  if (!m || copia?.cuando !== m.deshacer) { avisar('Ese cambio ya no es el último. Puedes deshacerlo desde Entrenar, Deshacer un cambio del plan.'); return; }
+  if (!m || copia?.cuando !== m.deshacer) { avisar('Ese cambio ya no es el último. Puedes deshacerlo desde Plan, Deshacer un cambio del plan.'); return; }
   delete m.deshacer;
   const aviso = await cambiarPlan(structuredClone(copia.plan), null, nube);
   if (aviso) { avisar(aviso); return; }
@@ -882,7 +887,7 @@ function revisionHtml(xs) {
     <h2 id="revision-titulo" tabindex="-1">Tienes ${NUMEROS[xs.length] || xs.length} sesiones sin registro. ¿Cuáles hiciste?</h2>
     <p class="pequeno suave">Toca las que hiciste. Las demás quedan como no hechas y tu semana sigue igual.</p>
     <div class="cal-grid rev-cal">
-      ${['L', 'M', 'Mi', 'J', 'V', 'S', 'D'].map(d => `<span class="cal-letra" aria-hidden="true">${d}</span>`).join('')}
+      ${['L', 'Ma', 'Mi', 'J', 'V', 'S', 'D'].map(d => `<span class="cal-letra" aria-hidden="true">${d}</span>`).join('')}
       ${diasRevision(xs).map(celda).join('')}
     </div>
     <ul class="rev-lista" aria-label="Sesiones sin registro">${xs.map(x => {
@@ -999,7 +1004,7 @@ export function textoRico(t, { conservarGuiones = false } = {}) {
 }
 
 const esperaTexto = () => (!nube.usuarioId() ? 'se envía al entrar a tu cuenta' : E.consentimientos?.ia_transferencia === false ? 'se envía al activar la IA' : 'se envía con señal');
-const LETRAS_DIA = ['L', 'M', 'Mi', 'J', 'V', 'S', 'D'];
+const LETRAS_DIA = ['L', 'Ma', 'Mi', 'J', 'V', 'S', 'D'];
 /**
  * El calendario de las opciones para una sesión que no se hizo (nucleo/sin-registro.js, calendarioNoHecha): la que
  * faltó, lo hecho, lo que viene, los días que no puedes y la letra de cada opción en el día adonde la lleva. Mientras

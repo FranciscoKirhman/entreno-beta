@@ -33,9 +33,11 @@ export function progresoNivel({ respuestas: r, fechas = [], hoy }) {
   const mesesMeta = siguiente === 'intermedio' ? 6 : siguiente === 'avanzado' ? 24 : null;
   const semanasFaltan = mesesMeta == null ? 0 : Math.max(0, Math.ceil((mesesMeta - meses) * SEMANAS_POR_MES));
   let falta = null;
-  if (siguiente === 'intermedio') falta = `Subes a intermedio con ${semanasFaltan} semana${semanasFaltan === 1 ? '' : 's'} más entrenando 2 o más días.`;
-  else if (siguiente === 'avanzado' && semanasFaltan > 0) falta = `Subes a avanzado con ${semanasFaltan} semanas más entrenando 2 o más días, y un ritmo de 3 días o más por semana.`;
-  else if (siguiente === 'avanzado') falta = 'Subes a avanzado cuando entrenes 3 días o más por semana durante 12 semanas.';
+  // Más de dos meses se dice en meses: "53 semanas más" no le decía nada a quien recién partía.
+  const plazo = semanasFaltan <= 8 ? `${semanasFaltan} semana${semanasFaltan === 1 ? '' : 's'}` : `unos ${Math.round(semanasFaltan / SEMANAS_POR_MES)} meses`;
+  if (siguiente === 'intermedio') falta = `Para pasar a intermedio: ${plazo} más, entrenando 2 días o más por semana.`;
+  else if (siguiente === 'avanzado' && semanasFaltan > 0) falta = `Para pasar a avanzado: ${plazo} más, entrenando 3 días o más por semana.`;
+  else if (siguiente === 'avanzado') falta = 'Para pasar a avanzado: 3 meses entrenando 3 días o más por semana.';
   return {
     nivel: actual, declarado: nivelDeclarado(r), alcanzado, sube: alcanzado !== actual,
     meses: Math.round(meses * 10) / 10, semanasConstantes, ritmo: Math.round(ritmo * 10) / 10, siguiente, semanasFaltan, falta,

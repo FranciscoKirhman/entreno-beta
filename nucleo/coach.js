@@ -123,6 +123,22 @@ export function entender(texto, { hoy, indice, plan }) {
   return { intencion: 'desconocida' };
 }
 
+/** De la sesión de hoy, lo que carga la zona: la opción de sacarlo o, si no trae nada de eso, la frase que lo dice. */
+function loDeHoy(zona, dia, indice, hoy) {
+  if (!zona || !dia) return { opciones: [], nada: '' };
+  const carga = dia.ejercicios.some(e => indice.porId.get(e.ejercicio_id)?.carga_articular.includes(zona));
+  return carga ? { opciones: [{ etiqueta: `Sacar de hoy lo que carga ${zonaDicha(zona)}`, accion: { tipo: 'quitar_zona_hoy', fecha: hoy, zona } }], nada: '' }
+    : { opciones: [], nada: ` Tu sesión de hoy no trae ejercicios que carguen ${zonaDicha(zona)}.` };
+}
+
+/** Lo que falta saber para dar ejercicios de cuidado, para preguntarlo en dos toques donde no hay dónde escribir: cada
+ *  respuesta se suma a lo que la persona ya contó y pasa por las mismas reglas. Sin `detalle`, manda su profesional. */
+export const PREGUNTAS_CUIDADO = {
+  desde: [['Hace pocos días y no va peor', 'hace 3 días, no empeoró'], ['Hace una o dos semanas y no va peor', 'hace 10 días, no empeoró'], ['Va peor o lleva más de dos semanas', 'hace 15 días, empeoró']],
+  senales: [['Nada de eso', 'sin señales de alarma y sin indicaciones profesionales'], ['Sí, alguna de esas señales', 'con hormigueo o una señal así'], ['Tengo indicaciones de un profesional', null]],
+};
+export const SIGUE_A_TU_PROFESIONAL = 'Sigue las indicaciones de tu profesional: mandan por sobre la app. Súbelas a la app para que tu plan las respete.';
+
 const resumenDia = d => `${d.foco} (${nombreDia(d.fecha)} ${Number(d.fecha.slice(8))}): ${d.ejercicios.map(e => e.nombre).join(', ')}.`;
 
 /**
@@ -185,18 +201,18 @@ export function responder(texto, ctx) {
       const contexto = contextoDolor(texto, ctx.indicaciones || [], hoy, q.zona);
       if (contexto.senales.length || q.intensidad >= 7) {
         const c = planDeCuidado({ zona: q.zona, intensidad: q.intensidad, ...contexto });
-        return { texto: `${c.mensaje} ${c.aviso}`, cuidado: c };
+        const hoyZona = loDeHoy(q.zona, dia, indice, hoy);
+        return { texto: `${c.mensaje}${hoyZona.nada} ${c.aviso}`, opciones: hoyZona.opciones, cuidado: c };
       }
       if (!q.zona) return { texto: '¿Dónde te duele? Hombro, codo, rodilla, espalda baja, muñeca, tobillo, cadera o cuello.' };
       if (q.intensidad == null) return { texto: `¿Cuánto te duele ${zonaDicha(q.zona)}, de 0 a 10? Escríbelo con la zona, por ejemplo: "Me duele ${zonaDicha(q.zona)} 4/10". Antes de darte ejercicios necesito conocer la intensidad.` };
       const consentido = ctx.consentimientos?.cuidado_lesiones === true;
       const c = planDeCuidado({ zona: q.zona, intensidad: q.intensidad, consentimiento: consentido, ...contexto });
-      const zonaHoy = dia ? dia.ejercicios.filter(e => indice.porId.get(e.ejercicio_id)?.carga_articular.includes(q.zona)) : [];
-      const opciones = zonaHoy.length ? [{ etiqueta: `Sacar de hoy lo que carga ${zonaDicha(q.zona)}`, accion: { tipo: 'quitar_zona_hoy', fecha: hoy, zona: q.zona } }] : [];
-      if (c.tipo === 'derivar') return { texto: `${c.mensaje} ${c.aviso}`, opciones, cuidado: c };
-      if (c.tipo === 'requiere_consentimiento') return { texto: `Puedo darte ejercicios de cuidado para ${zonaDicha(q.zona)}. Antes necesito que aceptes esto: "${c.texto}"`, opciones: [{ etiqueta: 'Acepto', accion: { tipo: 'consentir_cuidado', zona: q.zona } }, ...opciones], cuidado: c };
-      if (c.tipo === 'requiere_contexto' || c.tipo === 'indicacion') return { texto: `${c.mensaje} ${c.aviso}`, opciones, cuidado: c };
-      return { texto: `Ejercicios de cuidado para ${zonaDicha(q.zona)} (fase "${c.fase?.nombre}"): ${(c.ejercicios || []).map(e => `${e.nombre} ${e.dosis}`).join('; ')}. ${c.fase?.regla || ''} ${c.aviso}`, opciones, cuidado: c };
+      const { opciones, nada } = loDeHoy(q.zona, dia, indice, hoy);
+      if (c.tipo === 'derivar') return { texto: `${c.mensaje}${nada} ${c.aviso}`, opciones, cuidado: c };
+      if (c.tipo === 'requiere_consentimiento') return { texto: `Puedo darte ejercicios de cuidado para ${zonaDicha(q.zona)}. Antes necesito que aceptes esto: "${c.texto}"${nada}`, opciones: [{ etiqueta: 'Acepto', accion: { tipo: 'consentir_cuidado', zona: q.zona, texto } }, ...opciones], cuidado: c };
+      if (c.tipo === 'requiere_contexto' || c.tipo === 'indicacion') return { texto: `${c.mensaje}${nada} ${c.aviso}`, opciones, cuidado: c, dicho: texto, nada: nada.trim() };
+      return { texto: `Ejercicios de cuidado para ${zonaDicha(q.zona)} (fase "${c.fase?.nombre}"): ${(c.ejercicios || []).map(e => `${e.nombre} ${e.dosis}`).join('; ')}. ${c.fase?.regla || ''}${nada} ${c.aviso}`, opciones, cuidado: c, nada: nada.trim() };
     }
     case 'por_que': case 'tecnica': {
       const e = dia?.ejercicios.find(x => x.ejercicio_id === q.ejercicio) || plan?.dias.flatMap(d => d.ejercicios).find(x => x.ejercicio_id === q.ejercicio);
@@ -238,7 +254,7 @@ function hacerHoy(q, ctx) {
   const mejor = otras[0]?.calza || 0;
   const verHoy = { etiqueta: 'Ver el entrenamiento de hoy', accion: { tipo: 'ir', vista: 'hoy' } };
   if (dia?.ejercicios?.length && !hechaHoy && calzaCon(dia, q.palabras) > 0 && calzaCon(dia, q.palabras) >= mejor) return { texto: `Hoy ya te toca ${dia.foco}.`, opciones: [verHoy] };
-  if (hechaHoy) return { texto: `Hoy ya hiciste ${dia?.foco || 'tu sesión'}. Si quieres sumar algo, empieza una sesión vacía en Entrenar.`, opciones: [verHoy] };
+  if (hechaHoy) return { texto: `Hoy ya hiciste ${dia?.foco || 'tu sesión'}. Si quieres sumar algo, empieza una sesión vacía en la pestaña Hoy.`, opciones: [verHoy] };
   const lista = mejor ? otras.filter(o => o.calza) : otras;
   if (!lista.length) return { texto: dia?.ejercicios?.length ? `Hoy te toca ${dia.foco} y no hay otra sesión en los próximos días.` : 'No hay sesiones en los próximos días. En Entrenar puedes empezar una sesión vacía.', opciones: [verHoy] };
   return {
@@ -368,7 +384,7 @@ export function calcularCambio(accion, ctx) {
         const quedan = x.ejercicios.filter(e => !carga(e));
         if (quedan.length) x.ejercicios = quedan.map((e, i) => ({ ...e, orden: i }));
       }
-      return { plan: nuevo, ir: 'hoy', propone: `Saldría${salen.length === 1 ? '' : 'n'} de hoy ${salen.map(e => e.nombre).join(', ')}, porque carga${salen.length === 1 ? '' : 'n'} ${zonaDicha(accion.zona)}.`, hecho: toda ? 'Listo: saqué lo que carga esa zona hasta el domingo.' : 'Listo: saqué de hoy lo que carga esa zona.' };
+      return { plan: nuevo, ir: 'hoy', propone: `Saldría${salen.length === 1 ? '' : 'n'} de hoy ${salen.map(e => e.nombre).join(', ')}, porque carga${salen.length === 1 ? '' : 'n'} ${zonaDicha(accion.zona)}.${salen.some(e => ctx.registro?.[accion.fecha]?.[e.ejercicio_id]?.some(s => s?.hecho)) ? ' Las series que ya hiciste quedan guardadas.' : ''}`, deshacer: true, hecho: toda ? `Listo: saqué lo que carga ${zonaDicha(accion.zona)} hasta el domingo.` : `Listo: saqué de hoy lo que carga ${zonaDicha(accion.zona)}.` };
     }
     case 'descarga_temprana': {
       // La propuesta a quien entrena más duro de lo pedido (nucleo/sobrecarga.js): la semana que viene pasa a ser la
@@ -394,7 +410,7 @@ export function calcularCambio(accion, ctx) {
 /** Cómo quedaría el cambio y los botones para confirmarlo (con el alcance, cuando se puede elegir). */
 export function vistaPrevia(accion, ctx) {
   const r = calcularCambio(accion, ctx);
-  if (r.error) return { texto: r.error };
+  if (r.error) return { texto: r.error, ...(accion.tipo === 'quitar_zona_hoy' ? { hoja: true } : {}) };
   const confirmar = (etiqueta, extra = {}) => ({ etiqueta, accion: { tipo: 'confirmar', accion: { ...accion, ...extra } } });
   const no = { etiqueta: 'No, dejarlo como está', accion: { tipo: 'nada' } };
   if (accion.tipo === 'reemplazar_hoy') return { texto: `${r.propone} ¿Solo hoy o desde hoy en adelante?`, opciones: [confirmar('Solo hoy', { alcance: 'hoy' }), confirmar('Desde hoy en adelante', { alcance: 'adelante' }), no] };
@@ -409,7 +425,7 @@ export function vistaPrevia(accion, ctx) {
 export function aplicarOpcion(accion, ctx) {
   if (accion.tipo === 'confirmar') {
     const r = calcularCambio(accion.accion, ctx);
-    return r.error ? { texto: r.error } : { texto: r.hecho, plan: r.plan, ir: r.ir, ...(r.reemplazoFijo ? { reemplazoFijo: r.reemplazoFijo } : {}) };
+    return r.error ? { texto: r.error } : { texto: r.hecho, plan: r.plan, ir: r.ir, ...(r.reemplazoFijo ? { reemplazoFijo: r.reemplazoFijo } : {}), ...(r.deshacer ? { deshacer: true } : {}) };
   }
   if (CAMBIAN_PLAN.has(accion.tipo)) return vistaPrevia(accion, ctx);
   switch (accion.tipo) {
@@ -428,7 +444,8 @@ export function aplicarOpcion(accion, ctx) {
     case 'nada_anotar': return { texto: 'Bien, queda como hecha sin detalles.' };
     case 'nada_anotar_sin': return { texto: 'Perfecto, no cambié nada.' };
     case 'elegir_alternativa': return opcionesAlternativa(ctx, accion.fecha, accion.ejercicio);
-    case 'consentir_cuidado': return { texto: 'Gracias. Vuelve a contarme la molestia para darte los ejercicios.', consentimiento: 'cuidado_lesiones' };
+    // Aceptar sigue con lo que la persona ya contó, sin pedirle que lo repita (auditoría, 26 de diciembre de 2026).
+    case 'consentir_cuidado': return { ...(accion.texto ? responder(accion.texto, { ...ctx, consentimientos: { ...ctx.consentimientos, cuidado_lesiones: true } }) : { texto: 'Gracias. Cuéntame la molestia para darte los ejercicios.' }), consentimiento: 'cuidado_lesiones' };
     case 'nada': return { texto: 'Bien, no cambié nada.' };
     // "Ahora no" a la descarga adelantada: no se vuelve a proponer esta semana (descartar lo guarda la app).
     case 'sobrecarga_no': return { texto: 'Bien, sigues con el plan. Esta semana, para cada serie cuando te queden las repeticiones que pide: la última tiene que salir igual de limpia que la primera.', descartar: accion.clave };

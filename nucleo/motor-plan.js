@@ -744,12 +744,16 @@ export function generarPlan({ derivados: d, respuestas: r, indice, hoy, historia
     // Un movimiento fijo de los días de pierna con foco sale solo si el músculo sigue sobre el límite (quien empieza tiene
     // 12 series de glúteo como máximo, y con los fijos en 2 series suma 13). Uno elegido como favorito, no.
     const deMas = (v[m] || 0) > duro && t.filter(x => fijos.has(x.e.ejercicio_id) && !preferidos.has(x.e.ejercicio_id) && x.e.prioridad >= 2 && x.x.ejercicios.length > 2).sort(orden)[0];
+    // Con poco equipo y una lesión, los únicos dos favoritos posibles caían todos los días (24 series de glúteo sin banco):
+    // sobre el límite duro se saca una de sus repeticiones, y el favorito sigue al menos una vez en la semana.
+    const repetido = (v[m] || 0) > duro && t.filter(x => fav(x) && x.x.ejercicios.length > 2 && t.some(y => y.e !== x.e && y.e.ejercicio_id === x.e.ejercicio_id)).sort(orden)[0];
     if (serieNoFav) serieNoFav.e.series--;
     else if (sobra) sobra.x.ejercicios = sobra.x.ejercicios.filter(e => e !== sobra.e);
     else if (serieFav) serieFav.e.series--;
     else if (duro1) duro1.e.series--;
     else if (duro2) duro2.x.ejercicios = duro2.x.ejercicios.filter(e => e !== duro2.e);
     else if (deMas) { deMas.x.ejercicios = deMas.x.ejercicios.filter(e => e !== deMas.e); favoritos.delete(deMas.e.ejercicio_id); }
+    else if (repetido) repetido.x.ejercicios = repetido.x.ejercicios.filter(e => e !== repetido.e);
     else atascados.add(m);
   }
   // Con foco, el principal del día de glúteo y femoral (el hip thrust) va con 4 series mientras ningún músculo que trabaja
@@ -1184,7 +1188,7 @@ const nombres = ids => [...ids].map(z => NOMBRE_ZONA[z] || z).join(', ');
 
 function justificacion(d, dias, plantillas, bloqueadas, opcionales = new Set()) {
   const partes = [
-    `Plan de 4 semanas para ${{ ganar_musculo: 'ganar músculo', ganar_fuerza: 'ganar fuerza', bajar_grasa: 'bajar grasa sin perder músculo', recomposicion: 'bajar grasa y ganar músculo', salud: 'salud general', deporte: 'rendir en tu deporte', volver: 'volver a entrenar' }[d.objetivo] || d.objetivo}, nivel ${d.nivel}.`,
+    `Plan de 4 semanas para ${{ ganar_musculo: 'ganar músculo', ganar_fuerza: 'ganar fuerza', bajar_grasa: 'bajar grasa sin perder músculo', recomposicion: 'bajar grasa y ganar músculo', salud: 'salud general', deporte: 'rendir en tu deporte', volver: 'retomar' }[d.objetivo] || d.objetivo}, nivel ${d.nivel}.`,
     `${dias.length} días: ${dias.map(x => NOMBRE_DIA[x]).join(', ')}${textoFirmes(plantillas.length, plantillas.filter((_, i) => opcionales.has(i)).map(t => PLANTILLAS[t].foco))}.`,
     `Cada músculo entre ${d.series_rango[0]} y ${d.series_rango[1]} series a la semana${d.musculos_prioridad.length ? `, más en ${nombres(d.musculos_prioridad)}` : ''}.`,
     'La carga sube solo cuando completas todas las series en el tope de repeticiones. La semana 4 es de descarga.',

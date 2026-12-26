@@ -1,7 +1,8 @@
 // Sesión minimizada, como en Hevy: fuera de la pantalla de la sesión, una barra sobre el menú con el nombre, el tiempo
-// que lleva, "Seguir" (o "Reanudar", si está en pausa) y "Descartar". Se dibuja fuera de la vista, así no se pierde al cambiar de pantalla.
+// que lleva y "Seguir" (o "Reanudar", si está en pausa). Se dibuja fuera de la vista, así no se pierde al cambiar de pantalla.
+// Descartar no va aquí: un basurero junto a "Seguir" asustaba; está en la sesión y en la tarjeta de Hoy, con confirmación.
 import { E, esc } from './comun.js';
-import { estadoHoy, descartarSesion, transcurrido, enPausa, reanudarSesion } from './hoy.js';
+import { estadoHoy, transcurrido, enPausa, reanudarSesion } from './hoy.js';
 import { icono } from './iconos.js';
 
 let reloj = null;
@@ -31,10 +32,8 @@ export function pintarMiniSesion(vista, ir) {
       <span class="mini-sesion-icono" aria-hidden="true">${icono('pesa')}</span>
       <span class="mini-sesion-textos"><strong>${esc(s.dia.foco)}</strong><small id="mini-sesion-detalle">${detalle(s)}</small></span>
     </button>
-    <button type="button" class="mini-sesion-seguir" data-seguir${enPausa(s.f) ? ' data-reanudar' : ''}>${enPausa(s.f) ? 'Reanudar' : 'Seguir'}</button>
-    <button type="button" class="mini-sesion-descartar" data-descartar aria-label="Descartar la sesión">${icono('basurero')}</button>`;
+    <button type="button" class="mini-sesion-seguir" data-seguir${enPausa(s.f) ? ' data-reanudar' : ''}>${enPausa(s.f) ? 'Reanudar' : 'Seguir'}</button>`;
   barra.querySelectorAll('[data-seguir]').forEach(b => b.onclick = () => { if (b.hasAttribute('data-reanudar')) reanudarSesion(s.f); ir('hoy', { sesion: true }); });
-  barra.querySelector('[data-descartar]').onclick = ev => descartarSesion({ volver: ev.currentTarget, alDescartar: () => ir(E.vista === 'hoy' ? 'entrenar' : E.vista) });
   reloj = setInterval(() => {
     const t = document.getElementById('mini-sesion-detalle');
     if (!t) { clearInterval(reloj); reloj = null; return; }

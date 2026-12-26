@@ -27,6 +27,8 @@ export function cerrarHoja() {
     if (fondo.retirar) fondo.retirar(); else retirarFondo(fondo);
   }
   f?.();
+  // Después de este paso: si se abre otra hoja en el mismo toque, el aviso en espera sigue esperando.
+  if (fondo) setTimeout(() => document.dispatchEvent?.(new CustomEvent('hoja-cerrada')), 0);
 }
 const teclaEscape = ev => { if (ev.key === 'Escape') cerrarHoja(); };
 
@@ -169,7 +171,7 @@ export function abrirHoja(cfg) {
   const hoja = fondo.querySelector('.hoja');
   hoja.tabIndex = -1;
   cfg.alPintar?.(hoja);
-  requestAnimationFrame(() => { fondo.classList.add('abierta'); hoja.focus({ preventScroll: true }); });
+  requestAnimationFrame(() => { fondo.classList.add('abierta'); hoja.focus({ preventScroll: true }); document.dispatchEvent?.(new CustomEvent('cambio-abajo')); });
 }
 
 /**

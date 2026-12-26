@@ -50,3 +50,17 @@ export function buscarMaquinas(maquinas, texto) {
   return maquinas.filter(m => calza(`${m.nombre} ${m.ingles || ''}`))
     .sort((a, b) => calza(b.nombre) - calza(a.nombre) || b.comun - a.comun);
 }
+
+/**
+ * Lo que se muestra con una máquina elegida en el banco. Si con los filtros (o por ser la del ejercicio que se cambia)
+ * no queda nada que elegir en ella, nunca se dice "0 ejercicios": primero todo lo suyo sin los demás filtros y, si
+ * tampoco, lo de las otras máquinas. `motivo` dice cuál de los dos pasó, para contarlo en pantalla.
+ */
+export function loDeMaquina({ suyos, filtrados, todos, fuera = null }) {
+  const sirve = e => suyos.has(e.id) && e.id !== fuera;
+  const lista = filtrados.filter(sirve);
+  if (lista.length) return { lista, motivo: null };
+  const todosSuyos = todos.filter(sirve);
+  if (todosSuyos.length) return { lista: todosSuyos, motivo: 'filtros' };
+  return { lista: filtrados.filter(e => e.id !== fuera), motivo: 'maquina' };
+}

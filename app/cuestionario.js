@@ -5,6 +5,7 @@ import { firmaPerfil } from '../nucleo/firma-perfil.js';
 //    Lo básico que más cambia el plan va acá: días, tiempo, máquinas del lugar, zonas a priorizar, favoritos y salud.
 //  · Perfil (Más → Completar mi perfil): cada sección completa del cuestionario, para agregar lo adicional cuando
 //    se quiera. Nada es obligatorio; al cambiar algo, se ofrece aplicarlo al plan.
+import { esObligatorio, queFalta } from '../nucleo/falta-paso.js';
 import { C, E, guardar, R, esc, $, hoy, indice, numero, coma, chk, mostrarMensaje, avisar, IMAGENES } from './comun.js';
 import { abreTuSemana } from './tu-semana.js';
 import { numeroImposible } from '../nucleo/numero-posible.js';
@@ -16,7 +17,7 @@ import { icono } from './iconos.js';
 import { imagenMusculo } from './musculos.js';
 import { imagenArticulacion, cuidarImagenesPerfil } from './articulaciones.js';
 import { elegirAvatares, avatarValido, restaurarSelectorAvatar } from './avatares.js';
-import { repintarConservando, entrarPaso, enfocarTitulo } from './movimiento.js';
+import { repintarConservando, entrarPaso, enfocarTitulo, sinMovimiento } from './movimiento.js';
 import { avanceEnBoton } from './boton-avance.js';
 
 const pregunta = id => C.secciones.flatMap(s => s.preguntas).find(p => p.id === id);
@@ -30,7 +31,7 @@ export const OBJETIVO_VISTA = {
   recomposicion: { corto: 'Las dos', sub: 'Bajar grasa y ganar músculo' },
   salud: { corto: 'Salud', sub: 'Sentirme mejor' },
   deporte: { corto: 'Mi deporte', sub: 'Rendir mejor' },
-  volver: { corto: 'Volver', sub: 'Después de una pausa' },
+  volver: { corto: 'Retomar', sub: 'Después de una pausa' },
 };
 /** Dibujo del objetivo (app/img/objetivos, hecho con ChatGPT desde docs/09-banco-de-imagenes.md). Es decorativo: el texto va al lado. */
 export const imagenObjetivo = (id, clase = 'ilustracion') => `<img class="${clase}" src="img/objetivos/${id}.webp" alt="" width="256" height="256" decoding="async">`;
@@ -61,16 +62,9 @@ export const NIVEL_VISTA = {
 const NIVEL_DE_TIEMPO = { nunca: 'principiante', menos_6m: 'principiante', '6_24m': 'intermedio', '2_5a': null, mas_5a: null };
 const PAUSAS = [[2, '1 a 3 meses'], [4, '3 a 6 meses'], [9, '6 meses a 1 año'], [18, 'Más de un año']];
 // Martes y miércoles se distinguen también a la vista (M y Mi); cada día lleva su nombre completo para el lector.
-const DIAS = [[1, 'L', 'lunes'], [2, 'M', 'martes'], [3, 'Mi', 'miércoles'], [4, 'J', 'jueves'], [5, 'V', 'viernes'], [6, 'S', 'sábado'], [0, 'D', 'domingo']];
+const DIAS = [[1, 'L', 'lunes'], [2, 'Ma', 'martes'], [3, 'Mi', 'miércoles'], [4, 'J', 'jueves'], [5, 'V', 'viernes'], [6, 'S', 'sábado'], [0, 'D', 'domingo']];
 
 const PASOS = ['asistente', 'objetivo', 'nivel', 'semana', 'lugar', 'musculos', 'favoritos', 'sobre_ti', 'salud', 'final'];
-/** Lo obligatorio de cada paso (los que no están, se pueden saltar). */
-const LISTO = {
-  objetivo: r => !!r.objetivo_principal,
-  nivel: r => !!r.tiempo_entrenando,
-  sobre_ti: r => r.mayor_18 === true,
-  final: r => r.terminos === true && r.privacidad === true,
-};
 const pasoActual = () => Math.max(0, Math.min(PASOS.length - 1, E.paso || 0));
 const lugarPrincipal = () => (R().lugares || [])[0] || null;
 
@@ -182,14 +176,15 @@ function sugerencias(r) {
 
 function pasoFavoritos(r) {
   const v = r.favoritos || [];
-  const sug = sugerencias(r).filter(e => !v.includes(e.id));
+  // Las sugerencias se quedan en su lugar al marcarlas: si la lista se reordenaba, el dedo marcaba otra sin querer.
+  const sug = sugerencias(r), otros = v.filter(id => !sug.some(e => e.id === id));
   return {
     titulo: 'Tus favoritos', sub: 'Los ejercicios que te gustan van a estar siempre en tu plan, si tu lugar tiene con qué hacerlos.',
-    html: `${v.length ? `<div class="chips-botones elegidos">${v.map(id => `<button type="button" class="chip-opcion" data-fav="${id}" aria-pressed="true" aria-label="Quitar ${esc(indice.porId.get(id)?.nombre)}">${icono('estrella', 'icono-estrella')} ${esc(indice.porId.get(id)?.nombre)} <span aria-hidden="true">✕</span></button>`).join('')}</div>` : ''}
+    html: `${otros.length ? `<div class="chips-botones elegidos">${otros.map(id => `<button type="button" class="chip-opcion" data-fav="${id}" aria-pressed="true" aria-label="Quitar ${esc(indice.porId.get(id)?.nombre)}">${icono('estrella', 'icono-estrella')} ${esc(indice.porId.get(id)?.nombre)} <span aria-hidden="true">✕</span></button>`).join('')}</div>` : ''}
     <input type="search" data-buscar-fav placeholder="Busca: sentadilla, banca, hip thrust…" autocomplete="off" aria-label="Buscar un ejercicio">
     <div class="chips-botones" id="res-fav"></div>
     <p class="enunciado">Sugerencias para tu lugar</p>
-    <div class="chips-botones">${sug.map(e => `<button type="button" class="chip-opcion" data-fav="${e.id}" aria-pressed="false">${esc(e.nombre)}</button>`).join('')}</div>`,
+    <div class="chips-botones">${sug.map(e => `<button type="button" class="chip-opcion" data-fav="${e.id}" data-sug aria-pressed="${v.includes(e.id)}">${esc(e.nombre)}</button>`).join('')}</div>`,
   };
 }
 
@@ -258,8 +253,8 @@ export function vistaRapido(ir, armarPlan) {
   const id = PASOS[i];
   const r = R();
   const { titulo, sub, html, pose } = PINTAR[id](r);
-  const obligatorio = !!LISTO[id];
-  const listo = !obligatorio || LISTO[id](r);
+  const obligatorio = esObligatorio(id);
+  const listo = !queFalta(id, r);
   const ultimo = i === PASOS.length - 1;
   $('app').innerHTML = `<div class="rapido" id="rapido" data-paso="${id}">
     <div class="cab-rapido">
@@ -271,7 +266,7 @@ export function vistaRapido(ir, armarPlan) {
     <h1>${esc(titulo)}</h1>
     ${dice(pose || POSE_PASO[id], sub)}
     ${html}
-    <div class="pie-rapido"><button type="button" class="boton primario grande" data-siguiente${listo ? '' : ' disabled'}>${ultimo ? 'Armar mi plan' : 'Siguiente'}</button></div>
+    <div class="pie-rapido"><button type="button" class="boton primario grande" data-siguiente${listo ? '' : ' aria-disabled="true"'}>${ultimo ? 'Armar mi plan' : 'Siguiente'}</button></div>
   </div>`;
   enlazarRapido(ir, armarPlan);
 }
@@ -303,9 +298,21 @@ function enlazarRapido(ir, armarPlan) {
     clearTimeout(porAvanzar); porAvanzar = 0;
     avanzar(boton);
   };
+  // Se dice junto al botón y se lleva hasta lo que falta.
+  const decirQueFalta = ({ texto, donde }) => {
+    const pie = raiz.querySelector('.pie-rapido');
+    let aviso = pie.querySelector('.falta-paso');
+    if (!aviso) { aviso = document.createElement('p'); aviso.className = 'aviso ojo pequeno falta-paso'; aviso.setAttribute('role', 'alert'); pie.prepend(aviso); }
+    aviso.textContent = texto;
+    const campo = raiz.querySelector(donde), caja = campo?.closest('label') || campo;
+    if (!caja) return;
+    caja.scrollIntoView({ block: 'center', behavior: sinMovimiento() ? 'auto' : 'smooth' });
+    campo.focus({ preventScroll: true });
+  };
   const avanzar = boton => {
     const id = PASOS[pasoActual()];
-    if (LISTO[id] && !LISTO[id](R())) return;
+    const falta = queFalta(id, R());
+    if (falta) return decirQueFalta(falta);
     if (id === 'salud' && R().consentimiento_salud === true) {
       // Lo que no marcó del tamizaje es un "no".
       R().tamizaje = Object.fromEntries(pregunta('tamizaje').filas.map(([f]) => [f, R().tamizaje?.[f] === true]));

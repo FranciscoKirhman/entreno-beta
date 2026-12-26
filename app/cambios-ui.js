@@ -1,14 +1,14 @@
 // Cambios al plan desde Hoy y desde la ficha de un ejercicio, sin pasar por el chat: la misma lógica del entrenador
 // (nucleo/coach.js), en hojas que suben desde abajo. Siempre se muestra cómo quedaría y se pregunta antes de cambiar.
 // También "Ajustar hoy", que comparten Hoy y la hoja ＋ del Coach.
-import { E, R, C, hoy, esc, fechaCorta, ctxNucleo, cambiarPlan, avisar, recordarReemplazo } from './comun.js';
+import { E, R, C, hoy, esc, fechaCorta, ctxNucleo, cambiarPlan, avisar, recordarReemplazo, guardar } from './comun.js';
 import { sesionDe, sesionesParaHoy, nombreSimple, sumarDias } from '../nucleo/agenda.js';
 import { abrirTiempo } from './tiempo-ui.js';
 import { nombreAsistente } from './cuestionario.js';
 import { srcArticulacion } from './articulaciones.js';
-import { responder, aplicarOpcion } from '../nucleo/coach.js';
+import { responder, aplicarOpcion, PREGUNTAS_CUIDADO, SIGUE_A_TU_PROFESIONAL } from '../nucleo/coach.js';
 import { abrirHoja, pasoHoja } from './hoja.js';
-import { cambiarConDeshacer } from './deshacer-ui.js';
+import { cambiarConDeshacer, ofrecerDeshacer } from './deshacer-ui.js';
 import { icono } from './iconos.js';
 import { soltarSesion } from '../nucleo/arrastre-semana.js';
 import { cambiarFirmeza } from '../nucleo/sesion-opcional.js';
@@ -30,23 +30,40 @@ const iconoDe = a => (a.tipo === 'confirmar' ? ['visto', 'confirmar'] : a.tipo =
  * @param o.volver    foco a devolver al cerrar
  */
 export async function seguir(r, { titulo, alCambiar, volver = null }) {
+  // La aceptación de los ejercicios de cuidado se guarda como la guarda el chat (app/coach-ui.js).
+  if (r.consentimiento) {
+    E.consentimientos[r.consentimiento] = true; guardar();
+    if (nube.conectado()) nube.consentir(r.consentimiento).catch(() => {});
+  }
   if (r.plan) {
     const aviso = await cambiarPlan(r.plan, r.texto, nube);
     if (E.plan === r.plan) recordarReemplazo(r.reemplazoFijo, nube);
     if (aviso) avisar(aviso);
+    else if (r.deshacer && E.plan === r.plan) { E.mensaje = null; guardar(); }
     alCambiar?.(r);
+    // Lo que se sacó por dolor se deshace ahí mismo, sin ir a buscarlo a Mi plan.
+    if (!aviso && r.deshacer && E.plan === r.plan) ofrecerDeshacer(r.texto, { alCambiar: () => alCambiar?.(r) });
     return;
   }
-  if (!r.opciones?.length) { avisar(r.texto); return; }
-  const confirma = r.opciones.some(o => o.accion?.tipo === 'confirmar');
+  // Un dolor o una señal de alarma se leen completos en una hoja que solo cierra la persona: nunca como aviso que se va.
+  const cuidado = r.cuidado || r.alarma || r.hoja;
+  if (r.cuidado?.tipo === 'requiere_contexto' && r.dicho) return preguntarContexto(r, { titulo, alCambiar, volver });
+  const lista = r.opciones || [];
+  if (!lista.length && !cuidado) { avisar(r.texto); return; }
+  const confirma = lista.some(o => o.accion?.tipo === 'confirmar');
   const ultimas = ultimasDelUsuario();
+  const c = r.cuidado?.tipo === 'plan' ? r.cuidado : null; // los ejercicios de cuidado van en lista, no en un párrafo
   abrirHoja({
-    titulo: r.titulo || (confirma ? '¿Lo cambio?' : titulo),
-    nota: confirma && !r.titulo ? r.texto?.replace(/\s*¿Lo cambio\?$/, '') : r.texto, // el título ya lo pregunta
+    titulo: r.titulo || (confirma ? '¿Lo cambio?' : r.alarma ? 'Para y busca ayuda' : titulo),
+    nota: c ? [`Fase ${c.fase.nombre.toLowerCase()}. ${c.fase.regla}`, c.evaluar, r.nada, c.aviso].filter(Boolean).join(' ')
+      : confirma && !r.titulo ? r.texto?.replace(/\s*¿Lo cambio\?$/, '') : r.texto, // el título ya lo pregunta
+    notaEntera: Boolean(cuidado),
+    cerrar: cuidado && !lista.length ? 'Cerrar' : 'Cancelar',
     // Cómo quedaría la semana, día por día, con lo que cambia.
-    contenido: r.semana?.length ? `<ul class="semana-chat">${r.semana.map(d => `<li class="${d.libre ? 'libre' : d.cambio ? 'cambia' : ''}"><span class="num">${esc(fechaCorta(d.fecha))}</span><strong>${esc(d.foco)}</strong>${d.cambio ? `<small>${esc(d.cambio)}</small>` : ''}</li>`).join('')}</ul>` : '',
+    contenido: c ? `<ul class="cuidado-lista">${c.ejercicios.map(e => `<li><strong>${esc(e.nombre)}</strong><span>${esc(e.dosis)}</span><small>${esc(e.como)}</small></li>`).join('')}</ul>`
+      : r.semana?.length ? `<ul class="semana-chat">${r.semana.map(d => `<li class="${d.libre ? 'libre' : d.cambio ? 'cambia' : ''}"><span class="num">${esc(fechaCorta(d.fecha))}</span><strong>${esc(d.foco)}</strong>${d.cambio ? `<small>${esc(d.cambio)}</small>` : ''}</li>`).join('')}</ul>` : '',
     volver,
-    opciones: r.opciones.map((o, i) => {
+    opciones: lista.map((o, i) => {
       const [ic, clase] = iconoDe(o.accion || {});
       // Al elegir con qué cambiar un ejercicio, se ve su dibujo o su máquina (también cuando elegirlo ya lo confirma).
       const cambio = o.accion?.tipo === 'confirmar' ? o.accion.accion : o.accion;
@@ -54,8 +71,34 @@ export async function seguir(r, { titulo, alCambiar, volver = null }) {
       const sello = cambio?.tipo === 'reemplazar_hoy' ? textoSello(cambio.a, ultimas) : '';
       return { valor: String(i), ...(imagen ? { imagen } : { icono: icono(ic) }), clase, nombre: o.etiqueta, ...(sello ? { sello } : {}), ...(o.nota ? { detalle: o.nota } : {}) };
     }),
-    alElegir: v => seguir(aplicarOpcion(r.opciones[Number(v)].accion, ctxNucleo()), { titulo, alCambiar, volver }),
+    alElegir: v => seguir(aplicarOpcion(lista[Number(v)].accion, ctxNucleo()), { titulo, alCambiar, volver }),
   });
+}
+
+/** Antes de los ejercicios de cuidado faltan dos datos. En las hojas no hay dónde escribir: se tocan, y con lo que la
+ *  persona ya contó siguen las mismas reglas del entrenador. La opción de sacar lo que carga la zona queda a mano. */
+function preguntarContexto(r, o) {
+  const { titulo, volver } = o, sacar = r.opciones || [];
+  const paso2 = desde => ({
+    titulo: '¿Tienes algo de esto?', volver, notaEntera: true, atras: () => pasoHoja(paso1()),
+    nota: 'Hormigueo, adormecimiento, chasquido, hinchazón rápida, fiebre, o que empezó con un golpe o una caída. O indicaciones de un médico o kinesiólogo para esa zona.',
+    opciones: PREGUNTAS_CUIDADO.senales.map(([nombre], i) => ({ valor: String(i), icono: icono(i ? 'flecha' : 'visto'), nombre })),
+    alElegir: v => {
+      const detalle = PREGUNTAS_CUIDADO.senales[Number(v)][1];
+      return seguir(detalle ? responder(`${r.dicho}, ${desde}, ${detalle}`, ctxNucleo())
+        : { texto: SIGUE_A_TU_PROFESIONAL, opciones: sacar, cuidado: { tipo: 'indicacion' } }, o);
+    },
+  });
+  const paso1 = () => ({
+    titulo: '¿Desde cuándo te duele?', volver, notaEntera: true, cerrar: 'Cancelar',
+    nota: ['Para darte ejercicios de cuidado necesito dos datos más.', r.nada].filter(Boolean).join(' '),
+    opciones: [...PREGUNTAS_CUIDADO.desde.map(([nombre], i) => ({ valor: String(i), icono: icono('reloj'), nombre })),
+      ...sacar.map((x, i) => ({ valor: `sacar${i}`, icono: icono('flecha'), nombre: x.etiqueta, grupo: 'sacar' }))],
+    sigue: v => !v.startsWith('sacar'),
+    alElegir: v => (v.startsWith('sacar') ? seguir(aplicarOpcion(sacar[Number(v.slice(5))].accion, ctxNucleo()), { ...o, titulo })
+      : pasoHoja(paso2(PREGUNTAS_CUIDADO.desde[Number(v)][1]))),
+  });
+  abrirHoja(paso1());
 }
 
 /** Lo mismo que escribirle al entrenador, pero en hojas: "solo tengo 30 minutos", "dormí mal", "falté hoy". */
@@ -95,7 +138,7 @@ export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } =
     opciones: [
       ...opciones.map((o, i) => ({ valor: String(i), imagen: o.ejercicios?.[0]?.ejercicio_id ? srcMiniatura(o.ejercicios[0].ejercicio_id) : null, icono: icono('pesa'), nombre: mayuscula(nombreSimple(o.foco)),
         detalle: o.tipo === 'recuperar' ? `Quedó pendiente del ${fechaEnPalabras(o.fecha)}${o.corridas?.length ? `. ${mayuscula(nombreSimple(o.corridas[0].foco))} pasa al ${fechaEnPalabras(o.corridas[0].a)}` : ''}`
-          : conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasa al ${fechaEnPalabras(o.fecha)}` : `Adelantas la del ${fechaEnPalabras(o.fecha)}` })),
+          : conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasa al ${fechaEnPalabras(o.fecha)}` : `Es la del ${fechaEnPalabras(o.fecha)}` })),
       ...(alVacia ? [{ valor: 'vacia', icono: icono('mas'), nombre: 'Sesión vacía', detalle: 'Eliges los ejercicios tú' }] : []),
     ],
     alElegir: async v => {
@@ -107,7 +150,7 @@ export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } =
       const guardado = cambiarPlan(r.plan, r.texto, nube);
       if (E.plan === r.plan) {
         E.mensaje = null;
-        cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto: o.tipo === 'recuperar' ? `La trajiste del ${fechaEnPalabras(o.fecha)}${o.corridas?.length ? `; ${nombreSimple(o.corridas[0].foco)} pasó al ${fechaEnPalabras(o.corridas[0].a)}` : ''}.` : conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasó al ${fechaEnPalabras(o.fecha)}.` : `La adelantaste desde el ${fechaEnPalabras(o.fecha)}.` };
+        cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto: o.tipo === 'recuperar' ? `La trajiste del ${fechaEnPalabras(o.fecha)}${o.corridas?.length ? `; ${nombreSimple(o.corridas[0].foco)} pasó al ${fechaEnPalabras(o.corridas[0].a)}` : ''}.` : conSesion ? `${mayuscula(nombreSimple(actual.foco))} pasó al ${fechaEnPalabras(o.fecha)}.` : `Es la del ${fechaEnPalabras(o.fecha)}.` };
         alCambiar?.();
       }
       const aviso = await guardado;

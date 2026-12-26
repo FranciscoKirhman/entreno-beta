@@ -11,7 +11,7 @@ export const OBJETIVOS = {
   recomposicion: { nombre: 'Bajar grasa y ganar músculo', como: 'Pesas con volumen para ganar músculo y cardio moderado. Funciona mejor si recién empiezas o vuelves.' },
   salud: { nombre: 'Salud general', como: 'Todo el cuerpo con los movimientos básicos, sin llegar al fallo, y algo de cardio.' },
   deporte: { nombre: 'Rendir en tu deporte', como: 'Fuerza en los movimientos grandes con reserva, para que llegues fresco a tu deporte.' },
-  volver: { nombre: 'Volver a entrenar', como: 'Parte más suave que tu nivel, con más reserva, para retomar sin lesionarte. Sube semana a semana.' },
+  volver: { nombre: 'Retomar', como: 'Parte más suave que tu nivel, con más reserva, para retomar sin lesionarte. Sube semana a semana.' },
 };
 
 const lista = xs => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
@@ -25,13 +25,13 @@ const MUSCULOS = ['gluteo', 'cuadriceps', 'femoral', 'aductor_abductor', 'pecho'
  * @returns {{ objetivo, nivel, dias, semana, minutos, cumple, volumen, rango, progresion, bloque }}
  *   cumple: [{ tema, estado: 'si' | 'parcial' | 'no', texto }] lo pedido, punto por punto.
  */
-export function resumenPlan({ plan, respuestas: r, derivados: d, indice, hoy }) {
+export function resumenPlan({ plan, respuestas: r, derivados: d, indice, hoy, minutosDe = null }) {
   const porId = indice.porId;
   const sem1 = plan.dias.filter(x => x.semana === 1);
   const diaSem = f => new Date(f + 'T12:00:00Z').getUTCDay();
   const dias = sem1.map(x => ({
     fecha: x.fecha, dia_semana: diaSem(x.fecha), nombre_dia: NOMBRE_DIA[diaSem(x.fecha)], plantilla: x.plantilla, foco: x.foco,
-    firme: x.firme, minutos: duracionSesion(x), cardio: x.cardio || null,
+    firme: x.firme, minutos: (minutosDe || duracionSesion)(x), armado: duracionSesion(x), cardio: x.cardio || null,
     ejercicios: x.ejercicios.map(e => ({ id: e.ejercicio_id, nombre: e.nombre, series: e.series, reps_min: e.reps_min, reps_max: e.reps_max, unidad: e.unidad, rir: e.rir, prioridad: e.prioridad, ...(e.superserie ? { superserie: e.superserie } : {}) })),
   }));
   // Semana de lunes a domingo: el día de entrenamiento o null (descanso).
@@ -64,10 +64,14 @@ export function resumenPlan({ plan, respuestas: r, derivados: d, indice, hoy }) 
 
   // Tiempo.
   const largo = Math.max(0, ...minutos), corto = Math.min(...minutos);
+  // Lo que se pidió se compara con lo que el plan arma (calentamiento, pesas y cardio); lo que toma la sesión de verdad
+  // (con el estiramiento del final y tu ritmo, si la app lo pasa) es el número que se ve en todas las pantallas.
+  const armados = dias.map(x => x.armado), armadoLargo = Math.max(0, ...armados), armadoCorto = Math.min(...armados);
+  const distinto = armadoLargo !== largo || armadoCorto !== corto;
   cumple.push({
     tema: 'Tiempo',
-    estado: dias.every(x => x.minutos !== null) && largo <= d.duracion_min ? 'si' : 'parcial',
-    texto: `${dias.some(x => x.minutos === null) ? 'Hay una sesión con cardio sin duración conocida. ' : ''}Sesiones de ${rango(corto, largo)} minutos, incluyendo calentamiento, pesas, transiciones y cardio; ${r.duracion_min ? `pediste ${d.duracion_min}` : `no elegiste: partimos con ${d.duracion_min}`}.${largo > d.duracion_min ? sem1.some(x => x.cardio_encima) ? ' El cardio va después de las pesas, sin quitarles series, y alarga la sesión: si un día no te alcanza, bájalo en Ajustar tiempo.' : ' Si un día te falta tiempo, salta lo último: lo principal va primero.' : ''}${sem1.some(x => x.nota_cardio) ? ' El cardio se redujo o quedó fuera en algunos días para respetar tu tiempo; puedes dedicarle otra sesión.' : ''}${d.duracion_min <= 30 ? ' Con 30 minutos entra lo principal: si un día tienes más, suma series.' : ''}`,
+    estado: dias.every(x => x.minutos !== null) && armadoLargo <= d.duracion_min ? 'si' : 'parcial',
+    texto: `${dias.some(x => x.minutos === null) ? 'Hay una sesión con cardio sin duración conocida. ' : ''}Sesiones de ${rango(corto, largo)} minutos, ${distinto ? `con todo (sin el estiramiento del final, ${rango(armadoCorto, armadoLargo)})` : 'incluyendo calentamiento, pesas, transiciones y cardio'}; ${r.duracion_min ? `pediste ${d.duracion_min}` : `no elegiste: partimos con ${d.duracion_min}`}.${armadoLargo > d.duracion_min ? sem1.some(x => x.cardio_encima) ? ' El cardio va después de las pesas, sin quitarles series, y alarga la sesión: si un día no te alcanza, bájalo en Ajustar tiempo.' : ' Si un día te falta tiempo, salta lo último: lo principal va primero.' : ''}${sem1.some(x => x.nota_cardio) ? ' El cardio se redujo o quedó fuera en algunos días para respetar tu tiempo; puedes dedicarle otra sesión.' : ''}${d.duracion_min <= 30 ? ' Con 30 minutos entra lo principal: si un día tienes más, suma series.' : ''}`,
   });
 
   // Lugar y máquinas.

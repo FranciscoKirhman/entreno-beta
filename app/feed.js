@@ -24,7 +24,7 @@ function grafico(puntos) {
   return `<svg class="feed-grafico" viewBox="0 0 300 76" role="img" aria-label="${esc(puntos.map(p => `${fechaCorta(p.fecha)}: ${peso(p.valor)}`).join('; '))}"><polyline points="${xy}" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" /></svg>`;
 }
 function calendario(cal, id) {
-  return `<div class="feed-cal" aria-label="Calendario de las opciones">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(d => `<b aria-hidden="true">${d}</b>`).join('')}${cal.dias.map(d => {
+  return `<div class="feed-cal" aria-label="Calendario de las opciones">${['L', 'Ma', 'Mi', 'J', 'V', 'S', 'D'].map(d => `<b aria-hidden="true">${d}</b>`).join('')}${cal.dias.map(d => {
     const contenido = `<span>${Number(d.fecha.slice(8))}</span><small>${esc(d.letra || (d.elegible ? '+' : ({ faltada: '×', hecha: '✓', sesion: '•', saltada: '×', no_puedo: 'No' })[d.tipo] || ''))}</small>`;
     return d.elegible ? `<button class="feed-cal-dia" data-feed-fecha="${d.fecha}" data-feed-id="${esc(id)}" aria-label="Ponerla el ${esc(fechaCorta(d.fecha))}">${contenido}</button>` : `<span class="feed-cal-dia ${d.tipo === 'faltada' ? 'feed-faltada' : ''}" aria-label="${esc(`${fechaCorta(d.fecha)}: ${d.foco || d.tipo}`)}">${contenido}</span>`;
   }).join('')}</div><p class="pequeno suave">× sin hacer · ✓ hecha · • planificada · cada letra señala su opción</p>`;

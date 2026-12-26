@@ -215,7 +215,7 @@ function constanciaHtml() {
   const c = constanciaEntreno(fechas, hoy(), { semanas: Math.max(12, Math.ceil((Date.parse(hoy()) - Date.parse([...fechas].sort()[0] || hoy())) / 604800000) + 1) });
   const cifra = (valor, texto) => `<div class="cifra"><strong class="num">${valor}</strong><span class="pequeno suave">${texto}</span></div>`;
   const desde = c.diasDesdeUltimo === 0 ? 'Hoy' : c.diasDesdeUltimo === 1 ? 'Ayer' : `${c.diasDesdeUltimo} días`;
-  const LETRAS = ['L', 'M', 'Mi', 'J', 'V', 'S', 'D'];
+  const LETRAS = ['L', 'Ma', 'Mi', 'J', 'V', 'S', 'D'];
   const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
   // Columnas: semanas; filas: de lunes a domingo. El mes va sobre la primera semana en que aparece.
   const meses = c.semanas.map((w, i) => { const m = Number(w.lunes.slice(5, 7)) - 1; return i === 0 || m !== Number(c.semanas[i - 1].lunes.slice(5, 7)) - 1 ? MES[m] : ''; });
@@ -248,7 +248,8 @@ function ejerciciosHtml() {
   // Primero los que más hiciste y, entre ellos, los ejercicios principales (compuestos).
   const principal = id => (indice.porId.get(id)?.tipo === 'compuesto' ? 0 : 1);
   const lista = [...veces.entries()].sort((a, b) => b[1].size - a[1].size || principal(a[0]) - principal(b[0]) || nombreEj(a[0]).localeCompare(nombreEj(b[0]), 'es')).map(([id, f]) => ({ id, sesiones: f.size }));
-  if (!lista.length) return '';
+  if (!lista.length) return `<section class="tarjeta"><h3 id="p-ejercicios">Tu ritmo por ejercicio</h3>
+    <p class="pequeno suave">${series.length ? 'No tienes series anotadas en las últimas 8 semanas.' : 'Todavía no hay series anotadas.'} Cuando anotes una sesión, aquí vas a ver cómo te va en cada ejercicio.</p></section>`;
   const fila = ({ id, sesiones }) => {
     const asistido = esAsistido(indice.porId.get(id));
     const r = ritmoDe(series, id, { asistido });
@@ -282,13 +283,13 @@ function llegasRindesHtml() {
   const rinde = rendimientoSesiones(E.sesiones, { desde, hasta, asistidos });
   const rend = rinde.map(r => ({ fecha: r.fecha, valor: r.pct, texto: `${textoPct(r.pct)} contra lo habitual (${r.ejercicios} ${r.ejercicios === 1 ? 'ejercicio' : 'ejercicios'})` }));
   const cabeza = '<h3>Cómo llegas y cómo rindes</h3><p class="pequeno suave">Tu rendimiento en cada sesión contra lo habitual, y lo que respondes en "¿Cómo estás hoy?", las últimas 4 semanas. Cada día queda en la misma columna: toca una barra o un punto para verlo.</p>';
-  if (rend.length + sueno.length + animo.length + energia.length < 2) return `<section class="tarjeta">${cabeza}<p class="pequeno">Todavía hay pocos días. Responde "¿Cómo estás hoy?" en Entrenar (toma 10 segundos) y aquí vas a ver si rindes igual con poca energía.</p></section>`;
+  if (rend.length + sueno.length + animo.length + energia.length < 2) return `<section class="tarjeta">${cabeza}<p class="pequeno">Todavía hay pocos días. Responde "¿Cómo estás hoy?" en la pestaña Hoy (toma 10 segundos) y aquí vas a ver si rindes igual con poca energía.</p></section>`;
   // Lo que dicen juntos: con 3 sesiones o más con poca energía (o ánimo bajo) anotada. Mira 8 semanas: 4 son pocas.
   const lectura = rendimientoSesiones(E.sesiones, { desde: sumar(hasta, -55), hasta, asistidos });
   const dichos = ['energia', 'animo'].map(m => segunComoLlegas(lectura, E.bienestar || {}, m).texto).filter(Boolean);
   // Sin lo dicho todavía: si no hay respuestas, a responder; si hay, cuántas faltan para poder decir algo.
   const pocas = dichos.length || !lectura.length ? ''
-    : !energia.length && !animo.length ? '<p class="pequeno">Responde "¿Cómo estás hoy?" en Entrenar (toma 10 segundos) y aquí vas a ver si rindes igual con poca energía.</p>'
+    : !energia.length && !animo.length ? '<p class="pequeno">Responde "¿Cómo estás hoy?" en la pestaña Hoy (toma 10 segundos) y aquí vas a ver si rindes igual con poca energía.</p>'
       : '<p class="pequeno">Cuando anotes poca energía en 3 sesiones, aquí te digo si rindes igual o menos esos días.</p>';
   const semana = xs => xs.filter(p => p.fecha >= sumar(hasta, -6));
   const prom = xs => (xs.length ? xs.reduce((a, p) => a + p.valor, 0) / xs.length : null);
@@ -387,7 +388,7 @@ export async function vistaProgreso(ir, extra) {
   const sec = seccionProgreso();
   $('app').innerHTML = `<div id="vista-progreso"${sec ? ` data-en-seccion="${sec}"` : ''}>
     ${sec ? `<button type="button" class="volver" id="p-volver" data-vuelve-a="progreso">${icono('flecha', 'icono flecha-atras')} Progreso</button>`
-      : `<button type="button" class="volver" id="p-a-miplan" data-vuelve-a="${origenProgreso}">${icono('flecha', 'icono flecha-atras')} ${{ mas: 'Perfil', entrenar: 'Entrenar', miplan: 'Mi plan' }[origenProgreso]}</button>`}
+      : `<button type="button" class="volver" id="p-a-miplan" data-vuelve-a="${origenProgreso}">${icono('flecha', 'icono flecha-atras')} ${{ mas: 'Perfil', entrenar: 'Hoy', miplan: 'Mi plan' }[origenProgreso]}</button>`}
     <h1>${sec ? TITULO_SECCION[sec] : 'Progreso'}</h1>
     ${bienvenidaProgreso()}
     ${graficoSemanasHtml()}

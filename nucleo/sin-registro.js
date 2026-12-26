@@ -30,13 +30,13 @@ export const firma = plan => (plan?.dias || []).map(d => `${d.fecha}:${d.foco}`)
  * despues: { 'AAAA-MM-DD' (fecha de la sesión): 'AAAA-MM-DD' (día en que se pidió revisarla después) }; se vuelven a
  * preguntar al día siguiente.
  */
-export function sesionesPorRevisar(plan, sesiones = [], { hoy, marcas = {}, despues = {} } = {}) {
+export function sesionesPorRevisar(plan, sesiones = [], { hoy, marcas = {}, despues = {}, abierta = null } = {}) {
   if (!plan?.dias?.length || plan.libre) return [];
   const reg = estadoDelPlan(plan, sesiones, { hoy, marcas });
   const desde = sumarDias(hoy, -VIGENCIA);
   return (plan.dias || [])
     .filter(d => d.fecha < hoy && d.fecha >= desde && d.firme !== false && d.foco !== 'Sesión libre' && POR_REVISAR.has(reg.porDia.get(d.fecha)?.t))
-    .filter(d => despues[d.fecha] !== hoy)
+    .filter(d => despues[d.fecha] !== hoy && d.fecha !== abierta) // una sesión en curso no quedó sin registro
     .sort((a, b) => (a.fecha < b.fecha ? -1 : 1))
     .map(d => ({ fecha: d.fecha, foco: d.foco, estado: reg.porDia.get(d.fecha).t }));
 }

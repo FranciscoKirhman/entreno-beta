@@ -1,7 +1,7 @@
 /* Estilo iPhone: la letra del sistema (SF Pro en iPhone, sin descargar nada y sin señal), los grises de iOS, listas
    agrupadas sin bordes y el naranjo de Entreno solo para lo que se toca. Pensada primero para el teléfono. */
 :root{
-  --bg:#F2F2F7; --surface:#FFFFFF; --surface-2:#E9E9EE; --fill:rgba(120,120,128,.12); --ink:#000000; --ink-muted:#6C6C70; --border:#D1D1D6; --line:#E5E5EA;
+  --bg:#F2F2F7; --surface:#FFFFFF; --surface-2:#E9E9EE; --fill:rgba(120,120,128,.12); --ink:#000000; --ink-muted:#68686C; --border:#D1D1D6; --line:#E5E5EA;
   --accent:#D0571F; --accent-ink:#FFFFFF; --accent-soft:#FBE7DD; --good:#248A3D; --good-soft:#E2F5E7;
   --warning:#9A5B00; --warning-soft:#FFF2DA; --critical:#D70015; --critical-soft:#FFE5E7;
   --f-titulo:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -41,6 +41,11 @@ input[type=file]{max-width:100%;font-size:14px}
 /* Arriba no va el nombre de la app (como en iOS): la barra aparece solo para avisar sin señal o con qué cuenta. */
 .barra{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 6px) 16px 6px;background:color-mix(in srgb,var(--bg) 80%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
 .barra:not(:has(#modo:not([hidden]), #campana:not([hidden]))){display:none}
+/* La pastilla para entrar no flota: la barra se va con la página al deslizar, en vez de quedar sobre los títulos. */
+.barra:has(#modo.entrar:not([hidden])){position:relative}
+body:has(.barra #modo.entrar:not([hidden])) :is(.coach-cabecera,.ficha-pestanas,.banco-cab-sesion){top:env(safe-area-inset-top,0px)}
+/* Como la barra se va, en la app instalada lo que se desliza pasaba por detrás de la hora y la batería: ahí queda una franja del color del fondo. */
+body:has(.barra #modo.entrar:not([hidden]))::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:4;pointer-events:none}
 /* Campanita de sincronización: a la derecha de la barra, con punto rojo si algo falló y no se ha mirado. */
 .barra:has(#campana:not([hidden])){min-height:calc(env(safe-area-inset-top,0px) + 34px)}
 .campana::after{content:"";position:absolute;inset:-7px}
@@ -98,6 +103,9 @@ p{margin:6px 0}
 .boton{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:10px 16px;border-radius:12px;border:0;background:var(--fill);color:var(--accent);cursor:pointer;font-weight:600}
 .boton.primario{background:var(--accent);color:var(--accent-ink)}
 .boton:disabled{opacity:.5;cursor:not-allowed}
+/* Se ve apagado pero responde: al tocarlo dice qué falta (cuestionario). */
+.boton[aria-disabled="true"]{opacity:.5}
+.pie-rapido .falta-paso{margin:0 0 8px}
 .fila-botones{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .fila-botones .boton{flex:1 1 140px}
 
@@ -267,11 +275,10 @@ a.boton{text-decoration:none;color:inherit}
 .casilla{display:flex;align-items:center;gap:8px;margin-top:8px}
 .casilla input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
 
-/* Aviso flotante: arriba, como una notificación, y solo un par de segundos (app/comun.js, avisar). Abajo tapaba las
-   series, el descanso y los botones de las hojas (Francisco, 5 de noviembre de 2026). Va sobre todo, también sobre el
-   descanso a pantalla completa, y se cierra al tocarlo. */
-#aviso-flotante{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:70;max-width:536px;margin:0 auto;
-  border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.2);opacity:0;transform:translateY(-16px);pointer-events:none;transition:opacity .2s,transform .25s;cursor:pointer}
+/* Aviso flotante: abajo, sobre la barra o la hoja que haya (app/comun.js, ubicarAviso), así no tapa títulos, "Cancelar"
+   ni "Seguir" (26 de diciembre de 2026). Se va solo en unos segundos y se cierra al tocarlo. */
+#aviso-flotante{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);z-index:70;max-width:536px;margin:0 auto;
+  border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.2);opacity:0;transform:translateY(16px);pointer-events:none;transition:opacity .2s,transform .25s;cursor:pointer}
 /* Como una notificación: fondo sólido, el color en un punto, hasta tres líneas y una flecha que dice que se abre. */
 #aviso-flotante.aviso{display:flex;align-items:center;gap:10px;min-height:48px;background:var(--surface);color:var(--ink);border:.5px solid var(--line)}
 #aviso-flotante.aviso::before{content:'';flex:none;width:10px;height:10px;border-radius:50%;background:var(--good)}
@@ -605,6 +612,10 @@ input[type=search]{margin:6px 0 8px}
 .chip-opcion.con-icono img{width:30px;height:30px;flex:0 0 30px;object-fit:contain;border-radius:8px;background:var(--fondo-icono)}
 .chip-opcion.con-icono[aria-pressed="true"]::before{content:none}
 .chip-opcion.con-icono[aria-pressed="true"] img{background:#FFFFFF}
+/* Lo elegido se nota: borde grueso y una marca en la esquina, sin cambiar el ancho (la fila no se mueve bajo el dedo). */
+.chip-opcion.con-icono[aria-pressed="true"],.chip-opcion[data-sug][aria-pressed="true"]{position:relative;box-shadow:inset 0 0 0 2.5px var(--accent)}
+.chip-opcion.con-icono[aria-pressed="true"]::after,.chip-opcion[data-sug][aria-pressed="true"]::after{content:"✓";position:absolute;top:-5px;right:-3px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 12px/18px var(--f-texto);text-align:center}
+.chip-opcion[data-sug][aria-pressed="true"]{font-weight:inherit}
 
 /* Íconos de línea (app/iconos.js) */
 .icono{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-5px}
@@ -786,8 +797,8 @@ button.ej-resumen{cursor:pointer}
 .pasos{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
 .pasos li::marker{color:var(--accent);font-weight:700}
 .sobretitulo.ojo-titulo{margin:14px 0 4px}
-.ojo{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
-.ojo li::marker{color:var(--critical)}
+ul.ojo{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+ul.ojo li::marker{color:var(--critical)}
 .boton.video{width:100%;margin-top:14px;color:var(--accent)}
 .marcas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:2px 0 8px}
 .num.grande small{font-size:15px;font-weight:600;color:var(--ink-muted)}
@@ -1373,20 +1384,18 @@ body.en-sesion.con-descanso #barra-deshacer{bottom:calc(env(safe-area-inset-bott
 .hoja .nota-hoja-resto{margin:-6px 0 12px;text-align:center}
 /* Menú (39 a 41, 18 de diciembre de 2026): cuatro pestañas y Perfil en el botón redondo de arriba a la derecha. */
 .barra{min-height:44px}
-.ir-perfil{position:absolute;right:12px;bottom:4px;width:40px;height:40px;border:0;border-radius:50%;background:var(--surface-2);color:var(--ink-muted);display:grid;place-items:center;cursor:pointer}
+.ir-perfil{position:absolute;right:12px;bottom:4px;width:64px;height:40px;padding:0;border:0;border-radius:20px;background:var(--surface-2);color:var(--ink);font:600 14px/1 inherit;font-family:inherit;display:grid;place-items:center;cursor:pointer}
 .ir-perfil::after{content:"";position:absolute;inset:-4px}
 /* Con cuenta, la campana va a la izquierda del botón de perfil: quedaba encima y le tapaba la mitad (22 de diciembre).
    Todo lo que va en #modo usa el ancho que dejan los dos botones. Antes un tope de ancho pensado para el correo también
    achicaba la barra del bloque: quedaba una palabra por línea, con los textos montados (23 de diciembre). */
-.barra:has(#ir-perfil:not([hidden])):has(.meso){padding-right:60px}
-.barra:has(#ir-perfil:not([hidden])):has(#campana:not([hidden])){min-height:calc(env(safe-area-inset-top,0px) + 48px);padding-right:98px}
+.barra:has(#ir-perfil:not([hidden])):has(.meso){padding-right:84px}
+.barra:has(#ir-perfil:not([hidden])):has(#campana:not([hidden])){min-height:calc(env(safe-area-inset-top,0px) + 48px);padding-right:122px}
 .barra:has(#ir-perfil:not([hidden])) #modo:not(.meso,.sin-senal,.entrar){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Los dos botones, a media altura de lo que haya al lado (la barra del bloque ocupa dos o tres líneas). */
 .barra:has(#modo:not([hidden])) .ir-perfil{bottom:calc((100% - env(safe-area-inset-top,0px) - 40px) / 2)}
-.barra:has(#ir-perfil:not([hidden])) .campana{right:60px;bottom:9px}
+.barra:has(#ir-perfil:not([hidden])) .campana{right:84px;bottom:9px}
 .barra:has(#ir-perfil:not([hidden])):has(#modo:not([hidden])) .campana{bottom:calc((100% - env(safe-area-inset-top,0px) - 30px) / 2)}
-.ir-perfil svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-.ir-perfil svg circle{fill:currentColor;stroke:none}
 .ir-perfil[aria-current="true"]{background:var(--accent-soft);color:var(--accent)}
 body:has(#hoja) .coach-flotante,body:has(#barra-deshacer.visible) .coach-flotante{opacity:0;pointer-events:none}
 
@@ -1489,3 +1498,10 @@ body:has(#hoja) .coach-flotante,body:has(#barra-deshacer.visible) .coach-flotant
 #vista-miplan.val .val-etapa .titulo-seccion{font:700 20px/1.25 var(--f-titulo);color:var(--ink);margin:26px 0 2px}
 /* El título de Tu semana parte arriba de su tarjeta, como los demás. */
 #semana-alumno{margin-top:0}
+/* Ejercicios de cuidado, en la hoja de "Me duele algo". */
+.cuidado-lista{list-style:none;margin:0 0 12px;padding:0;text-align:left;border-radius:14px;background:var(--fill)}
+.cuidado-lista li{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;padding:10px 14px}
+.cuidado-lista li+li{border-top:1px solid var(--line)}
+.cuidado-lista strong{font-size:15px}
+.cuidado-lista span{font-size:14px;color:var(--accent);white-space:nowrap}
+.cuidado-lista small{flex-basis:100%;font-size:13px;line-height:1.4;color:var(--ink-muted)}

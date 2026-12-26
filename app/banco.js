@@ -9,6 +9,7 @@ import { buscarEjercicios, motivoNoAgregar } from '../nucleo/editar-sesion.js';
 import { normalizar } from '../nucleo/catalogo.js';
 import { agruparBanco, comunesDelBanco, usosDe, esNombreCompleto, tipoDeCarga, TIPOS_CARGA } from '../nucleo/orden-banco.js';
 import { nombreIngles } from '../nucleo/maquinas.js';
+import { loDeMaquina } from '../nucleo/maquinas-foto.js';
 import { medidaDe } from '../nucleo/motor-plan.js';
 import { semanaAlAgregar } from '../nucleo/semana-del-plan.js';
 import { miniatura, hayImagen } from './imagenes.js';
@@ -101,6 +102,7 @@ export function vistaBanco(ir, entrada = {}) {
     <div id="banco-maquina-hallada" hidden></div>
     <div id="banco-recientes"></div>
     <section class="banco-recomendaciones" id="banco-recomendaciones" aria-label="Recomendaciones de ejercicios"></section>
+    <p id="banco-otra-maquina" class="aviso ojo pequeno" role="status" hidden></p>
     <section id="banco-mismos" class="banco-mismos" aria-label="Ejercicios que trabajan los mismos músculos" hidden></section>
     <p id="banco-tapados" class="aviso ojo pequeno" role="status" hidden></p>
     ${sesion && !libre ? accesos : ''}
@@ -156,8 +158,19 @@ export function vistaBanco(ir, entrada = {}) {
     ultimas = ultimasDelUsuario();
     // Con una máquina elegida se ve todo lo que se hace en ella, también lo que ya está hoy (dice que ya está).
     const visible = e => (!(soloFuera && !maquina || base) || !enHoy.has(e.id)) && (conAmpliado || !e.extra);
-    const sinTipo = buscarEjercicios(indice, { texto, musculo, equipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).filter(e => visible(e) && (!maquina || maquina.ejercicios.has(e.id)));
+    const porFiltros = buscarEjercicios(indice, { texto, musculo, equipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).filter(visible);
+    let sinTipo = maquina ? porFiltros.filter(e => maquina.ejercicios.has(e.id)) : porFiltros;
     let xs = tipo ? sinTipo.filter(e => tipoDeCarga(e) === tipo) : sinTipo;
+    // Con una máquina que no deja nada que elegir se muestran otros, y se dice (nucleo/maquinas-foto.js). Con algo
+    // escrito no: ahí ya se avisa lo que tapa un filtro, con "Quitar filtros".
+    const deMaquina = maquina && !texto.trim() && loDeMaquina({ suyos: maquina.ejercicios, fuera: base?.id, todos: indice.ejercicios.filter(visible),
+      filtrados: tipo ? porFiltros.filter(e => tipoDeCarga(e) === tipo) : porFiltros });
+    if (deMaquina) xs = deMaquina.lista;
+    if (deMaquina?.motivo) sinTipo = deMaquina.lista;
+    $('banco-otra-maquina').hidden = !deMaquina?.motivo || !xs.length;
+    if (!$('banco-otra-maquina').hidden) $('banco-otra-maquina').textContent = deMaquina.motivo === 'filtros'
+      ? `En ${maquina.nombre} no hay nada con esos filtros. Estos son los suyos, aunque sean de otro músculo o tipo.`
+      : `En ${maquina.nombre} no queda otro ejercicio para elegir. Estos son de otra máquina.`;
     // Solo los tipos que tienen algo con lo escrito: "dominadas" deja Peso corporal, Con ayuda y Con lastre.
     const revisados = sinTipo.filter(e => !e.extra), hay = new Set((revisados.length ? revisados : sinTipo).map(tipoDeCarga));
     if ($('banco-tipos')) $('banco-tipos').innerHTML = TIPOS_CARGA.filter(([t]) => hay.has(t) || t === tipo).map(([t, n]) => `<button type="button" class="banco-tipo" data-tipo="${t}" aria-pressed="${t === tipo}">${n}</button>`).join('');
@@ -219,7 +232,7 @@ export function vistaBanco(ir, entrada = {}) {
     const otraCosa = halladoCardio.length || halladas.length;
     $('banco-cantidad').textContent = !xs.length && otraCosa ? '' : `${xs.length} ${xs.length === 1 ? 'ejercicio' : 'ejercicios'}`;
     document.querySelectorAll('#vista-banco .banco-filtro-casilla').forEach(l => l.classList.toggle('activo', Boolean(l.querySelector('input:checked'))));
-    if (!xs.length) { $('banco-lista').innerHTML = base && !$('banco-mismos').hidden ? '' : otraCosa ? '' : '<p class="banco-vacio">No encontré ejercicios con esos filtros. Prueba otra palabra o elige Todos.</p>'; return; }
+    if (!xs.length) { $('banco-lista').innerHTML = base && !$('banco-mismos').hidden ? '' : otraCosa ? '' : `<p class="banco-vacio">No encontré ejercicios con esos filtros. Prueba otra palabra o ${musculo ? 'elige Todos' : 'quita los filtros'}.</p>`; return; }
     // Con algo escrito o un filtro, lo común primero; sin nada, todo el banco por letra.
     if (filtrando) { $('banco-lista').innerHTML = gruposHtml(grupos(xs), ctx); return; }
     const letras = new Map();
@@ -500,8 +513,15 @@ export function vistaBanco(ir, entrada = {}) {
     const desdeBoton = ev.currentTarget;
     let eq = equipo, ti = tipo, fuera = soloFuera, ampliado = conAmpliado;
     const c = previaLibre?.plan ? { ...ctxNucleo(), plan: previaLibre.plan } : ctxNucleo(), yaHoy = new Set(c.plan?.dias.find(d => d.fecha === c.hoy)?.ejercicios.map(e => e.ejercicio_id) || []);
-    const cuenta = () => buscarEjercicios(indice, { texto, musculo, equipo: eq, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO })
-      .filter(e => (ampliado || !e.extra) && (!ti || tipoDeCarga(e) === ti) && (!(fuera || base) || !yaHoy.has(e.id))).length;
+    // Con una máquina elegida cuenta los de la máquina, como la lista: antes prometía 104 y salían 11.
+    const cuenta = () => {
+      const visible = e => (ampliado || !e.extra) && (!(fuera && !maquina || base) || !yaHoy.has(e.id));
+      const xs = buscarEjercicios(indice, { texto, musculo, equipo: eq, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO })
+        .filter(e => visible(e) && (!ti || tipoDeCarga(e) === ti));
+      if (!maquina) return xs.length;
+      if (texto.trim()) return xs.filter(e => maquina.ejercicios.has(e.id)).length;
+      return loDeMaquina({ suyos: maquina.ejercicios, fuera: base?.id, todos: indice.ejercicios.filter(visible), filtrados: xs }).lista.length;
+    };
     const pastillas = (que, items, actual) => `<div class="banco-tipos" role="radiogroup" data-grupo="${que}">${items.map(([v, n]) => `<button type="button" role="radio" class="banco-tipo" data-valor="${esc(v)}" aria-checked="${v === actual}" aria-pressed="${v === actual}">${esc(n)}</button>`).join('')}</div>`;
     const equiposCon = equipos.filter(q => contar(musculo, q) > 0);
     abrirHoja({ titulo: 'Filtros', volver: desdeBoton, opciones: [], alElegir: () => {},

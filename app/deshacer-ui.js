@@ -2,7 +2,7 @@
 // del plan que se puede revertir se hace al tiro, y abajo aparece una barra con lo que cambió y el botón Deshacer.
 // Deshacer vuelve a la copia que cambiarPlan guardó en E.cambiosPlan; esa vuelta también queda guardada, así que se
 // puede rehacer desde Deshacer un cambio del plan. Elegido por Francisco el 18 de diciembre de 2026 (42, 44, 45).
-import { E, avisar, cambiarPlan, guardar } from './comun.js';
+import { E, avisar, cambiarPlan, guardar, sobreLasBarras, vigilarAbajo } from './comun.js';
 import * as nube from './nube.js';
 
 const DURA = 8000; // ms: lo bastante para leerla y decidir; mientras se toca o se enfoca, espera; al soltarla vuelve a contar
@@ -33,7 +33,8 @@ export function ofrecerAccion(texto, boton, alTocar) {
   el.addEventListener('focusin', () => clearTimeout(reloj));
   el.addEventListener('focusout', seguir);
   document.body.append(el);
-  requestAnimationFrame(() => el.classList.add('visible'));
+  // Sobre lo que haya abajo, para no caer encima de "Seguir" ni de "Empezar entrenamiento".
+  requestAnimationFrame(() => { sobreLasBarras(el); el.classList.add('visible'); document.dispatchEvent?.(new CustomEvent('cambio-abajo')); vigilarAbajo(); });
   seguir();
 }
 
@@ -44,7 +45,7 @@ export function ofrecerDeshacer(texto, { alCambiar } = {}) {
   ofrecerAccion(texto, 'Deshacer', async () => {
     // Solo si sigue siendo el último cambio de esta cuenta: si llegó otro, Deshacer un cambio del plan elige cuál.
     if (E !== estado || E.cambiosPlan?.[0]?.cuando !== copia.cuando) { avisar('Llegó otro cambio. Revísalo en Mi plan, Deshacer un cambio.', 'ojo'); return; }
-    const aviso = await cambiarPlan(structuredClone(copia.plan), `Deshice: ${texto.replace(/\.$/, '').toLowerCase()}.`, nube);
+    const aviso = await cambiarPlan(structuredClone(copia.plan), `Deshice: ${texto.replace(/^Listo: /, '').replace(/\.$/, '')}.`, nube);
     if (aviso) avisar(aviso);
     alCambiar?.();
   });

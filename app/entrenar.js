@@ -92,7 +92,6 @@ function hoyHtml(s) {
     ${s.enCurso ? `<button type="button" class="boton primario grande" data-ir-sesion${pausada ? ' data-reanudar' : ''}>${pausada ? 'Reanudar' : 'Seguir'} la sesión</button>`
       : s.guardada ? '<button type="button" class="boton primario grande" data-ir-sesion>Ver la sesión</button>'
       : '<button type="button" class="boton primario grande" data-empezar-hoy>Empezar</button>'}
-    ${s.enCurso ? '<button type="button" class="enlace" id="descartar-en-entrenar">Descartar sesión</button>' : ''}
     ${!s.guardada && (d.libre || /^cuerpo/.test(d.plantilla || '')) ? `<button type="button" class="boton hoy-mi-semana" id="hoy-mi-semana" aria-haspopup="dialog">${icono('calendario')}<span>Elegir la sesión de mi semana</span></button>` : ''}
     ${ajustableHoy(d) && !s.guardada ? `<div class="hoy-entrenar-acciones">
       <button type="button" class="boton hoy-tiempo" id="hoy-ajustar-tiempo" aria-haspopup="dialog">${icono('reloj')}<span>Ajustar tiempo</span><b class="num">${esc(minutosDeBoton(d))}</b></button>
@@ -101,6 +100,7 @@ function hoyHtml(s) {
     </div>` : ''}
     ${hay || soloCardio ? `<ol class="hoy-entrenar-lista">${(s.guardada && hechosHoy(d, s.f).length ? hechosHoy(d, s.f) : d.ejercicios).map(e => `<li><button type="button" data-ir-sesion="${esc(e.ejercicio_id || '')}" aria-label="${esc(`Ver ${nombreEj(e)} en la sesión de hoy`)}">${e.ejercicio_id ? miniatura(e.ejercicio_id) : '<span class="miniatura vacia"></span>'}<span><strong>${esc(nombreEj(e))}</strong><small class="num">${esc(dosisDe(e))}</small></span></button></li>`).join('')}
       ${cardio ? `<li class="hoy-entrenar-cardio pequeno suave">${esc(cardio)}</li>` : ''}</ol>` : ''}
+    ${s.enCurso ? '<button type="button" class="enlace hoy-descartar" id="descartar-en-entrenar">Descartar sesión</button>' : ''}
   </section>`;
 }
 
@@ -118,8 +118,8 @@ function cumplimientoHtml(s) {
   const hecha = d => completas.has(estado(d)?.t) || (!d.ejercicios?.length && cardioDelRegistro(d));
   const cardio = dias.filter(d => d.cardio);
   const conCardio = cardio.filter(d => E.cardioHecho?.[d.fecha]?.hecho || cardioDelRegistro(d));
-  const faltaRegistro = d => estado(d)?.t === 'sin_datos' ||
-    (!d.ejercicios?.length && d.fecha < hoy() && !hecha(d) && !E.cardioHecho?.[d.fecha]?.hecho);
+  const faltaRegistro = d => !(s.enCurso && d.fecha === s.f) && (estado(d)?.t === 'sin_datos' ||
+    (!d.ejercicios?.length && d.fecha < hoy() && !hecha(d) && !E.cardioHecho?.[d.fecha]?.hecho));
   const sinRegistro = sesiones.filter(faltaRegistro);
   const hechas = sesiones.filter(hecha).length;
   let resumen = planPorPartir() ? `Tu primera semana parte el ${esc(fechaCorta(E.plan.inicio))}.` : 'Esta semana no tienes sesiones fijas programadas.';
@@ -192,7 +192,7 @@ export function vistaEntrenar(ir, { armarPlan = null } = {}) {
   // Al volver de una pausa primero se decide cómo retomar: hasta entonces no se ofrece armar el bloque siguiente.
   const pausa = s.enCurso ? '' : avisoPausa();
   $('app').innerHTML = `<div id="vista-entrenar">
-    <h1 class="sr-only">Entrenar</h1>
+    <h1 class="sr-only">Hoy</h1>
     <span class="sobretitulo">${esc(fecha)}</span>
     ${propuestasHtml({ enCurso: s.enCurso })}
     ${pausa}

@@ -21,7 +21,7 @@ import { prioridadEsfuerzo, consejoSerie } from '../nucleo/series.js';
 import { faseSemana } from '../nucleo/mesociclo.js';
 import { ajusteDelDia, previasDeHoy } from '../nucleo/fatiga-sesion.js';
 import { redDePeso } from '../nucleo/red-peso.js';
-import { pesoDePartida, textoPartida } from '../nucleo/peso-partida.js';
+import { pesoDePartida, textoPartida, textoPrimeraVez } from '../nucleo/peso-partida.js';
 import { sesionViva, aplicarViva } from '../nucleo/sesion-viva.js';
 import { mismoMovimiento } from '../nucleo/movimientos.js';
 import { restanAceptar, contarSegundo, huellaAjuste, ajusteVigente } from '../nucleo/cuenta-viva.js';
@@ -38,7 +38,7 @@ import { subirACuenta } from './cola.js';
 import { marcarPorCerrar } from './cierre-sesion.js';
 import { iniciarDescanso, detenerDescanso, iniciarTramos, avisoViva, pausarDescanso, seguirDescanso, reponerDescanso } from './descanso.js';
 import { ejercicioDeNota } from '../nucleo/cambio-por-nota.js';
-import { dependeDeMaquina, nombreIngles, enMaquina, ultimaMaquina, nombreMaquina, calzaCon, maquinaEn } from '../nucleo/maquinas.js';
+import { dependeDeMaquina, enMaquina, ultimaMaquina, nombreMaquina, calzaCon, maquinaEn } from '../nucleo/maquinas.js';
 import { abrirMaquinas, maquinas, nombresMaquinas } from './maquinas-ui.js';
 import { admiteUnBrazo, modoDeMano, muestraMitad, sinUnBrazo, diciendoTotal, kgVisto, kgTotal, MARCA_TOTAL } from '../nucleo/brazos.js';
 import { cargaDeManos, conLasDosManos } from '../nucleo/manos.js';
@@ -989,7 +989,7 @@ function cabSesionHtml(dia) {
     : '<button type="button" class="cab-sesion-principal" data-empezar>Empezar</button>';
   return `<header class="cab-sesion" id="solapa">
     <div class="cab-sesion-fila">
-      <button type="button" class="cab-sesion-boton" data-minimizar aria-label="${corriendo ? 'Minimizar la sesión' : 'Volver a Entrenar'}">${icono('flecha', 'icono icono-abajo')}</button>
+      <button type="button" class="cab-sesion-boton" data-minimizar aria-label="${corriendo ? 'Minimizar la sesión' : 'Volver a Hoy'}">${icono('flecha', 'icono icono-abajo')}</button>
       <h1 class="cab-sesion-titulo"><button type="button" class="cab-sesion-menu" data-menu-sesion aria-haspopup="dialog" aria-label="${esc(`${dia.foco}: ajustar hoy, detalles y más`)}"><span>${esc(dia.foco)}</span>${icono('flecha', 'icono cab-sesion-chevron')}</button></h1>
       <button type="button" class="cab-sesion-boton" data-coach-sesion aria-label="Preguntarle al Coach">${icono('chat')}</button>
       <button type="button" class="cab-sesion-boton" data-temporizador aria-label="Tiempo: ajustar la sesión o un temporizador" aria-haspopup="dialog">${icono('reloj')}</button>
@@ -1588,12 +1588,13 @@ function ejercicioHoy(e, k, f, previas, nota, dia) {
     ${cargaHoy.red && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo bajar" data-red-peso>${esc(textoRed(cargaHoy.red, brazos))}</p>` : ''}
     ${cargaHoy.partida && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo" data-peso-partida>${esc(textoPartida({ ...cargaHoy.partida, kg: cargaHoy.kg ?? cargaHoy.partida.kg }, kg => `${coma(enUnidad(visto(kg)))} ${unidadPeso()}`))}</p>` : ''}
     ${cargaHoy.fatiga && !filas.some(x => x.hecho && deTrabajo(tipoDe(x))) ? `<p class="consejo bajar">${esc(textoFatiga(cargaHoy, brazos))}</p>` : ''}
+    ${!cardio && !seg && !dist && !queEs && ejCat && !sinCargaExterna(ejCat) && cargaPlan == null && !(maquina > 1) && !previas?.series?.length && !filas.some(x => x.hecho || x.kg != null) ? `<p class="consejo" data-primera-vez>${esc(textoPrimeraVez(e))}</p>` : ''}
     ${calentarCorporal(ejCat, aprox, filas) ? `<p class="nota-sesion pequeno"><strong>Calentamiento, fila C:</strong> ${esc(textoCalentamientoCorporal(aprox, modoCalentamiento(ejCat)))}</p>` : ''}
     ${tecnicaHtml(e, id, nota, ej)}
     ${comprobacionHtml(e, id, nota, filas)}
     ${paraAquiHtml(e, k, siguiente)}
     ${g && g.pos < g.total ? `<div class="linea-descanso sin-toque linea-ss">${icono('reloj')} <span>${esc(descTexto)}</span><button type="button" class="separar-ss" data-separar-ss="${id}" aria-label="Separar la superserie ${g.letra}">Separar</button></div>` : `<button type="button" class="linea-descanso" data-descanso-ej="${id}">${icono('reloj')} ${esc(descTexto)}</button>`}
-    ${maquina ? `<div class="maquina-fila"><button type="button" class="maquina-ej" data-maquina="${id}">${icono('pesa', 'icono icono-chico')}<span>${esc(nombreMaquina(maquina, nombresMaquinas(e.ejercicio_id)))}</span>${icono('flecha', 'icono icono-chico')}</button>${nombreIngles(ejCat) ? `<span class="maquina-ingles" lang="en">${esc(nombreIngles(ejCat))}</span>` : ''}</div>${maquina > 1 && cargaPlan == null && !previas ? '<p class="consejo">Primera vez en esta máquina: parte liviano.</p>' : ''}` : ''}
+    ${maquina && maquinas(e.ejercicio_id).length > 1 ? `<div class="maquina-fila"><button type="button" class="maquina-ej" data-maquina="${id}">${icono('pesa', 'icono icono-chico')}<span>${esc(nombreMaquina(maquina, nombresMaquinas(e.ejercicio_id)))}</span>${icono('flecha', 'icono icono-chico')}</button><span class="maquina-para pequeno suave">Cada una guarda sus pesos</span></div>${maquina > 1 && cargaPlan == null && !previas ? '<p class="consejo">Primera vez en esta máquina: parte liviano.</p>' : ''}` : ''}
     ${brazos === 'dos' || brazos === 'uno' ? `<div class="brazos-ej"><div class="segmentos" role="group" aria-label="${esc(`Uno o dos brazos en ${e.nombre || ej?.nombre || ''}`)}">${[['dos', 'Dos brazos'], ['uno', 'Un brazo']].map(([v, t]) => `<button type="button" data-brazos="${id}" data-modo="${v}" aria-pressed="${brazos === v}">${t}</button>`).join('')}</div>${cargaPlan ? `<span class="pequeno suave">${brazos === 'dos' ? `Anota el total: ${coma(enUnidad(cargaPlan))} ${u} son ${coma(enUnidad(cargaPlan / 2))} por brazo` : 'Anota lo de cada brazo. Un lado y después el otro, sin descanso'}</span>` : ''}</div>` : ''}
     ${preguntaPar ? `<div class="brazos-ej"><span class="pequeno suave">¿Qué peso anotas?</span><div class="segmentos" role="group" aria-label="Qué peso anotas en los ejercicios con peso en las dos manos">${[['mano', 'Cada mano'], ['par', 'Las dos juntas']].map(([v, t]) => `<button type="button" data-anoto-mancuernas="${v}" aria-pressed="false">${t}</button>`).join('')}</div></div>` : ''}
     <div class="tabla-series${cardio ? ' cardio' : seg ? ' seg' : dist ? ' dist' : !conEsfuerzo ? ' sin-esfuerzo' : ''}${lados ? ' lados' : ''}${segKg ? ' con-kg' : ''}">
@@ -2370,11 +2371,12 @@ function enlazar(ir, dia) {
     marcarSerie(id, i);
   });
   // La máquina de hoy: queda en la nota de hoy y, al guardar, es la de la próxima vez (app/maquinas-ui.js).
-  raiz.querySelectorAll('[data-maquina]').forEach(b => b.onclick = () => {
-    const { e } = ejercicioDe(b.dataset.maquina);
-    abrirMaquinas({ id: e.ejercicio_id, nombre: nombreDe(e), actual: maquinaHoy(e.ejercicio_id, dia), volver: b,
-      elegir: n => { ((E.notas[f] ||= {})[b.dataset.maquina] ||= {}).maquina = n; guardar(); repintar(); } });
-  });
+  const elegirMaquina = (id, volver) => {
+    const { e } = ejercicioDe(id);
+    abrirMaquinas({ id: e.ejercicio_id, nombre: nombreDe(e), actual: maquinaHoy(e.ejercicio_id, dia), volver,
+      elegir: n => { ((E.notas[f] ||= {})[id] ||= {}).maquina = n; guardar(); repintar(); } });
+  };
+  raiz.querySelectorAll('[data-maquina]').forEach(b => b.onclick = () => elegirMaquina(b.dataset.maquina, b));
   // Cada mano o las dos juntas: la misma opción de Perfil, Unidades. Solo cambia lo que se ve y se escribe: se guarda la suma.
   raiz.querySelectorAll('[data-anoto-mancuernas]').forEach(b => b.onclick = () => {
     R().mancuernas = b.dataset.anotoMancuernas;
@@ -2473,6 +2475,7 @@ function enlazar(ir, dia) {
         ...(ej ? [{ grupo: 1, valor: 'ficha', icono: icono('libro'), nombre: 'Cómo se hace' }] : []),
         { grupo: 2, valor: 'descanso', icono: icono('reloj'), nombre: `Descanso: ${mmss(desc)}${g ? ' (al terminar la vuelta)' : ''}` },
         ...(ej && ajuste('discos') && ej.equipamiento.some(q => q === 'barra_rack' || q === 'smith') ? [{ grupo: 2, valor: 'discos', icono: icono('pesa'), nombre: 'Discos por lado' }] : []),
+        ...(ej && maquinaHoy(e.ejercicio_id, dia) != null && maquinas(e.ejercicio_id).length < 2 ? [{ grupo: 2, valor: 'maquina', icono: icono('pesa'), nombre: 'Usé otra máquina' }] : []),
         { grupo: 2, valor: 'notas', icono: icono('lapiz'), nombre: 'Notas' },
         { grupo: 2, valor: 'mas', icono: icono('mas'), nombre: 'Más', detalle: 'Calentamiento, superserie, coach' },
         { grupo: 3, valor: 'quitar', icono: icono('basurero'), nombre: 'Quitar ejercicio', peligro: true },
@@ -2488,6 +2491,7 @@ function enlazar(ir, dia) {
         else if (v === 'historial') ir('ejercicio', { id: e.ejercicio_id, desde: 'hoy', pestana: 'historial' });
         else if (v === 'cambiar') reemplazar(e, b);
         else if (v === 'calentar') agregarFila(id, true);
+        else if (v === 'maquina') elegirMaquina(id, b);
         else if (v === 'discos') calculadoraDiscos(e, k, b);
         else if (v === 'notas') {
           if (!ej) return abrirComoTeFue(e, id, b);
@@ -2651,7 +2655,7 @@ function enlazar(ir, dia) {
   // Ajustar hoy (compartido con la hoja ＋ del Coach, app/cambios-ui.js): reglas del teléfono, sin señal ni IA.
   $('ajustar-hoy').onclick = () => abrirAjustarHoy({
     volver: $('ajustar-hoy'), alCambiar: r => (r.ir === 'semana' ? ir('semana') : repintar()),
-    alDolor: texto => ir('coach', texto), alChat: () => ir('coach'),
+    alChat: () => ir('coach'),
   });
   // La rueda del tiempo (app/tiempo-ui.js): cuántos minutos hay hoy, antes de empezar o a mitad de la sesión.
   if ($('ajustar-tiempo')) $('ajustar-tiempo').onclick = () => abrirTiempo({ volver: $('ajustar-tiempo'), alCambiar: repintar, cambiar: reemplazarId });

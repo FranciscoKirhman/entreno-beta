@@ -6,6 +6,7 @@
 import { lugarDeSesion } from '../nucleo/lugar-sesion.js';
 import { E, R, D, hoy, indice } from './comun.js';
 import { duracionSesion, prescripcion, cargaSugerida, registrosParaCarga, incrementoPara, lugaresDe } from '../nucleo/motor-plan.js';
+import { conEstiramiento } from './estiramiento-hoy.js';
 import { duracionReal, ritmoPersonal, accesoriosParaDia, TOPE_SERIES_SESION } from '../nucleo/tiempo-sesion.js';
 import { seriesAnotadas } from '../nucleo/semanal.js';
 import { tieneEquipo, nivelAlcanza, cargaZonaBloqueada, articulacionesBloqueadas } from '../nucleo/catalogo.js';
@@ -26,7 +27,9 @@ export function ritmoHoy() {
 export const factorRitmo = () => ritmoHoy() ?? 1;
 
 /** Minutos del día a tu ritmo (o los del plan si no hay ritmo o el cardio no dice sus minutos). */
-export const minutosDe = dia => (dia ? duracionReal(dia, factorRitmo()) ?? duracionSesion(dia) : null);
+// El mismo cálculo que la sesión y "Ajustar tiempo": con el estiramiento del final (antes las tarjetas del plan no lo
+// sumaban y la misma sesión decía 43 en una pantalla y 49 en otra).
+export const minutosDe = dia => (dia ? duracionReal(conEstiramiento(dia, dia.fecha), factorRitmo()) ?? duracionSesion(dia) : null);
 
 /**
  * "las pesas te toman 1,4 veces lo estimado": para explicar de dónde salen los minutos. Con descansos medidos

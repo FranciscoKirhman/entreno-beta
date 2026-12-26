@@ -77,7 +77,7 @@ export function abrirRachaCardio(p, volver = null) {
       <div class="racha-mes">
         <div class="racha-mes-cab"><strong>${falta}</strong><span class="num">${n} de ${m.meta}</span></div>
         <div class="premios-barra grande" role="progressbar" aria-label="Sesiones con cardio en ${mes}" aria-valuemin="0" aria-valuemax="${m.meta}" aria-valuenow="${Math.min(n, m.meta)}"><i style="width:${(Math.min(1, n / m.meta) * 100).toFixed(1)}%"></i></div>
-        <div class="racha-dias num" role="img" aria-label="${n ? `Días con cardio en ${mes}: ${m.hechos.join(', ')}` : `Sin cardio todavía en ${mes}`}">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<b>${x}</b>`).join('')}${dias}</div>
+        <div class="racha-dias num" role="img" aria-label="${n ? `Días con cardio en ${mes}: ${m.hechos.join(', ')}` : `Sin cardio todavía en ${mes}`}">${['L', 'Ma', 'Mi', 'J', 'V', 'S', 'D'].map(x => `<b>${x}</b>`).join('')}${dias}</div>
       </div>
     </div>` });
   const llama = document.querySelector('#hoja .racha-grande .icono');

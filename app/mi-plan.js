@@ -112,7 +112,7 @@ export function vistaMiPlan(ir, extra = {}) {
   const repintar = () => { const y = scrollY; vistaMiPlan(ir); scrollTo(0, y); };
   $('app').innerHTML = `<div id="vista-miplan">
     <h1>Mi plan</h1>
-    <div class="mp-enganche-entrenador"><button type="button" class="boton" data-mp-ir="entrenador">Aceptar entrenador</button></div>
+    <div class="mp-enganche-entrenador" hidden><button type="button" class="boton" data-mp-ir="entrenador">Aceptar entrenador</button></div>
     ${conPlan && !avisoPausa() ? avisoBloqueSiguiente() : ''}
     ${conPlan ? `${tarjetaTuSemanaHtml()}${bloqueHtml()}${calendarioHtml()}${tarjetaDescarga()}${seriesHtml()}` : sinPlanHtml()}
     <h2 class="titulo-seccion">Mis rutinas</h2>
@@ -121,6 +121,8 @@ export function vistaMiPlan(ir, extra = {}) {
     ${botonesHtml(conPlan)}
   </div>`;
   const raiz = $('vista-miplan');
+  // La invitación de un entrenador: solo si hay una pendiente. Lo demás del entrenador está en Perfil.
+  if (nube.conectado()) nube.misInvitacionesEntrenador().then(x => { if (x?.length) raiz.querySelector('.mp-enganche-entrenador')?.removeAttribute('hidden'); }).catch(() => {});
   // Mis rutinas y el próximo bloque, que antes estaban en Entrenar (41, 18 de diciembre de 2026).
   enlazarRutinas(ir, repintar);
   raiz.querySelector('[data-bloque-asi]')?.addEventListener('click', () => { bloqueElegido(); repintar(); });
@@ -633,7 +635,7 @@ function vistaCiclo(ir) {
         : `<button type="button" class="boton" id="mp-antes">Empezarlo antes, el ${esc(fechaCorta(proximoLunes()))}</button>`}
       ${Object.keys(b).length ? '<button type="button" class="boton" id="mp-borrador-no">Descartar los cambios</button>' : ''}
     </div>
-    ${disp ? '' : `<p class="pequeno suave">Desde el ${esc(fechaCorta(sumarDias(finDelPlan(), -6)))} te aviso en Entrenar para revisar y confirmar el siguiente bloque.</p>`}
+    ${disp ? '' : `<p class="pequeno suave">Desde el ${esc(fechaCorta(sumarDias(finDelPlan(), -6)))} te aviso aquí para revisar y confirmar el siguiente bloque.</p>`}
   </div>`;
   const repintar = () => { const y = scrollY; vistaCiclo(ir); scrollTo(0, y); };
   $('mp-volver').onclick = () => ir('miplan', { panel: 'ajustes' });
