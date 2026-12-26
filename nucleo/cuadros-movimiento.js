@@ -7,6 +7,9 @@ import { enElTiempo, fasesDeEsfuerzo } from './ritmo-animacion.js';
 export const CUADROS = 4;
 export const CUADROS_FIGURA = 24;
 export const COLUMNAS_FIGURA = 6;
+// La tira de respaldo de una película (app/img/figuras/tira): la misma figura, para el teléfono que no logra mostrarla.
+export const CUADROS_RESPALDO = 32;
+export const COLUMNAS_RESPALDO = 8;
 
 // Para un ejercicio con ilustración y sin figura: tirar o empujar en 1 segundo, una pausa y volver en 2.
 const RITMO = { fases: [

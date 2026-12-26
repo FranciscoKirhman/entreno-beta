@@ -13,7 +13,10 @@ import { novedadesDeHoy, mostrarAntes } from './antes-de-entrenar.js';
 import { volarAlDestino, plegarCarpeta } from './movimiento.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { elegirCardio, ponerCardioHabitual } from './cardio-ui.js';
-import { proponer, elegirDiaPara, elegirSesionDeHoy, elegirSesionDeMiSemana, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy } from './cambios-ui.js';
+import { proponer, elegirDiaPara, elegirSesionDeHoy, elegirSesionDeMiSemana, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy, hacerHoyLoQueFalta } from './cambios-ui.js';
+import { balanceDeHoy, NOMBRE } from '../nucleo/semana-balance.js';
+import { avisarQueNoVoy } from './calendario-asistencia.js';
+import { ctxNucleo } from './comun.js';
 import { abrirTiempo, minutosDeBoton, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
 import { sufijo } from '../nucleo/unidades.js';
 import { sesionDe } from '../nucleo/agenda.js';
@@ -173,6 +176,25 @@ function avisoRepartoViejo() {
     <div class="fila-botones"><button type="button" class="boton" data-reparto-viejo-no>Dejarlo así</button><button type="button" class="boton primario" data-reparto-viejo>Ver el arreglo</button></div></section>`;
 }
 
+/**
+ * La semana real ya cubrió lo que trae la sesión de hoy (nucleo/semana-balance.js): se avisa con lo hecho y se propone
+ * hacer hoy lo que falta, o saltar la de más. Nada cambia sin el toque (regla 10), y "Dejarlo así" la esconde por hoy.
+ */
+let balanceHoy = null;
+function avisoBalanceSemana(s) {
+  balanceHoy = null;
+  if (s.enCurso || s.guardada || !E.plan?.dias?.length) return '';
+  const saltadas = Object.entries(E.marcasPlan || {}).filter(([, v]) => v === 'saltada').map(([k]) => k);
+  const p = balanceDeHoy({ plan: E.plan, sesiones: E.sesiones || [], hoy: s.f, indice, hechas: ctxNucleo().hechas || [], saltadas, respuestas: ctxNucleo().respuestas });
+  if (!p || E.ajustesSesion?.balanceVisto === p.clave) return '';
+  balanceHoy = p;
+  const titulo = p.tipo === 'cambiar' ? `Hoy te conviene ${NOMBRE[p.falta]}` : 'Tu semana ya está cubierta';
+  const botones = p.tipo === 'cambiar'
+    ? `<button type="button" class="boton" data-balance-no>Dejarlo así</button><button type="button" class="boton primario" data-balance-si>Hacer ${esc(NOMBRE[p.falta])} hoy</button>`
+    : `<button type="button" class="boton" data-balance-no>Hacerla igual</button><button type="button" class="boton primario" data-balance-saltar>Saltarla</button>`;
+  return `<section class="tarjeta destacada aviso-balance-semana"><h3>${esc(titulo)}</h3><p class="pequeno">${esc(p.texto)}</p><div class="fila-botones">${botones}</div></section>`;
+}
+
 export function vistaEntrenar(ir, { armarPlan = null } = {}) {
   if (armarPlan) armarPlanDesdeEntrenar = armarPlan;
   // El cardio de siempre, si hoy no trae: al ponerlo se vuelve a dibujar con él.
@@ -197,6 +219,7 @@ export function vistaEntrenar(ir, { armarPlan = null } = {}) {
     ${propuestasHtml({ enCurso: s.enCurso })}
     ${pausa}
     ${s.enCurso ? '' : avisoRepartoViejo()}
+    ${avisoBalanceSemana(s)}
     ${hoyHtml(s)}
     ${cumplimientoHtml(s)}
     ${filaHistoriasHtml()}
@@ -253,6 +276,12 @@ export function vistaEntrenar(ir, { armarPlan = null } = {}) {
   raiz.querySelector('[data-reparto-viejo]')?.addEventListener('click', () => armarPlanDesdeEntrenar?.());
   raiz.querySelector('[data-reparto-viejo-no]')?.addEventListener('click', () => {
     E.ajustesSesion = { ...(E.ajustesSesion || {}), repartoViejoVisto: E.plan.inicio }; guardar(); vistaEntrenar(ir);
+  });
+  raiz.querySelector('[data-balance-si]')?.addEventListener('click', () => { if (balanceHoy) hacerHoyLoQueFalta(balanceHoy, { alCambiar: () => vistaEntrenar(ir) }); });
+  raiz.querySelector('[data-balance-saltar]')?.addEventListener('click', () => avisarQueNoVoy(s.f, () => vistaEntrenar(ir)));
+  raiz.querySelector('[data-balance-no]')?.addEventListener('click', () => {
+    if (!balanceHoy) return;
+    E.ajustesSesion = { ...(E.ajustesSesion || {}), balanceVisto: balanceHoy.clave }; guardar(); vistaEntrenar(ir);
   });
   $('carpeta-plan').onclick = ev => plegarCarpeta(ev.currentTarget, () => { planAbierto = !planAbierto; vistaEntrenar(ir); $('carpeta-plan')?.focus(); });
   // Hacer hoy otra sesión de la semana: el entrenador muestra cómo queda y pregunta (mover o intercambiar los días).

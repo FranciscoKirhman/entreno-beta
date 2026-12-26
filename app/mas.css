@@ -50,4 +50,4 @@
 /* Rendimiento en este teléfono (app/medicion.js), en Versión de prueba. */
 .medicion { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; margin: 8px 0 0; }
 .medicion dt { color: var(--ink-muted); }
-.medicion dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.medicion dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; }

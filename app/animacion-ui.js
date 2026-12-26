@@ -15,16 +15,29 @@ import { crearFiguraAnatomicaFrente } from './figura-anatomica-frente.js';
 import { proyectarPose } from '../nucleo/animaciones-frente.js';
 import { medidas } from '../nucleo/animacion-ejercicios.js';
 import { enElTiempo } from '../nucleo/ritmo-animacion.js';
-import { encuadre, musculosDePaso } from '../nucleo/animaciones.js';
-import { CUADROS, cuadroEn, lugarDe, mezclaDe, ritmoDe } from '../nucleo/cuadros-movimiento.js';
+import { ejercicioDelPaso, encuadre, musculosDePaso } from '../nucleo/animaciones.js';
+import { CUADROS, cuadroEn, lugarDe, mezclaDe, parteEn, ritmoDe } from '../nucleo/cuadros-movimiento.js';
 import { grupoDe, gruposAlRecorrer, gruposQueVienen } from '../nucleo/pelicula-figura.js';
+import { figuraEjercicio } from './imagenes.js';
+import { anotarFalla } from './registro-figuras.js';
 import { bajarPelicula, crearReproductor } from './reproductor-figura.js';
 import { sinMovimiento } from './movimiento.js';
 
 const K = 100; // píxeles por metro dentro del dibujo
 let activas = [], cuadro = 0;
 const mirar = typeof IntersectionObserver === 'function'
-  ? new IntersectionObserver(es => { for (const e of es) { const a = activas.find(x => x.caja === e.target); if (a) { a.visible = e.isIntersecting; a.ultimo = null; if (!a.visible) a.cine?.soltar(); } } seguir(); }, { rootMargin: '80px' })
+  ? new IntersectionObserver(es => {
+    for (const e of es) {
+      const a = activas.find(x => x.caja === e.target);
+      if (!a) continue;
+      a.visible = e.isIntersecting;
+      a.ultimo = null;
+      if (!a.visible) a.cine?.soltar();
+      // Salió de la vista antes de su primer cuadro (la hoja que viene subiendo): hay que pedirlo de nuevo.
+      else if (a.cine && !a.carga.lista) pintar(a);
+    }
+    seguir();
+  }, { rootMargin: '80px' })
   : null;
 
 function pintar(a) {
@@ -105,11 +118,11 @@ function seguir() {
  * figura 3D o su ilustración en cuadros, o { src, mini, pelicula: true } si la figura es una película; mientras baja, se ve
  * la miniatura, que es el mismo dibujo. desde: el segundo en que parte la tira (nucleo/cuadros-movimiento.js, parteEn).
  */
-export function montarAnimacion(caja, anim, { nombre = '', musculos = null, controles = null, tira = null, desde = 0 } = {}) {
+export function montarAnimacion(caja, anim, { nombre = '', musculos = null, controles = null, tira = null, desde = 0, corre = !sinMovimiento() } = {}) {
   if (!caja || !anim && !tira) return;
   // Una caja puede reutilizarse al cambiar de ejercicio sin salir de la pantalla.
   activas = activas.filter(a => { if (a.caja === caja) olvidar(a); return a.caja !== caja; });
-  const a = { caja, visible: !mirar, corre: !sinMovimiento(), tiempo: tira ? desde : 0, ultimo: null, velocidad: 1 };
+  const a = { caja, visible: !mirar, corre, tiempo: tira ? desde : 0, ultimo: null, velocidad: 1 };
   Object.assign(a, tira?.pelicula ? montarPelicula(a, anim, tira, nombre) : tira ? montarTira(caja, anim, tira, nombre) : montarFigura(caja, anim, nombre, musculos));
   const original = anim;
   anim = a.anim;
@@ -121,11 +134,11 @@ export function montarAnimacion(caja, anim, { nombre = '', musculos = null, cont
     if (b) b.hidden = !si;
   };
   if (a.carga) Object.assign(a.carga, { alFallar: () => verBotones(false), alLlegar: () => verBotones(true) });
-  // El teléfono no logró mostrar la película: la tira o la figura que la app ya sabe dibujar y, si no hay, la foto fija.
+  // El teléfono no logró mostrar la película: la tira de la misma figura, desde donde iba, y si no hay, la foto fija.
   if (tira?.pelicula) a.carga.sinPelicula = () => {
-    if (!original && !tira.respaldo) { verBotones(false); avisoSinMovimiento(caja, 'Este teléfono no pudo mostrar el movimiento.'); return; }
+    if (!tira.respaldo) { verBotones(false); fotoNitida(caja.querySelector('.tira'), tira); avisoSinMovimiento(caja, 'Este teléfono no pudo mostrar el movimiento.'); return; }
     const ampliar = caja.querySelector('.ampliar-figura');
-    montarAnimacion(caja, original, { nombre, musculos, controles, tira: tira.respaldo, desde });
+    montarAnimacion(caja, original, { nombre, musculos, controles, tira: tira.respaldo, desde: a.tiempo, corre: a.corre });
     if (ampliar) caja.append(ampliar);
   };
   if (controles || !a.corre) {
@@ -189,10 +202,10 @@ function marcoCon(caja, mini, nombre, dentro) {
 }
 
 /** La figura 3D en película (app/reproductor-figura.js). Completa "a" cuando llega; el reloj parte con el primer cuadro. */
-function montarPelicula(a, anim, { src, mini }, nombre) {
+function montarPelicula(a, anim, { src, mini, respaldo }, nombre) {
   const { caja } = a, marco = marcoCon(caja, mini, nombre, '<canvas aria-hidden="true"></canvas>'), lienzo = marco.firstElementChild;
   const carga = { lista: false, alFallar: null, alLlegar: null, sinPelicula: null }, vigente = () => caja.isConnected && caja.contains(marco);
-  const pedir = () => bajarPelicula(src).then(p => {
+  const desde = performance.now(), pedir = () => bajarPelicula(src).then(p => {
     if (!vigente()) return;
     a.pelicula = p;
     a.cine = crearReproductor(lienzo, p, {
@@ -200,8 +213,13 @@ function montarPelicula(a, anim, { src, mini }, nombre) {
       alFallar: () => { if (vigente()) carga.sinPelicula?.(); },
     });
     pintar(a);
-  }).catch(() => {
+  }).catch(e => {
     if (!vigente()) return;
+    // Con señal y sin película (no llegó entera o el teléfono no la aceptó): la tira. Sin señal, se espera a que vuelva.
+    if (respaldo && navigator.onLine !== false) {
+      anotarFalla({ forma: 'archivo', paso: 'bajar', error: e, salieron: 0, ms: performance.now() - desde });
+      return carga.sinPelicula?.();
+    }
     carga.alFallar?.();
     alVolverLaSenal(caja, marco, pedir);
   });
@@ -210,18 +228,23 @@ function montarPelicula(a, anim, { src, mini }, nombre) {
 }
 
 /** La tira de la figura 3D o la ilustración en cuadros, dentro de la caja. */
-function montarTira(caja, anim, { src, mini, cuadros: n = CUADROS, columnas = n }, nombre) {
+/** Sin movimiento queda la foto de la misma figura en grande y, debajo, la miniatura mientras llega o si no hay señal. */
+function fotoNitida(marco, { foto, mini }) {
+  if (foto) marco.style.backgroundImage = [foto, mini].filter(Boolean).map(x => `url('${x}')`).join(', ');
+}
+function montarTira(caja, anim, { src, mini, foto, cuadros: n = CUADROS, columnas = n }, nombre) {
   const marco = marcoCon(caja, mini, nombre, '<i></i><i></i>'), cuadros = [...marco.children], img = new Image();
   for (const c of cuadros) c.style.backgroundSize = `${100 * columnas}% ${100 * n / columnas}%`;
   const carga = { lista: false, alFallar: null, alLlegar: null };
   img.onload = () => {
     for (const c of cuadros) c.style.backgroundImage = `url('${src}')`;
-    marco.style.backgroundImage = 'none'; // la ilustración es transparente: sin esto la foto fija se ve detrás, encimada
+    if (n === CUADROS) marco.style.backgroundImage = 'none'; // la ilustración es transparente: sin esto la foto fija se ve detrás, encimada
     carga.lista = true;
     carga.alLlegar?.();
     seguir();
   };
   img.onerror = () => {
+    fotoNitida(marco, { foto, mini });
     carga.alFallar?.();
     alVolverLaSenal(caja, marco, () => { img.src = src; });
   };
@@ -245,13 +268,17 @@ function montarFigura(caja, anim, nombre, musculos) {
 /**
  * Monta todas las animaciones marcadas con [data-animar] dentro de "raiz", con la función que entrega cada una. Los
  * músculos salen del paso (data-paso-nombre, data-paso-clave y data-paso-ej): los del ejercicio si es uno del catálogo,
- * o los que estira o activa el calentamiento o estiramiento.
+ * o los que estira o activa el calentamiento o estiramiento. Si el paso es un ejercicio que ya tiene figura 3D, se ve esa.
  */
 export function montarAnimaciones(raiz, buscar) {
   raiz?.querySelectorAll('[data-animar]').forEach(caja => {
     const anim = buscar(caja);
     if (!anim) { caja.remove(); return; }
     const paso = { name: caja.dataset.pasoNombre || caja.dataset.animar, clave: caja.dataset.pasoClave, agregar_id: caja.dataset.pasoEj };
-    montarAnimacion(caja, anim, { nombre: caja.dataset.animar, musculos: musculosDePaso(paso, id => indice.porId.get(id)) });
+    const id = ejercicioDelPaso(paso), tira = figuraEjercicio(id);
+    const montar = () => montarAnimacion(caja, anim, { nombre: caja.dataset.animar, musculos: musculosDePaso(paso, x => indice.porId.get(x)), tira, desde: tira ? parteEn(anim, indice.porId.get(id)) : 0 });
+    // La figura 3D se baja: en una lista plegada ("Cómo hacerlo"), recién al abrirla.
+    const plegada = tira && caja.closest('details:not([open])');
+    if (plegada) plegada.addEventListener('toggle', montar, { once: true }); else montar();
   });
 }

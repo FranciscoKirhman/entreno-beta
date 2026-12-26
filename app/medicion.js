@@ -1,6 +1,9 @@
 // Cuánto tarda la app en este teléfono: al abrir (contenido listo, primer dibujo, cuenta al día) y al guardar. Se ve en
 // Perfil, al final (versión de prueba). Solo se guardan números en este teléfono: no sale nada del teléfono.
 
+import { hayDecodificador } from './reproductor-figura.js';
+import { filasFiguras } from './registro-figuras.js';
+
 const CLAVE = 'entreno-mediciones', MAX = 10;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const guardado = { n: 0, ultimoMs: 0, peorMs: 0, totalMs: 0, kb: 0 };
@@ -49,6 +52,7 @@ export function htmlMedicion() {
     ['Último guardado', guardado.n ? `${ms(guardado.ultimoMs)}, ${guardado.kb} KB` : 'todavía no'],
     ['Guardados en esta apertura', guardado.n ? `${guardado.n}, promedio ${ms(Math.round(guardado.totalMs / guardado.n))}, el más lento ${ms(guardado.peorMs)}` : '0'],
     ['Almacenamiento principal', `${Math.round(principalKb).toLocaleString('es-CL')} KB de unos 5.000 KB`],
+    ...filasFiguras(hayDecodificador()),
   ];
   return `<dl class="medicion pequeno">${filas.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}<dt>Espacio de la app</dt><dd id="medicion-espacio">calculando…</dd></dl>`;
 }

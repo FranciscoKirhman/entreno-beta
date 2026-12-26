@@ -85,7 +85,7 @@ import { msActivos, minutosAlGuardar, alternarPausa, inicioPara } from '../nucle
 import { editarDuracionGuardada, camposDuracionHtml, enlazarCamposDuracion, errorDuracion } from './duracion-sesion.js';
 import { mostrarMedalla } from './medalla.js';
 import { montarAnimaciones } from './animacion-ui.js';
-import { animacionDePaso } from '../nucleo/animaciones.js';
+import { animacionDePaso, ejercicioDelPaso } from '../nucleo/animaciones.js';
 import { modoEsfuerzo, escalaDe, aRpe, deRpe, rpeDeSerie, textoEsfuerzo, significado, rpeDelPlan } from '../nucleo/esfuerzo.js';
 import { enlazarOrdenArrastre } from './ordenar-arrastre.js';
 import { editarSesion } from '../nucleo/editar-sesion.js';
@@ -106,7 +106,7 @@ import { elegirCardio } from './cardio-ui.js';
 import { abrirMetaCardio, proximaMeta } from './meta-cardio.js';
 import { registroCardio, esEscalera, cardioDeTexto, esDeCardio, cardioDelDia, sinRitmo } from '../nucleo/cardio.js';
 import { metaCardio } from '../nucleo/progreso-cardio.js';
-import { hayImagen, imagenVigente, srcMiniatura } from './imagenes.js';
+import { dibujoVigente, figuraEjercicio, hayImagen, imagenVigente, srcMiniatura } from './imagenes.js';
 import { abrirAjustesSesion, ajuste } from './ajustes-sesion.js';
 import { cuerpoHtml, intensidades } from './cuerpo.js';
 
@@ -898,7 +898,9 @@ function pantallaPasosHtml(dia, f) {
   const p = pasos[i], parte = partePaso(p.name);
   const tramos = p.tramos?.length ? p.tramos : tramosDePaso(p.name, p.seg_estimados), total = tramos.reduce((x, t) => x + t.seg, 0);
   const animado = Boolean(animacionDePaso(p));
-  const ilustraciones = tipo === 'cal' ? ilustracionesCalentamiento(p, IMAGENES).filter(x => !animado || x.tipo === 'movimiento') : [];
+  // Donde hay figura 3D no se ve la ilustración antigua: si es la del paso ya está arriba en movimiento; si es otra, su foto nueva.
+  const mismo = `img/ejercicios/${ejercicioDelPaso(p)}.webp`, conFigura = Boolean(figuraEjercicio(ejercicioDelPaso(p)));
+  const ilustraciones = tipo === 'cal' ? ilustracionesCalentamiento(p, IMAGENES).filter(x => (!animado || x.tipo === 'movimiento') && !(animado && conFigura && x.src === mismo)).map(x => ({ ...x, src: dibujoVigente(x.src) })) : [];
   const nombreZona = p.name.toLowerCase().replaceAll('ñ', 'n');
   const zona = ['codo', 'hombro', 'rodilla', 'cadera', 'tobillo', 'lumbar', 'muneca', 'cuello'].find(z => nombreZona.includes(z));
   const imagen = !animado && !ilustraciones.length ? (hayImagen(p.imagen) ? imagenVigente(p.imagen) : null) || (zona ? `img/articulaciones/${zona}.webp` : null) : null;

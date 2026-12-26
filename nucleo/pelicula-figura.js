@@ -52,6 +52,33 @@ export function leerPelicula(archivo) {
   return { codec, avcC, ancho, alto, n, trozos, grupos };
 }
 
+const PARTIDA = [0, 0, 0, 1];
+
+/**
+ * Los mismos trozos en la otra manera de empaquetar H.264 (anexo B): los parámetros del avcC van delante de cada cuadro
+ * clave y cada parte comienza con 0 0 0 1 en vez de su largo. Hay decodificadores que aceptan una y no la otra, y con esta
+ * ffmpeg la lee sin mp4 (herramientas/figuras.mjs).
+ */
+export function enAnexoB({ avcC, trozos }) {
+  if ((avcC[4] & 3) !== 3) throw new Error('Película: largos que no son de 4 bytes');
+  const parametros = [];
+  let i = 5;
+  for (const mascara of [31, 255]) { // primero los SPS (su cuenta viene en 5 bits) y después los PPS
+    for (let n = avcC[i++] & mascara; n > 0; n--) {
+      const largo = avcC[i] << 8 | avcC[i + 1];
+      parametros.push(...PARTIDA, ...avcC.subarray(i + 2, i + 2 + largo));
+      i += 2 + largo;
+    }
+  }
+  return trozos.map(({ datos, clave }) => {
+    const antes = clave ? parametros.length : 0, salida = new Uint8Array(antes + datos.length), v = new DataView(salida.buffer);
+    if (clave) salida.set(parametros);
+    salida.set(datos, antes);
+    for (let j = antes; j < salida.length;) { const largo = v.getUint32(j); v.setUint32(j, 1); j += 4 + largo; }
+    return { datos: salida, clave };
+  });
+}
+
 /** El grupo donde está el cuadro i. */
 export const grupoDe = (grupos, i) => grupos.findIndex(g => i >= g.de && i <= g.a);
 

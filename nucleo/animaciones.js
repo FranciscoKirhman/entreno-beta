@@ -1823,7 +1823,8 @@ export const idsConAnimacion = () => Object.keys(MAPA);
 
 // Pasos de calentamiento y estiramientos, por su nombre (vienen del plan, del tablero o del calentamiento de la sesión).
 // Estos se reconocen por el nombre aunque vengan como ensayo de un ejercicio: su movimiento es otro.
-const PASOS_PRIMERO = [[/dominadas escapulares/i, () => dominada({ escapular: true })]];
+// El tercer dato, si está, es el ejercicio del catálogo que tiene ese mismo movimiento (ejercicioDelPaso).
+const PASOS_PRIMERO = [[/dominadas escapulares/i, () => dominada({ escapular: true }), 'dominadas_escapulares']];
 const PASOS = [
   // Las variantes de estiramiento van primero: algunas nombran un músculo que otro paso también nombra (aductores, dorsal).
   [/manos entrelazadas atr[aá]s/i, () => ESTIRAMIENTOS.manosAtras()], [/palma hacia arriba/i, () => ESTIRAMIENTOS.antebrazo()],
@@ -1833,13 +1834,13 @@ const PASOS = [
   [/zancada de pie/i, () => ESTIRAMIENTOS.zancadaDePie()], [/gemelo en un escal[oó]n/i, () => ESTIRAMIENTOS.gemeloEscalon()],
   [/zancada lateral/i, () => PASOS_FRENTE.aductorLateral()], [/rodillas al pecho/i, () => ESTIRAMIENTOS.rodillasPecho()],
   [/postura del ni[ñn]o/i, () => ESTIRAMIENTOS.nino()],
-  [/dead bug/i, () => bichoMuerto()], [/cardio suave/i, () => CALENTAMIENTOS.marcha()],
+  [/dead bug/i, () => bichoMuerto(), 'dead_bug'], [/cardio suave/i, () => CALENTAMIENTOS.marcha()],
   [/c[ií]rculos de hombro/i, () => CALENTAMIENTOS.circulosHombro()], [/deslizamiento en pared/i, () => CALENTAMIENTOS.deslizamientoPared()],
   [/om[oó]platos|serrato/i, () => CALENTAMIENTOS.serrato()], [/face pull/i, () => CALENTAMIENTOS.facePull()], [/c[ií]rculos de cadera/i, () => CALENTAMIENTOS.circulosCadera()],
   [/tobillo/i, () => CALENTAMIENTOS.tobillo()], [/bisagra/i, () => CALENTAMIENTOS.bisagra()], [/flexi[oó]n y extensi[oó]n de codo/i, () => CALENTAMIENTOS.flexionCodo()],
   [/activaci[oó]n de dorsal/i, () => CALENTAMIENTOS.dorsal()], [/paso de banda/i, () => CALENTAMIENTOS.pasoBanda()], [/terminal de rodilla/i, () => CALENTAMIENTOS.rodillaBanda()],
-  [/movilidad de cuello/i, () => CALENTAMIENTOS.cuello()], [/marcha|bicicleta o caminata|caminata suave/i, () => CALENTAMIENTOS.marcha()], [/puente de gl[uú]teo/i, () => CALENTAMIENTOS.puente()],
-  [/colgarse|colgado/i, () => colgado()],
+  [/movilidad de cuello/i, () => CALENTAMIENTOS.cuello()], [/marcha|bicicleta o caminata|caminata suave/i, () => CALENTAMIENTOS.marcha()], [/puente de gl[uú]teo/i, () => CALENTAMIENTOS.puente(), 'puente_gluteo'],
+  [/colgarse|colgado/i, () => colgado(), 'colgarse'],
   [/pectoral/i, () => ESTIRAMIENTOS.pectoral()], [/flexor de cadera/i, () => ESTIRAMIENTOS.flexorCadera()], [/gl[uú]teo.*figura|figura.?4/i, () => ESTIRAMIENTOS.gluteo()],
   [/isquiotibiales/i, () => ESTIRAMIENTOS.isquiotibiales()], [/aductor|mariposa/i, () => ESTIRAMIENTOS.aductor()], [/cu[aá]driceps/i, () => ESTIRAMIENTOS.cuadriceps()],
   [/pantorrilla/i, () => ESTIRAMIENTOS.pantorrilla()], [/b[ií]ceps y antebrazo/i, () => ESTIRAMIENTOS.biceps()], [/tr[ií]ceps sobre la cabeza/i, () => ESTIRAMIENTOS.triceps()],
@@ -1858,6 +1859,18 @@ const PASOS_EJERCICIO = [
 ];
 const ejercicioDePaso = nombre => PASOS_EJERCICIO.find(([re]) => re.test(nombre))?.[1] || null;
 const cachePasos = new Map();
+/** El ejercicio del catálogo que se ve en un paso, en el mismo orden que animacionDePaso, o null si el movimiento es propio
+ *  del calentamiento o del estiramiento. Con él la app sabe si ya tiene su figura 3D (app/animacion-ui.js). */
+export function ejercicioDelPaso(paso) {
+  const nombre = typeof paso === 'string' ? paso : paso?.name || '';
+  const ej = typeof paso === 'object' && (paso?.agregar_id || String(paso?.clave || '').replace(/^(ensayo|aprox):/, ''));
+  const primero = PASOS_PRIMERO.find(([re]) => re.test(nombre));
+  if (primero) return primero[2];
+  if (ej && MAPA[ej]) return ej;
+  if (!nombre) return null;
+  const propio = PASOS.find(([re]) => re.test(nombre));
+  return propio ? propio[2] || null : ejercicioDePaso(nombre);
+}
 /** La animación de un paso de calentamiento o estiramiento, por su nombre; null si no tiene. Los ensayos y las aproximaciones usan la del ejercicio. */
 export function animacionDePaso(paso) {
   const nombre = typeof paso === 'string' ? paso : paso?.name || '';

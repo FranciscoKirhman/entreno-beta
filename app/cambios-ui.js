@@ -19,6 +19,7 @@ import { indice } from './comun.js';
 import { macroActual, historialReciente } from './temporada.js';
 import { ritmoHoy } from './ritmo.js';
 import { sesionesDelReparto, hoyConSesion } from '../nucleo/sesion-del-reparto.js';
+import { ladoPrioritario, recuperable } from '../nucleo/semana-balance.js';
 
 const iconoDe = a => (a.tipo === 'confirmar' ? ['visto', 'confirmar'] : a.tipo === 'nada' ? ['cerrar', 'nada'] : ['flecha', '']);
 
@@ -130,7 +131,9 @@ export async function deshacerCambioDeHoy(alCambiar) {
  */
 export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } = {}) {
   const f = hoy(), ctx = ctxNucleo(), actual = sesionDe(E.plan, f);
-  const opciones = sesionesParaHoy(E.plan, f, { hechas: ctx.hechas || [], pendientes: true });
+  const saltadas = Object.entries(E.marcasPlan || {}).filter(([, v]) => v === 'saltada').map(([k]) => k);
+  const lado = ladoPrioritario(R());
+  const opciones = sesionesParaHoy(E.plan, f, { hechas: ctx.hechas || [], pendientes: true, saltadas, recuperable: p => recuperable(p, lado) });
   const conSesion = actual?.ejercicios?.length;
   abrirHoja({
     titulo: '¿Qué entrenas hoy?',
@@ -157,6 +160,24 @@ export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } =
       if (aviso) { avisar(aviso); alCambiar?.(); }
     },
   });
+}
+
+/**
+ * La semana real ya cubrió lo de hoy y falta otra cosa (nucleo/semana-balance.js): un toque hace hoy la que falta,
+ * intercambiando los días, con Deshacer en Entrenar como al hacer hoy otra sesión (26 de diciembre de 2026).
+ */
+export async function hacerHoyLoQueFalta(p, { alCambiar } = {}) {
+  const f = hoy(), actual = sesionDe(E.plan, f);
+  const r = aplicarOpcion({ tipo: 'confirmar', accion: p.accion }, ctxNucleo());
+  if (!r.plan) { avisar(r.texto); return; }
+  const guardado = cambiarPlan(r.plan, r.texto, nube);
+  if (E.plan === r.plan) {
+    E.mensaje = null;
+    cambioDeHoy = { cuando: E.cambiosPlan?.[0]?.cuando, fecha: f, texto: `${mayuscula(nombreSimple(actual?.foco || p.de))} pasó al ${fechaEnPalabras(p.fecha)}.` };
+    alCambiar?.();
+  }
+  const aviso = await guardado;
+  if (aviso) { avisar(aviso); alCambiar?.(); }
 }
 
 /**

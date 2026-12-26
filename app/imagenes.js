@@ -1,7 +1,7 @@
 // Imágenes de los ejercicios: el dibujo de cómo se hace (cuando llega de ChatGPT) o, mientras tanto, el ícono de su
 // máquina; si no usa máquina, la imagen del músculo que más trabaja. Nunca se pide una imagen que no existe.
 import { IMAGENES, indice, esc, R } from './comun.js';
-import { COLUMNAS_FIGURA, CUADROS, CUADROS_FIGURA } from '../nucleo/cuadros-movimiento.js';
+import { COLUMNAS_FIGURA, COLUMNAS_RESPALDO, CUADROS, CUADROS_FIGURA, CUADROS_RESPALDO } from '../nucleo/cuadros-movimiento.js';
 import { imagenMusculo } from './musculos.js';
 import { puedePelicula } from './reproductor-figura.js';
 import { icono } from './iconos.js';
@@ -14,21 +14,36 @@ export const hayImagen = ruta => IMAGENES.has(ruta);
 export const dibujoEjercicio = id => (hayImagen(`img/ejercicios/${id}.webp`) ? `img/ejercicios/${id}.webp` : null);
 
 /** La figura 3D de un ejercicio (herramientas/figuras.mjs), de hombre o de mujer según el perfil; si falta una, la otra. */
-function figura(id, carpeta = 'img/figuras', tipos = ['webp']) {
+function figura(id, carpeta = 'img/figuras', tipo = 'webp') {
   const nombres = R()?.sexo === 'femenino' ? [`${id}_mujer`, id] : [id, `${id}_mujer`];
-  return nombres.flatMap(n => tipos.map(t => `${carpeta}/${n}.${t}`)).find(hayImagen) || null;
+  return nombres.map(n => `${carpeta}/${n}.${tipo}`).find(hayImagen) || null;
 }
 
 /** El ejercicio en movimiento, para la ficha (nucleo/cuadros-movimiento.js): la figura 3D (la película .bin o, si todavía
  *  no la tiene, la tira de 24 cuadros) o, mientras no llega, la ilustración en cuatro cuadros. Si no hay ninguna, null.
- *  Un teléfono que no puede mostrar películas sigue con lo que haya: la tira, la ilustración o la figura anatómica. */
+ *  Un teléfono que no puede mostrar la película ve la misma figura en su tira de respaldo y, si tampoco llega, en su foto:
+ *  donde hay figura 3D nunca se ve un dibujo anterior (Francisco, 26 de diciembre de 2026: "no quiero las figuras antiguas"). */
 export function tiraEjercicio(id, peliculas = puedePelicula()) {
-  const src = figura(id, 'img/figuras', peliculas ? ['bin', 'webp'] : ['webp']);
-  if (src?.endsWith('.bin')) return { src, mini: srcMiniatura(id), pelicula: true, respaldo: tiraEjercicio(id, false) };
+  const pelicula = figura(id, 'img/figuras', 'bin');
+  if (pelicula) {
+    const tira = figura(id, 'img/figuras/tira'), mini = srcMiniatura(id), foto = figura(id, 'img/figuras/foto');
+    const respaldo = tira && { src: tira, mini, foto, cuadros: CUADROS_RESPALDO, columnas: COLUMNAS_RESPALDO };
+    return !peliculas && respaldo || { src: pelicula, mini, foto, pelicula: true, respaldo };
+  }
+  const src = figura(id);
   if (src) return { src, mini: srcMiniatura(id), cuadros: CUADROS_FIGURA, columnas: COLUMNAS_FIGURA };
   // Su foto fija es la de la misma ilustración, no la de la figura 3D: mientras baja no se ve otro dibujo.
   const mini = hayImagen(`img/ejercicios/mini/${id}.webp`) ? `img/ejercicios/mini/${id}.webp` : srcMiniatura(id);
   return hayImagen(`img/movimiento/${id}.webp`) ? { src: `img/movimiento/${id}.webp`, mini, cuadros: CUADROS } : null;
+}
+
+/** Lo mismo, solo si el ejercicio ya tiene figura 3D; si no, null. */
+export const figuraEjercicio = id => (id && (figura(id, 'img/figuras', 'bin') || figura(id)) ? tiraEjercicio(id) : null);
+
+/** El dibujo grande que corresponde hoy: si la ruta es la ilustración de un ejercicio con figura 3D, su foto nueva. */
+export function dibujoVigente(ruta) {
+  const id = /^img\/ejercicios\/(\w+)\.webp$/.exec(ruta || '')?.[1];
+  return figuraEjercicio(id) ? figura(id, 'img/figuras/foto') || srcMiniatura(id) : ruta;
 }
 
 /** La imagen chica que corresponde hoy: si una ruta guardada es la de un ejercicio que ya tiene figura 3D, esa. */
