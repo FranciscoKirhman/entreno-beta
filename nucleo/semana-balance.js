@@ -37,8 +37,6 @@ export const deSesion = s => {
  * El lado que la persona prioriza, sacado de sus músculos prioritarios (en orden): cada uno pesa más cuanto más arriba
  * está, y un lado es el prioritario con el 60 % o más del peso. Con glúteo, espalda, femoral, core, cuádriceps, bíceps y
  * tríceps sale piernas; con hombro, pecho y bíceps, tren superior. null si no hay prioridades o quedan parejas.
- * Francisco, 26 de diciembre de 2026: una sesión perdida del lado que no se prioriza no se recupera ni se arrastra a otra
- * semana; la del lado prioritario sí se puede ofrecer.
  */
 export function ladoPrioritario(respuestas) {
   const lista = Array.isArray(respuestas?.musculos_prioridad) ? respuestas.musculos_prioridad : [];
@@ -47,14 +45,12 @@ export function ladoPrioritario(respuestas) {
   if (!p && !s) return null;
   return p / (p + s) >= MAYORIA ? 'piernas' : s / (p + s) >= MAYORIA ? 'superior' : null;
 }
-/** ¿Se puede recuperar una sesión perdida con esta plantilla? Sin lado prioritario, todas. */
-export function recuperable(plantilla, lado) {
-  if (!lado) return true;
-  const f = familia(plantilla);
-  if (f === 'pierna') return lado === 'piernas';
-  if (['torso', 'empuje', 'tiron'].includes(f)) return lado === 'superior';
-  return true;
-}
+/**
+ * ¿Se puede ofrecer una sesión que ya pasó? Solo una de piernas, y solo a quien prioriza piernas. Francisco: "opciones de
+ * días futuros, no de días pasados" (28 de diciembre de 2026), y antes, de quien prioriza piernas: el torso perdido no le
+ * interesa recuperarlo, la pierna quizás (26 de diciembre).
+ */
+export const recuperable = (plantilla, lado) => lado === 'piernas' && familia(plantilla) === 'pierna';
 
 const entrena = d => Boolean(d?.ejercicios?.length) && !d.libre && d.foco !== 'Sesión libre';
 

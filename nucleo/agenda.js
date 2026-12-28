@@ -228,15 +228,17 @@ export function opcionesParaHoy(plan, hoy, { evitar = null } = {}) {
  * Quiere entrenar hoy, o hacer hoy otra sesión: las de los próximos 7 días, una por nombre, sin la de hoy ni lo ya hecho.
  * Si hoy hay sesión se intercambian los días; si no, la elegida se trae a hoy. Cada una trae la acción que lo hace.
  */
-export function sesionesParaHoy(plan, hoy, { hechas = [], pendientes = false, saltadas = [], recuperable = () => true } = {}) {
+export function sesionesParaHoy(plan, hoy, { hechas = [], pendientes = false, saltadas = [], cerradas = [], recuperable = () => true } = {}) {
   const actual = sesionDe(plan, hoy);
   if (!plan?.dias?.length || (actual && hechas.includes(hoy))) return [];
   const fin = sumarDias(hoy, 7), vistas = new Set(actual?.ejercicios?.length ? [actual.foco] : []), out = [];
-  // Primero lo que quedó pendiente en los 3 días anteriores (la más reciente primero): se trae a hoy y lo de hoy se corre.
+  // Primero lo que quedó pendiente en los 3 días anteriores de esta semana (la más reciente primero): se trae a hoy y lo de
+  // hoy se corre. Lo de una semana que ya terminó no vuelve (28 de diciembre de 2026), y `cerradas` son las semanas del
+  // bloque a las que la persona dijo "Seguir igual".
   if (pendientes) for (const d of [...plan.dias].reverse()) {
     // Lo que la persona marcó como "No voy a ir" no vuelve como pendiente, ni lo del lado que no prioriza (26 de diciembre
     // de 2026, nucleo/semana-balance.js: recuperable).
-    if (d.fecha >= hoy || d.fecha < sumarDias(hoy, -3) || !d.ejercicios?.length || d.libre || hechas.includes(d.fecha) || saltadas.includes(d.fecha) || !recuperable(d.plantilla) || vistas.has(d.foco)) continue;
+    if (d.fecha >= hoy || d.fecha < sumarDias(hoy, -3) || d.fecha < lunesDe(hoy) || cerradas.includes(d.semana) || !d.ejercicios?.length || d.libre || hechas.includes(d.fecha) || saltadas.includes(d.fecha) || !recuperable(d.plantilla) || vistas.has(d.foco)) continue;
     const r = recuperarSesion(plan, d.fecha, hoy, { hechas });
     if (!r.ok) continue;
     vistas.add(d.foco);

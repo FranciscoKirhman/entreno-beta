@@ -15,7 +15,7 @@ import { volarAlDestino, plegarCarpeta } from './movimiento.js';
 import { proponerSesionVacia } from './sesion-libre-ui.js';
 import { elegirCardio, ponerCardioHabitual } from './cardio-ui.js';
 import { proponer, elegirDiaPara, elegirSesionDeHoy, elegirSesionDeMiSemana, hayOtraSesionParaHoy, ultimoCambioDeHoy, deshacerCambioDeHoy, ponerSesionElegida, puestaPorLaPersona } from './cambios-ui.js';
-import { sesionElegida, textoSemana } from '../nucleo/sesion-elegida.js';
+import { sesionElegida, textoSemana, textoEfecto, semanasCerradas } from '../nucleo/sesion-elegida.js';
 import { avisarQueNoVoy } from './calendario-asistencia.js';
 import { ctxNucleo } from './comun.js';
 import { abrirTiempo, minutosDeBoton, ajustableHoy, soloCardioHoy } from './tiempo-ui.js';
@@ -73,6 +73,13 @@ function rutinaHtml(d, s) {
 
 const dosisDe = e => `${e.series} × ${e.reps_min}${e.reps_max !== e.reps_min ? ` a ${e.reps_max}` : ''}${sufijo(e)}${e.carga_kg != null ? ` · ${String(e.carga_kg).replace('.', ',')} kg` : ''}`;
 
+/** Bajo el título de hoy: qué se mueve si se empieza la opción marcada, y cómo va la semana. */
+function textoEleccion(e) {
+  if (!e) return '';
+  if (e.cubierta) return 'Tu semana ya está cubierta: esta es de más.';
+  return [e.sinSesion ? 'Hoy no tenías sesión; si vas a entrenar, te sirve esta.' : '', textoEfecto(e.marcada, hoy()), textoSemana(e)].filter(Boolean).join(' ');
+}
+
 /**
  * Lo primero que se ve al tocar Entrenar: el entrenamiento de hoy, entero, sin abrir nada. Quien entra a entrenar no lee: lo
  * espera de inmediato (Francisco, 9 de noviembre de 2026). Arriba Empezar y, a la vista, Ajustar tiempo, que costaba
@@ -93,7 +100,7 @@ function hoyHtml(s, eleccion = null) {
       <h2 class="${eleccion?.opciones.length > 1 ? 'sr-only' : 'hoy-entrenar-titulo'}">${esc(d.foco)}</h2>
       <p class="pequeno suave">${esc(estado)}</p>
       ${!s.enCurso && !s.guardada && E.marcasPlan?.[s.f] === 'saltada' ? '<p class="pequeno" role="status">Hoy descansas. Si cambias de idea, toca Empezar.</p>' : ''}
-      ${eleccion ? `<p class="pequeno suave">${esc(eleccion.cubierta ? 'Tu semana ya está cubierta: esta es de más.' : `${eleccion.sinSesion ? 'Hoy no tenías sesión; si vas a entrenar, te toca esta. ' : ''}${textoSemana(eleccion)}`)}</p>` : ''}
+      ${textoEleccion(eleccion) ? `<p class="pequeno suave">${esc(textoEleccion(eleccion))}</p>` : ''}
     </div>
     ${cambio ? `<p class="hoy-entrenar-cambio pequeno" role="status">${esc(cambio)} <button type="button" class="enlace" id="hoy-deshacer">Deshacer</button></p>` : ''}
     ${s.enCurso ? `<button type="button" class="boton primario grande" data-ir-sesion${pausada ? ' data-reanudar' : ''}>${pausada ? 'Reanudar' : 'Seguir'} la sesión</button>`
@@ -193,7 +200,7 @@ function eleccionDeHoy(s) {
   if (s.enCurso || s.guardada || s.hechaEnHevy || s.f !== hoy() || planPorPartir() || esAparte(sesionDe(E.plan, s.f))) return null;
   const ctx = ctxNucleo(), marcas = Object.entries(E.marcasPlan || {});
   const e = sesionElegida({ plan: E.plan, sesiones: E.sesiones || [], hoy: s.f, indice, hechas: ctx.hechas || [], respuestas: ctx.respuestas,
-    saltadas: marcas.filter(([, v]) => v === 'saltada').map(([k]) => k), marcadas: marcas.filter(([, v]) => v === 'hecha').map(([k]) => k), puestaPorLaPersona: puestaPorLaPersona(s.f) });
+    cerradas: semanasCerradas(E.plan, E.sobrecargaNo), saltadas: marcas.filter(([, v]) => v === 'saltada').map(([k]) => k), marcadas: marcas.filter(([, v]) => v === 'hecha').map(([k]) => k), puestaPorLaPersona: puestaPorLaPersona(s.f) });
   if (!e) return null;
   const marcada = (opcionTocada?.fecha === s.f && e.opciones.find(o => o.clave === opcionTocada.clave)) || e.opciones[0];
   return { ...e, marcada };

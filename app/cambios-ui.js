@@ -1,8 +1,8 @@
 // Cambios al plan desde Hoy y desde la ficha de un ejercicio, sin pasar por el chat: la misma lógica del entrenador
 // (nucleo/coach.js), en hojas que suben desde abajo. Siempre se muestra cómo quedaría y se pregunta antes de cambiar.
 // También "Ajustar hoy", que comparten Hoy y la hoja ＋ del Coach.
-import { E, R, C, hoy, esc, fechaCorta, ctxNucleo, cambiarPlan, avisar, recordarReemplazo, guardar } from './comun.js';
-import { sesionDe, sesionesParaHoy, nombreSimple, sumarDias } from '../nucleo/agenda.js';
+import { E, R, C, hoy, esc, fechaCorta, ctxNucleo, cambiarPlan, guardar, avisar, recordarReemplazo } from './comun.js';
+import { sesionDe, sesionesParaHoy, nombreSimple, sumarDias, diaSemana } from '../nucleo/agenda.js';
 import { abrirTiempo } from './tiempo-ui.js';
 import { nombreAsistente } from './cuestionario.js';
 import { srcArticulacion } from './articulaciones.js';
@@ -21,7 +21,7 @@ import { macroActual, historialReciente } from './temporada.js';
 import { ritmoHoy } from './ritmo.js';
 import { sesionesDelReparto, hoyConSesion } from '../nucleo/sesion-del-reparto.js';
 import { ladoPrioritario, recuperable } from '../nucleo/semana-balance.js';
-import { textoCambio } from '../nucleo/sesion-elegida.js';
+import { textoCambio, semanasCerradas } from '../nucleo/sesion-elegida.js';
 
 const iconoDe = a => (a.tipo === 'confirmar' ? ['visto', 'confirmar'] : a.tipo === 'nada' ? ['cerrar', 'nada'] : ['flecha', '']);
 
@@ -111,7 +111,15 @@ export const proponer = (accion, o) => seguir(aplicarOpcion(accion, ctxNucleo())
 
 const mayuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
 const fechaEnPalabras = f => new Date(`${f}T12:00:00Z`).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', timeZone: 'UTC' }).replace(',', '');
-export const hayOtraSesionParaHoy = () => Boolean(E.plan?.dias?.length && sesionesParaHoy(E.plan, hoy(), { hechas: ctxNucleo().hechas || [], pendientes: true }).length);
+/** ¿Se puede ofrecer esta sesión que ya pasó? Solo una pierna de esta semana, si se priorizan piernas y no se cerró esa semana. */
+export const sePuedeRecuperar = (d, f) => Boolean(d) && recuperable(d.plantilla, ladoPrioritario(R())) && d.fecha >= sumarDias(f, -((diaSemana(f) + 6) % 7)) && !semanasCerradas(E.plan, E.sobrecargaNo).includes(d.semana);
+/** Las otras sesiones para hoy: las que vienen y, de esta semana, la pierna perdida de quien prioriza piernas. Nada que
+ *  la persona haya marcado como "No voy a ir" ni de una semana a la que le dijo "Seguir igual" al coach. */
+function otrasParaHoy() {
+  const lado = ladoPrioritario(R()), saltadas = Object.entries(E.marcasPlan || {}).filter(([, v]) => v === 'saltada').map(([k]) => k);
+  return sesionesParaHoy(E.plan, hoy(), { hechas: ctxNucleo().hechas || [], pendientes: true, saltadas, cerradas: semanasCerradas(E.plan, E.sobrecargaNo), recuperable: p => recuperable(p, lado) });
+}
+export const hayOtraSesionParaHoy = () => Boolean(E.plan?.dias?.length && otrasParaHoy().length);
 // El último cambio hecho desde Entrenar, para ofrecer Deshacer ahí mismo mientras siga siendo el último del plan.
 let cambioDeHoy = null;
 export const ultimoCambioDeHoy = () => (cambioDeHoy && E.cambiosPlan?.[0]?.cuando === cambioDeHoy.cuando && cambioDeHoy.fecha === hoy() ? cambioDeHoy.texto : null);
@@ -134,10 +142,7 @@ export async function deshacerCambioDeHoy(alCambiar) {
  * marcados como que casi nunca puede no se discuten: si la persona lo pide aquí, es que hoy sí puede.
  */
 export function elegirSesionDeHoy({ volver = null, alCambiar, alVacia = null } = {}) {
-  const f = hoy(), ctx = ctxNucleo(), actual = sesionDe(E.plan, f);
-  const saltadas = Object.entries(E.marcasPlan || {}).filter(([, v]) => v === 'saltada').map(([k]) => k);
-  const lado = ladoPrioritario(R());
-  const opciones = sesionesParaHoy(E.plan, f, { hechas: ctx.hechas || [], pendientes: true, saltadas, recuperable: p => recuperable(p, lado) });
+  const f = hoy(), actual = sesionDe(E.plan, f), opciones = otrasParaHoy();
   const conSesion = actual?.ejercicios?.length;
   abrirHoja({
     titulo: '¿Qué entrenas hoy?',
@@ -183,7 +188,7 @@ export function puestaPorLaPersona(f) {
  * @returns true si el plan del teléfono quedó con esa sesión hoy
  */
 export function ponerSesionElegida(opcion) {
-  const f = hoy(), texto = textoCambio(opcion, sesionDe(E.plan, f), f);
+  const f = hoy(), texto = textoCambio(opcion, f);
   const guardado = cambiarPlan(opcion.plan, `Hoy: ${opcion.foco}. ${texto}`, nube);
   guardado.then(aviso => { if (aviso) avisar(aviso); });
   if (E.plan !== opcion.plan) return false;

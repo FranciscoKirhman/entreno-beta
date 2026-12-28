@@ -14,6 +14,8 @@ import * as nube from './nube.js';
 import { abrirEntrar } from './cuenta-ui.js';
 import { sesionesPorRevisar, diaCorto } from '../nucleo/sin-registro.js';
 import { sesionDe, sumarDias, diaSemana } from '../nucleo/agenda.js';
+import { semanasCerradas } from '../nucleo/sesion-elegida.js';
+import { sePuedeRecuperar } from './cambios-ui.js';
 import { calendarioAsistencia } from '../nucleo/calendario-asistencia.js';
 import { datoCambiado } from './datos-nube.js';
 import { lista } from './musculos.js';
@@ -815,6 +817,11 @@ async function decidir(accion, etiqueta, ir, { deNota } = {}) {
     }
   } else r = aplicarOpcion(accion, ctxNucleo());
   if (r.descartar) (E.sobrecargaNo ||= {})[r.descartar] = true; // "Ahora no": esta semana no se vuelve a proponer
+  // "Seguir igual" cierra esa semana: los botones de más arriba para recuperar algo de ella ya no valen (28 de diciembre de 2026).
+  if (accion.tipo === 'semana_a_medias_no') {
+    const cerradas = semanasCerradas(E.plan, E.sobrecargaNo), vieja = o => o.accion?.tipo === 'no_hecha' && cerradas.includes(sesionDe(E.plan, o.accion.fecha)?.semana);
+    for (const m of E.chat) if (m.opciones?.some(vieja)) { m.opciones = m.opciones.filter(o => !vieja(o)); if (!m.opciones.length) m.opciones = null; }
+  }
   // El tiempo por sesión que la persona aceptó subir: va a sus respuestas y a la cuenta, como cualquier cambio del perfil.
   if (r.duracion_min && R()) {
     const antes = structuredClone(R());
@@ -930,7 +937,8 @@ function guardarRevision(xs) {
   // Si con esto la semana quedó a medias, cómo seguir va abajo (proponerSemanaAMediasSiToca) y no se ofrece recuperar
   // cada sesión de esa semana: sumarlas a la que viene acumula más fatiga que beneficio.
   const medias = semanaMedias(), deLaSemana = x => medias?.ofrecer && sesionDe(E.plan, x.fecha)?.semana === medias.semana;
-  const recuperar = no.filter(x => !deLaSemana(x)), abajo = recuperar.length < no.length;
+  // Y de los días que ya pasaron solo se ofrece lo mismo que en Entrenar: la pierna de esta semana de quien prioriza piernas.
+  const recuperar = no.filter(x => !deLaSemana(x) && sePuedeRecuperar(sesionDe(E.plan, x.fecha), hoy())), abajo = no.some(deLaSemana);
   E.chat.push({ rol: 'persona', texto: [hechas.length && `Hice ${lista(hechas.map(de))}.`, no.length && `No hice ${lista(no.map(de))}.`].filter(Boolean).join(' ') });
   E.chat.push({ rol: 'coach', app: true,
     texto: `Anotado. ${hechas.length ? `${mayus(lista(hechas.map(de)))} ${hechas.length === 1 ? 'quedó como hecha' : 'quedaron como hechas'}, sin series anotadas. ` : ''}${no.length ? `${mayus(lista(no.map(de)))} ${no.length === 1 ? 'quedó' : 'quedaron'} sin hacer${abajo ? '. ' : ' y tu semana sigue igual. '}` : ''}${hechas.length ? 'Si quieres, anota lo que hiciste' : ''}${hechas.length && recuperar.length ? ' o recupera lo que faltó.' : recuperar.length ? 'Si quieres, recupera lo que faltó.' : hechas.length ? '.' : ''}${abajo ? `${hechas.length ? ' ' : ''}Abajo te propongo cómo seguir.` : ''}`.trim(),
