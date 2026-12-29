@@ -30,6 +30,7 @@ import { recordsPorSesion } from '../nucleo/records.js';
 import { esAsistido } from '../nucleo/catalogo.js';
 import { volumenTexto } from './comun.js';
 import { filaHistoriasHtml, abrirPorId } from './historias.js';
+import { entradaAnioHtml, enlazarEntradaAnio } from './tu-anio.js';
 import { propuestasHtml, enlazarPropuestas } from './propuestas-ui.js';
 import { semanaConReglaVieja, separabaEmpujeYTiron } from '../nucleo/division.js';
 
@@ -236,6 +237,7 @@ export function vistaEntrenar(ir, { armarPlan = null } = {}) {
   const pausa = s.enCurso ? '' : avisoPausa();
   $('app').innerHTML = `<div id="vista-entrenar">
     <h1 class="sr-only">Hoy</h1>
+    ${entradaAnioHtml({ enCurso: s.enCurso })}
     <span class="sobretitulo">${esc(fecha)}</span>
     ${propuestasHtml({ enCurso: s.enCurso })}
     ${pausa}
@@ -256,6 +258,7 @@ export function vistaEntrenar(ir, { armarPlan = null } = {}) {
     ${feedHtml(feed)}
   </div>`;
   const raiz = $('vista-entrenar');
+  enlazarEntradaAnio(raiz);
   // Lo que se hace con la sesión a la vista (empezarla, entrar, ajustarla, moverla) primero la deja puesta en el plan.
   // false si el plan no se puede cambiar ahora (ya se avisó): así no parte otra sesión que la que se ve.
   const fijar = () => !marcada?.movidas.length || E.plan === marcada.plan || ponerSesionElegida(marcada);
