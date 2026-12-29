@@ -1,12 +1,18 @@
 import { tipoParaGuardar } from './registro.js';
 import { camposGuardados } from './unidades.js';
 import { esDelDia } from './dia-aparte.js';
+import { nombrePrincipal } from './catalogo.js';
 
 /**
  * La cuenta exige el nombre del ejercicio en cada serie y el plan que baja de la cuenta no lo trae: una serie hecha de un
  * ejercicio que se sacó quedaba sin nombre, el servidor rechazaba la sesión entera y no subía nunca (8 de diciembre de 2026).
+ * Se guarda el nombre principal, no el que eligió la persona: los del banco ampliado recuperan su id por él.
  */
-export const conNombres = (series, porId) => (series || []).map(s => (s.ejercicio_nombre ? s : { ...s, ejercicio_nombre: porId?.get(s.ejercicio_id)?.nombre || s.ejercicio_id || 'Ejercicio' }));
+export const conNombres = (series, porId) => (series || []).map(s => {
+  const e = porId?.get(s.ejercicio_id);
+  const cambiar = !s.ejercicio_nombre || (e?.nombre_principal && s.ejercicio_nombre === e.nombre) || (e && (e.extra || e.propio) && s.ejercicio_nombre !== nombrePrincipal(e));
+  return !cambiar ? s : { ...s, ejercicio_nombre: nombrePrincipal(e) || s.ejercicio_id || 'Ejercicio' };
+});
 
 // Quitar lo que falta de un ejercicio no elimina las series realmente hechas.
 export function seriesRetiradas(ejercicio, { hoy, registro = {}, sesiones = [] }) {

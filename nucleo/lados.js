@@ -5,13 +5,15 @@
 // Lo que se guarda en la serie (y usan la progresión, los récords y el volumen) es el lado más débil: el que manda. Los
 // dos lados viajan en la nota del ejercicio (respuestas.lados), una pareja por serie de trabajo.
 
+import { nombrePrincipal } from './catalogo.js';
+
 /** De a un lado aunque el nombre no lo diga. */
 const DE_UN_LADO = new Set(['plancha_lateral', 'plancha_lateral_elevacion', 'remo_mancuerna', 'curl_predicador_mancuerna']);
 
 /** ¿Se anota por lados? @param o.brazos 'uno' si una isolateral va con un brazo (nucleo/brazos.js) */
 export function porLados(ej, { brazos = null } = {}) {
   if (!ej) return false;
-  return brazos === 'uno' || ej.patron === 'unilateral_pierna' || DE_UN_LADO.has(ej.id) || /\b(a un brazo|a una pierna|unilateral)\b/i.test(ej.nombre || '');
+  return brazos === 'uno' || ej.patron === 'unilateral_pierna' || DE_UN_LADO.has(ej.id) || /\b(a un brazo|a una pierna|unilateral)\b/i.test(nombrePrincipal(ej));
 }
 
 /** Lo que vale la serie: el lado más débil si están los dos; si no, el que esté. */

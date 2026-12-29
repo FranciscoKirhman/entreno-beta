@@ -10,23 +10,51 @@ import { grupos, ordenSinPartirSuperseries, soltar, vueltas } from './superserie
 import { seriesRetiradas } from './series-retiradas.js';
 import { calentamientoDeSesion } from './calentamiento-sesion.js';
 import { enOrden } from './orden-fijo.js';
-import { ordenarBanco, textoMusculo, tienePalabra, tipoDeCarga } from './orden-banco.js';
+import { ordenarBanco, textoMusculo, tienePalabra, tipoDeCarga, nombreCalza, nombresDe, nombreSuelto, textoNombres } from './orden-banco.js';
+import { leerBusqueda, corregir, fichas, PALABRAS_SINONIMAS } from './sinonimos-ejercicios.js';
 
-/**
- * Busca en el banco. Con texto, en el orden de nucleo/orden-banco.js (lo común primero); sin texto, por letra.
- * tipo: con qué se carga (TIPOS_CARGA). usos, favoritos y disponible: ver agruparBanco.
- */
-export function buscarEjercicios(indice, { texto = '', musculo = '', equipo = '', tipo = '', nombresMusculos = {}, nombresEquipos = {}, usos, favoritos, disponible } = {}) {
-  const palabras = normalizar(texto).split(' ').filter(Boolean);
-  const xs = indice.ejercicios.filter(e => {
-    if ((musculo && ![...e.musculos_primarios, ...e.musculos_secundarios].includes(musculo)) || (equipo && !e.equipamiento.includes(equipo)) || (tipo && tipoDeCarga(e) !== tipo)) return false;
+// Las palabras que existen en el banco, para reconocer las mal escritas. Se junta una vez y otra si llegan más ejercicios.
+const vocabularios = new WeakMap();
+function vocabulario(indice, nombresMusculos) {
+  const firma = `${indice.ejercicios.length}|${[...(indice.personales?.keys() || [])].join('|')}`;
+  let v = vocabularios.get(indice);
+  if (v?.firma !== firma) vocabularios.set(indice, v = { firma, palabras: new Set([...PALABRAS_SINONIMAS, ...indice.ejercicios.flatMap(e => [...nombresDe(e), ...e.musculos_primarios.map(m => textoMusculo(m, nombresMusculos))]).flatMap(fichas)]) });
+  return v.palabras;
+}
+const calzaCon = (texto, nombresMusculos, nombresEquipos) => {
+  const palabras = normalizar(texto).split(' ').filter(Boolean), unidades = leerBusqueda(texto);
+  return e => {
     if (!palabras.length) return true;
     // Del equipo cuenta su nombre, no los ejemplos entre paréntesis: con "Otras máquinas guiadas (press de pecho, remo,
     // pec deck, hack, dominadas asistidas)", buscar "dominadas" traía todas las máquinas y partía por Abdominal en máquina.
-    const contenido = normalizar([e.nombre, e.nombre_hevy, ...(e.alias || []), ...e.equipamiento, ...e.equipamiento.map(q => (nombresEquipos[q] || '').replace(/\(.*?\)/g, ' ')),
+    const contenido = `${textoNombres(e)} ` + normalizar([...e.equipamiento, ...e.equipamiento.map(q => (nombresEquipos[q] || '').replace(/\(.*?\)/g, ' ')),
       ...[...e.musculos_primarios, ...e.musculos_secundarios].flatMap(m => [m, textoMusculo(m, nombresMusculos)])].join(' '));
-    return palabras.every(p => tienePalabra(contenido, p));
-  });
+    if (palabras.every(p => tienePalabra(contenido, p)) || nombreSuelto(e, texto)) return true;
+    // Con las palabras de otro país o en inglés ("estocada con pesas"), o mezclando nombre, equipo y músculo.
+    return unidades.every(u => nombreCalza(e, u) || (u.palabras?.map(p => p.clave) || [u.clave]).every(p => tienePalabra(contenido, p)));
+  };
+};
+/**
+ * Lo que se quiso escribir ("zancasdas" → "zancada"), solo cuando tal como está no hay ningún ejercicio en todo el banco.
+ * null si no hay nada que corregir.
+ */
+export function busquedaCorregida(indice, texto, { nombresMusculos = {}, nombresEquipos = {} } = {}) {
+  if (normalizar(texto).length < 4 || indice.ejercicios.some(calzaCon(texto, nombresMusculos, nombresEquipos))) return null;
+  const otro = corregir(texto, vocabulario(indice, nombresMusculos))?.replaceAll('unbrazo', 'un brazo').replaceAll('unapierna', 'una pierna');
+  return otro && indice.ejercicios.some(calzaCon(otro, nombresMusculos, nombresEquipos)) ? otro : null;
+}
+
+/**
+ * Busca en el banco. Con texto, en el orden de nucleo/orden-banco.js (lo común primero); sin texto, por letra.
+ * Sirve cualquiera de sus nombres, los de otro país o en inglés, y con una letra mal escrita.
+ * tipo: con qué se carga (TIPOS_CARGA). usos, favoritos y disponible: ver agruparBanco.
+ */
+export function buscarEjercicios(indice, { texto = '', musculo = '', equipo = '', tipo = '', nombresMusculos = {}, nombresEquipos = {}, usos, favoritos, disponible } = {}) {
+  let palabras = normalizar(texto).split(' ').filter(Boolean);
+  const pasa = e => !((musculo && ![...e.musculos_primarios, ...e.musculos_secundarios].includes(musculo)) || (equipo && !e.equipamiento.includes(equipo)) || (tipo && tipoDeCarga(e) !== tipo));
+  let xs = indice.ejercicios.filter(pasa).filter(calzaCon(texto, nombresMusculos, nombresEquipos));
+  const corregida = !xs.length && palabras.length ? busquedaCorregida(indice, texto, { nombresMusculos, nombresEquipos }) : null;
+  if (corregida) { texto = corregida; palabras = texto.split(' '); xs = indice.ejercicios.filter(pasa).filter(calzaCon(texto, nombresMusculos, nombresEquipos)); }
   return palabras.length ? ordenarBanco(xs, { texto, nombresMusculos, usos, favoritos, disponible }) : xs.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 

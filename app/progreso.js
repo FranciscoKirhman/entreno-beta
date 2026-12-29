@@ -24,6 +24,7 @@ import { sumarDias as sumar } from '../nucleo/agenda.js';
 import { constanciaEntreno } from '../nucleo/constancia.js';
 import { recordsPorSesion } from '../nucleo/records.js';
 import { normalizar } from '../nucleo/catalogo.js';
+import { textoNombres } from '../nucleo/orden-banco.js';
 import { guardadaEnDia } from '../nucleo/dia-aparte.js';
 import { ritmoDe, textoRitmo } from './progreso-ejercicio.js';
 import { miniatura } from './imagenes.js';
@@ -43,7 +44,7 @@ let medidaElegida = null, medidasAbierto = false;
 /** Sesiones para el historial: las guardadas (de la app o importadas de Hevy) y los días con series marcadas sin terminar. */
 function historial() {
   const out = E.sesiones.map(s => ({ id: s.id, fecha: s.fecha, titulo: s.titulo, origen: s.origen, comentario: s.comentario, duracion_min: s.duracion_min, hora: s.hora,
-    series: (s.series || []).map(x => ({ ejercicio_id: x.ejercicio_id, nombre: x.ejercicio_nombre || nombreEj(x.ejercicio_id), carga_kg: x.carga_kg, reps: x.reps ?? x.duracion_seg, tipo: x.tipo, asistido: esAsistido(indice.porId.get(x.ejercicio_id)), distancia_m: x.distancia_m, duracion_seg: x.duracion_seg })) }));
+    series: (s.series || []).map(x => ({ ejercicio_id: x.ejercicio_id, nombre: indice.porId.get(x.ejercicio_id)?.nombre || x.ejercicio_nombre || nombreEj(x.ejercicio_id), carga_kg: x.carga_kg, reps: x.reps ?? x.duracion_seg, tipo: x.tipo, asistido: esAsistido(indice.porId.get(x.ejercicio_id)), distancia_m: x.distancia_m, duracion_seg: x.duracion_seg })) }));
   for (const [fecha, porEj] of Object.entries(E.registro)) {
     if (guardadaEnDia(E, fecha)) continue;
     const series = Object.entries(porEj || {}).flatMap(([id, l]) => (l || []).filter(x => x?.hecho)
@@ -314,7 +315,7 @@ function llegasRindesHtml() {
 
 const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 /** Lo que se busca en una sesión: ejercicios, título, fecha (como se ve, en número y el mes completo) y comentario. */
-const textoBusqueda = s => normalizar([s.titulo, s.comentario, s.fecha, fechaCorta(s.fecha), MESES_LARGOS[Number(s.fecha.slice(5, 7)) - 1], ...s.series.map(x => x.nombre)].join(' '));
+const textoBusqueda = s => normalizar([s.titulo, s.comentario, s.fecha, fechaCorta(s.fecha), MESES_LARGOS[Number(s.fecha.slice(5, 7)) - 1], ...s.series.map(x => { const e = indice.porId.get(x.ejercicio_id); return e ? textoNombres(e) : x.nombre; })].join(' '));
 const distancia = m => (m >= 1000 ? `${String(Math.round(m / 100) / 10).replace('.', ',')} km` : `${Math.round(m)} m`);
 const reloj = seg => (seg < 60 ? `${Math.round(seg)} s` : `${Math.floor(seg / 60)}:${String(Math.round(seg % 60)).padStart(2, '0')}`);
 

@@ -29,12 +29,26 @@ const ANILLO = 2 * Math.PI * 22;
 let avisoTexto = '', avisoTocar = null;
 // Con la sesión en pausa el reloj queda congelado; aquí va desde cuándo (pausarDescanso y seguirDescanso).
 let congelado = 0;
+// La serie que partió este descanso (app/hoy.js): desmarcar otra no lo detiene. alCumplir avisa a quien esté mirando otra
+// pantalla (app/mini-sesion.js). Lo único que detiene el descanso es la pausa de la sesión, saltarlo, marcar lo que sigue
+// o cerrar la sesión (pedido del 28 de diciembre de 2026: "el descanso casi nunca debería pararse").
+let serie = '', alCumplir = null;
+export const cuandoCumpla = fn => { alCumplir = fn; };
+/** Si hay un descanso entre series corriendo o recién cumplido. */
+export const hayDescanso = () => entreSeries && Boolean(reloj || relojExtra || congelado);
+/** Lo que muestra el reloj, para la sesión minimizada (app/mini-sesion.js); null si no hay nada contando a la vista. */
+export function estadoDescanso() {
+  if (!reloj && !relojExtra) return null;
+  if (relojExtra) return { tiempo: `+${formato(Math.floor((Date.now() - cumplido) / 1000))}`, etiqueta: 'Descanso cumplido', cumplido: true, parte: 0 };
+  const queda = Math.max(0, fin - Date.now());
+  return { tiempo: formato(Math.ceil(queda / 1000)), etiqueta, cumplido: false, parte: Math.min(1, queda / Math.max(1, fin - inicioTramo)) };
+}
 // Lo mínimo para seguir el descanso entre series en otra apertura. Los tramos y las series por tiempo no se guardan.
 const CLAVE = 'entreno-descanso';
 const olvidar = () => { try { localStorage.removeItem(CLAVE); } catch { /* sin almacenamiento */ } };
 function anotar() {
   if (!entreSeries) return;
-  try { localStorage.setItem(CLAVE, JSON.stringify({ fin, inicioTramo, etiqueta, congelado })); } catch { /* sin espacio: dura mientras la app siga abierta */ }
+  try { localStorage.setItem(CLAVE, JSON.stringify({ fin, inicioTramo, etiqueta, congelado, serie })); } catch { /* sin espacio: dura mientras la app siga abierta */ }
 }
 const hechos = () => Math.round((Date.now() - inicio) / 1000);
 const formato = seg => `${String(Math.floor(seg / 60)).padStart(2, '0')}:${String(seg % 60).padStart(2, '0')}`; // 02:29, como Hevy
@@ -187,15 +201,18 @@ function terminar() {
     clearInterval(relojExtra);
     relojExtra = setInterval(pintarExtra, 1000);
     pintarExtra();
+    alCumplir?.(etiqueta);
     return;
   }
   setTimeout(() => { if (!reloj && !congelado) detenerDescanso(); }, 5000);
 }
 
-/** Parte el descanso. Hay que llamarla desde un toque: en iPhone el sonido solo se habilita así. */
-export function iniciarDescanso(segundos, texto = 'Descanso') {
+/** Parte el descanso. Hay que llamarla desde un toque: en iPhone el sonido solo se habilita así.
+ *  de: la serie que lo parte. desde: la hora en que partió, si se vuelve a marcar una serie desmarcada por error. */
+export function iniciarDescanso(segundos, texto = 'Descanso', { de = '', desde = 0 } = {}) {
   iniciarTramos([{ seg: segundos, texto }], '¡A la siguiente serie!');
-  entreSeries = true;
+  entreSeries = true; serie = de;
+  if (desde) { fin = desde + segundos * 1000; inicioTramo = inicio = desde; pintar(); }
   reprogramar();
   anotar();
 }
@@ -212,7 +229,7 @@ export function reponerDescanso({ enCurso = false, pausada = false } = {}) {
   // Sin la sesión en curso (se guardó o se descartó) solo sigue un temporizador suelto.
   if (!Number.isFinite(d.fin) || !(enCurso || texto.startsWith('Temporizador')) || (!detenido && Date.now() - d.fin > DESCANSO_VIEJO)) { olvidar(); return false; }
   fin = d.fin; inicioTramo = Number(d.inicioTramo) || Date.now(); inicio = inicioTramo; etiqueta = texto;
-  siguientes = []; alFin = null; variosTramos = false; textoFinal = '¡A la siguiente serie!'; entreSeries = true;
+  siguientes = []; alFin = null; variosTramos = false; textoFinal = '¡A la siguiente serie!'; entreSeries = true; serie = String(d.serie || '');
   // En iPhone el sonido se habilita con un toque, y esta apertura todavía no tiene ninguno.
   document.addEventListener('click', prepararAudio, { once: true, capture: true });
   if (detenido) {
@@ -235,7 +252,7 @@ function prepararAudio() {
  *  alTerminar(segundos): para una serie por tiempo, recibe los segundos hechos al terminar o al tocar Listo antes. */
 export function iniciarTramos(tramos, final = '¡Listo!', { alTerminar = null } = {}) {
   if (!tramos?.length) return;
-  entreSeries = false; congelado = 0;
+  entreSeries = false; congelado = 0; serie = '';
   olvidar();
   alFin = alTerminar; inicio = Date.now();
   prepararAudio();
@@ -283,12 +300,15 @@ export function seguirDescanso() {
   if (entreSeries) { reprogramar(); anotar(); }
 }
 
+/** Se desmarcó una serie: el descanso termina solo si lo había partido ella. */
+export function detenerDescansoDe(clave) { if (entreSeries && serie === clave) detenerDescanso(); }
+
 export function detenerDescanso() {
   cancelarAvisoDescanso();
   olvidar();
   const corriendo = Boolean(reloj), f = alFin;
   quitarExtra();
-  entreSeries = false; congelado = 0;
+  entreSeries = false; congelado = 0; serie = '';
   clearInterval(reloj);
   reloj = null;
   siguientes = [];

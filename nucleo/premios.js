@@ -6,6 +6,7 @@
 // sesión sí. La sesión de hoy, si aún no tiene cardio, no corta la racha: todavía se puede hacer.
 
 import { cardioDeSerie } from './actividades-cardio.js';
+import { nombrePrincipal } from './catalogo.js';
 
 const ALTO_PISO_M = 3; // un piso de escaladora son unos 3 m de subida
 
@@ -55,7 +56,7 @@ export function cardioPorSesion(sesiones = [], porId) {
       const seg = Number(x.duracion_seg) || 0;
       if (seg <= 0 || seg > 4 * 3600) continue; // las marcas imposibles (importadas) no suman
       t.seg += seg;
-      if (/escaladora/i.test(ej.id) || /escaladora/i.test(ej.nombre || '')) t.pisos += Math.max(0, Number(x.reps) || 0);
+      if (/escaladora/i.test(ej.id) || /escaladora/i.test(nombrePrincipal(ej))) t.pisos += Math.max(0, Number(x.reps) || 0);
       // Los hitos de km son de caminar y trotar: los km de la bicicleta los cumplirían en un día.
       if (x.ejercicio_id) t.km += Math.max(0, Number(x.distancia_m) || 0) / 1000;
     }

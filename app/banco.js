@@ -5,9 +5,9 @@ import { aplicarOpcion, calcularCambio } from '../nucleo/coach.js';
 import { paraReemplazar, musculosEnComun } from '../nucleo/reemplazar.js';
 import { abrirHoja, cerrarHoja, pasoHoja } from './hoja.js';
 import { crearPropio, proponerPropio, TIPOS_PROPIO } from '../nucleo/propios.js';
-import { buscarEjercicios, motivoNoAgregar } from '../nucleo/editar-sesion.js';
-import { normalizar } from '../nucleo/catalogo.js';
-import { agruparBanco, comunesDelBanco, usosDe, esNombreCompleto, tipoDeCarga, TIPOS_CARGA } from '../nucleo/orden-banco.js';
+import { buscarEjercicios, busquedaCorregida, motivoNoAgregar } from '../nucleo/editar-sesion.js';
+import { enIngles } from '../nucleo/nombres-elegidos.js';
+import { agruparBanco, comunesDelBanco, usosDe, esNombreCompleto, tipoDeCarga, TIPOS_CARGA, nombrePorElQueSalio } from '../nucleo/orden-banco.js';
 import { nombreIngles } from '../nucleo/maquinas.js';
 import { loDeMaquina } from '../nucleo/maquinas-foto.js';
 import { medidaDe } from '../nucleo/motor-plan.js';
@@ -87,7 +87,7 @@ export function vistaBanco(ir, entrada = {}) {
     <div class="banco-buscador" role="search">
       ${icono('buscar', 'icono banco-lupa')}
       <label for="banco-buscar" class="sr-only">Buscar por nombre en español o inglés, músculo o equipo</label>
-      <input type="search" id="banco-buscar" placeholder="${sesion ? 'Buscar ejercicio' : 'Nombre (también en inglés), músculo o equipo'}" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
+      <input type="search" id="banco-buscar" placeholder="${sesion ? 'Buscar ejercicio' : 'Cualquier nombre, músculo o equipo'}" value="${esc(texto)}" autocomplete="off" enterkeyhint="search">
     </div>
     <div id="banco-por-foto"></div>
     ${conPestanas ? `<div class="segmentos banco-pestanas" role="tablist" aria-label="Qué ejercicios ver">${[...(libre ? [] : [['hoy', 'Para hoy']]), ['recientes', 'Recientes'], ['todos', 'Todos']].map(([v, t]) => `<button type="button" role="tab" data-pestana="${v}" aria-selected="${v === pestana}">${t}</button>`).join('')}</div>` : ''}
@@ -118,6 +118,7 @@ export function vistaBanco(ir, entrada = {}) {
   const letra = e => e.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').charAt(0).toUpperCase();
   // La última vez de cada ejercicio (sello verde): se calcula una vez por dibujo, en pintar.
   let ultimas = new Map();
+  let busquedaUsada = ''; // lo escrito o, si tenía un error de tipeo, lo que se buscó
   const fila = (e, ctx, extra = '') => {
     const motivo = motivoNoAgregar(e, ctx);
     const detalle = [e.musculos_primarios.map(m => mayuscula(NOMBRE_MUSCULO[m] || m)).slice(0, 2).join(', '), e.equipamiento.includes('kettlebells') ? EQUIPO.kettlebells : NOMBRE_TIPO[tipoDeCarga(e)] || e.equipamiento.map(nombreEquipo).slice(0, 2).join(', ') || 'Peso corporal'].filter(Boolean).join(' · ');
@@ -126,10 +127,9 @@ export function vistaBanco(ir, entrada = {}) {
     const mismo = comunes.length ? `<small class="banco-mismo-musculo">Mismo músculo: ${esc(nombresMusculos(comunes))}</small>` : '';
     // Buscado por su nombre en inglés o por otro nombre (Francisco, 6 de diciembre de 2026: "pulldown machine"): se
     // muestra ese nombre, para que se vea por qué apareció.
-    const palabras = normalizar(texto).split(' ').filter(Boolean);
-    const calza = n => palabras.every(p => normalizar(n).includes(p));
-    const otro = palabras.length && !calza(e.nombre) ? [e.nombre_hevy, ...(e.alias || [])].find(n => n && calza(n)) : null;
-    const otroHtml = otro ? `<small class="banco-otro-nombre">${otro === e.nombre_hevy ? 'En inglés' : 'También'}: ${esc(otro)}</small>` : nombreIngles(e) ? `<small class="banco-ingles" lang="en">${esc(nombreIngles(e))}</small>` : '';
+    const otro = nombrePorElQueSalio(e, busquedaUsada);
+    const otroHtml = otro ? `<small class="banco-otro-nombre">${otro === e.nombre_principal ? 'En Entreno' : enIngles(otro) ? 'En inglés' : 'También'}: ${esc(otro)}</small>`
+      : e.nombre_principal ? `<small class="banco-ingles">En Entreno: ${esc(e.nombre_principal)}</small>` : nombreIngles(e) ? `<small class="banco-ingles" lang="en">${esc(nombreIngles(e))}</small>` : '';
     const mini = miniatura(e.id).replace('<img ', '<img loading="lazy" ');
     // En la sesión, la imagen chica es un botón aparte: muestra cómo se hace sin elegir ni perder lo elegido.
     const conVer = sesion && hayMovimiento(e.id);
@@ -158,7 +158,9 @@ export function vistaBanco(ir, entrada = {}) {
     ultimas = ultimasDelUsuario();
     // Con una máquina elegida se ve todo lo que se hace en ella, también lo que ya está hoy (dice que ya está).
     const visible = e => (!(soloFuera && !maquina || base) || !enHoy.has(e.id)) && (conAmpliado || !e.extra);
-    const porFiltros = buscarEjercicios(indice, { texto, musculo, equipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).filter(visible);
+    const corregida = texto.trim() ? busquedaCorregida(indice, texto, { nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }) : null;
+    busquedaUsada = corregida || texto;
+    const porFiltros = buscarEjercicios(indice, { texto: busquedaUsada, musculo, equipo, nombresMusculos: NOMBRE_MUSCULO, nombresEquipos: EQUIPO }).filter(visible);
     let sinTipo = maquina ? porFiltros.filter(e => maquina.ejercicios.has(e.id)) : porFiltros;
     let xs = tipo ? sinTipo.filter(e => tipoDeCarga(e) === tipo) : sinTipo;
     // Con una máquina que no deja nada que elegir se muestran otros, y se dice (nucleo/maquinas-foto.js). Con algo
@@ -174,7 +176,7 @@ export function vistaBanco(ir, entrada = {}) {
     // Solo los tipos que tienen algo con lo escrito: "dominadas" deja Peso corporal, Con ayuda y Con lastre.
     const revisados = sinTipo.filter(e => !e.extra), hay = new Set((revisados.length ? revisados : sinTipo).map(tipoDeCarga));
     if ($('banco-tipos')) $('banco-tipos').innerHTML = TIPOS_CARGA.filter(([t]) => hay.has(t) || t === tipo).map(([t, n]) => `<button type="button" class="banco-tipo" data-tipo="${t}" aria-pressed="${t === tipo}">${n}</button>`).join('');
-    const grupos = lista => { const g = agruparBanco(lista, { texto, nombresMusculos: NOMBRE_MUSCULO, usos, favoritos, disponible }); return [['', g.principales], ['Máquinas específicas', g.especificas], ['Más ejercicios, sin revisión', g.ampliado]]; };
+    const grupos = lista => { const g = agruparBanco(lista, { texto: busquedaUsada, nombresMusculos: NOMBRE_MUSCULO, usos, favoritos, disponible }); return [['', g.principales], ['Máquinas específicas', g.especificas], ['Más ejercicios, sin revisión', g.ampliado]]; };
     // Mientras escribes, los resultados van justo bajo el buscador, como Hevy: sin los accesos ni las recomendaciones,
     // que los dejaban unos 900 px más abajo, detrás del teclado.
     // Con un filtro, igual: directo a la lista.
@@ -194,7 +196,7 @@ export function vistaBanco(ir, entrada = {}) {
     // resto debajo, en "Otros ejercicios". Solo se ofrecen los que se miden igual (nucleo/reemplazar.js).
     const mostrados = new Set(xs);
     if (base) {
-      const sugeridos = [...xs.filter(e => esNombreCompleto(e, texto)).map(e => e.id), ...(aplicarOpcion({ tipo: 'elegir_alternativa', fecha: reemplazo.fecha, ejercicio: base.id }, ctx).opciones || []).map(o => o.accion?.a).filter(Boolean)];
+      const sugeridos = [...xs.filter(e => esNombreCompleto(e, busquedaUsada)).map(e => e.id), ...(aplicarOpcion({ tipo: 'elegir_alternativa', fecha: reemplazo.fecha, ejercicio: base.id }, ctx).opciones || []).map(o => o.accion?.a).filter(Boolean)];
       const { mismos, otros, distintos } = paraReemplazar(base, xs, { sugeridos, disponible, mio: e => usos.has(e.id) || favoritos.includes(e.id) });
       const arriba = filtrando ? mismos : mismos.slice(0, 12);
       // Los que se miden distinto van al final, con lo que pasa al elegirlos (Francisco, 15 de diciembre de 2026: buscar
@@ -230,7 +232,7 @@ export function vistaBanco(ir, entrada = {}) {
     for (const id of ['banco-lista', 'banco-titulo-todos', 'banco-cantidad', 'banco-tapados']) if (sinLista) $(id).hidden = true;
     if (!sinLista) { $('banco-lista').hidden = false; $('banco-cantidad').hidden = false; if (!base) $('banco-titulo-todos').hidden = false; }
     const otraCosa = halladoCardio.length || halladas.length;
-    $('banco-cantidad').textContent = !xs.length && otraCosa ? '' : `${xs.length} ${xs.length === 1 ? 'ejercicio' : 'ejercicios'}`;
+    $('banco-cantidad').textContent = !xs.length && otraCosa ? '' : `${corregida && xs.length ? `Nada con “${texto.trim()}”. Lo más parecido: ` : ''}${xs.length} ${xs.length === 1 ? 'ejercicio' : 'ejercicios'}`;
     document.querySelectorAll('#vista-banco .banco-filtro-casilla').forEach(l => l.classList.toggle('activo', Boolean(l.querySelector('input:checked'))));
     if (!xs.length) { $('banco-lista').innerHTML = base && !$('banco-mismos').hidden ? '' : otraCosa ? '' : `<p class="banco-vacio">No encontré ejercicios con esos filtros. Prueba otra palabra o ${musculo ? 'elige Todos' : 'quita los filtros'}.</p>`; return; }
     // Con algo escrito o un filtro, lo común primero; sin nada, todo el banco por letra.

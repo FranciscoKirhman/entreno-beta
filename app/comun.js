@@ -1,7 +1,8 @@
 import { migrarDescansos } from '../nucleo/descansos-guardados.js';
 import { migrarProgresion } from '../nucleo/registro-progresion.js';
 import { sufijo } from '../nucleo/unidades.js';
-import { ponerNombres } from '../nucleo/nombres-plan.js';
+import { renombrarPlan, textoPlan } from '../nucleo/nombres-plan.js';
+import { aplicarNombres } from '../nucleo/nombres-elegidos.js';
 import { validarRespaldo } from '../nucleo/respaldo.js';
 // Estado y utilidades que comparten las vistas de la app. Todo funciona sin cuenta (en este navegador);
 // con cuenta, nube.js sincroniza con Supabase.
@@ -61,6 +62,7 @@ export function asegurarExtras() {
       EXTRAS.push(e); indice.ejercicios.push(e);
       for (const n of [e.nombre, ...e.alias]) { const k = normalizar(n); if (!indice.porNombre.has(k)) indice.porNombre.set(k, e); }
     }
+    alinearNombres(); // uno del banco ampliado también puede tener el nombre que eligió la persona
     return EXTRAS;
   }).catch(() => { cargaExtras = null; return EXTRAS; }));
 }
@@ -158,8 +160,13 @@ export function alinearPropios() {
   for (const [id, e] of indice.porId) if (e.propio) indice.porId.delete(id);
   for (let i = indice.ejercicios.length - 1; i >= 0; i--) if (indice.ejercicios[i].propio) indice.ejercicios.splice(i, 1);
   for (const e of propios) if (e?.id && !indice.porId.has(e.id)) { const ej = { ...e, propio: true }; indice.ejercicios.push(ej); indice.porId.set(ej.id, ej); }
-  // El plan que ya estaba guardado en este teléfono sin nombres, y el día pasado a medio anotar que salió de él.
-  ponerNombres(E.plan, indice); ponerNombres({ dias: [E.borradorPasado] }, indice);
+  alinearNombres();
+}
+/** Los nombres que eligió la persona (nucleo/nombres-elegidos.js), en el catálogo, en su plan y en el día pasado a medio
+ *  anotar. Se rehace en cada guardado: cambian con la cuenta, y el plan que baja de ella viene sin nombres. */
+export function alinearNombres() {
+  aplicarNombres(indice, E.ajustesSesion?.nombres);
+  renombrarPlan(E.plan, indice); renombrarPlan({ dias: [E.borradorPasado] }, indice);
 }
 export function guardar() {
   const reloj = () => globalThis.performance?.now?.() ?? Date.now();
@@ -491,7 +498,7 @@ export async function cambiarPlan(plan, mensaje, nube) {
   else if (plan.libre) delete E.planPendiente;
   // Antes de cambiar, una copia del plan anterior para poder deshacerlo (como los cambios del Coach de OpenGym). Solo las
   // últimas tres: un plan pesa, y el teléfono tiene poco espacio. Lo registrado nunca está en la copia ni se toca.
-  if (E.plan && !E.plan.libre && plan !== E.plan && JSON.stringify(E.plan) !== JSON.stringify(plan)) {
+  if (E.plan && !E.plan.libre && plan !== E.plan && textoPlan(E.plan) !== textoPlan(plan)) {
     E.cambiosPlan = [{ cuando: new Date().toISOString(), mensaje: mensaje || 'Cambio del plan', plan: structuredClone(E.plan) }, ...(E.cambiosPlan || [])].slice(0, 3);
   }
   const anterior = E.plan;
@@ -502,8 +509,8 @@ export async function cambiarPlan(plan, mensaje, nube) {
   for (const fn of alCambiarPlan) fn(anterior, plan);
   // El plan libre (entrenar sin plan) queda en el teléfono; las sesiones sí se sincronizan.
   if (!remoto) return null;
-  const firma = JSON.stringify(plan);
-  const vigente = () => E === estado && nube?.usuarioId?.() === usuario && E.plan === plan && JSON.stringify(E.plan) === firma && !E.chatPorTraer;
+  const firma = textoPlan(plan);
+  const vigente = () => E === estado && nube?.usuarioId?.() === usuario && E.plan === plan && textoPlan(E.plan) === firma && !E.chatPorTraer;
   const cambioDeAmbito = 'La cuenta o el plan cambió mientras se guardaba. Revisa el estado actual antes de continuar.';
   try {
     const r = await nube.guardarPlan(plan, baseParaGuardar(E));

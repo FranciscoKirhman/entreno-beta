@@ -44,6 +44,7 @@ export function anotarSinc(texto, { problema = false, resuelve = false, tipo = n
  */
 alAvisar.add(({ texto, tipo, cuando }) => {
   if (/…$/.test(String(texto).trim())) return;
+  if (/\bmomento\b/.test(tipo)) return; // el fin del descanso: solo sirve en el momento (app/mini-sesion.js)
   const lista = E.avisosSinc ||= [];
   if (lista[0]?.texto === texto) lista[0].cuando = cuando;
   else lista.unshift({ texto, cuando, problema: false, leido: tipo !== 'ojo', tipo: 'aviso' });

@@ -8,7 +8,7 @@ import { E, guardar, guardarPronto, R, D, C, K, indice, hoy, ahora, esc, $, fech
 import { estadoDelPlan } from '../nucleo/registrado.js';
 import { sesionesPorRevisar } from '../nucleo/sin-registro.js';
 import { recordsDeSerie, recordAlAlcance, textoRecordAlAlcance } from '../nucleo/records.js';
-import { esAsistido, conLastre, sinCargaExterna, tieneEquipo, comoLastre, PASO_LASTRE } from '../nucleo/catalogo.js';
+import { nombrePrincipal, esAsistido, conLastre, sinCargaExterna, tieneEquipo, comoLastre, PASO_LASTRE } from '../nucleo/catalogo.js';
 import { propuestaNivel, subirNivel, OPCIONES_NIVEL } from '../nucleo/siguiente-nivel.js';
 import { sufijo, porReps, camposGuardados, modoCardio, relojTexto, leerReloj } from '../nucleo/unidades.js';
 import { evaluarDia, ajustarSesion, TEXTO_RECOMENDACION } from '../nucleo/bienestar.js';
@@ -36,7 +36,7 @@ import { avisoCheckin } from './checkin.js';
 import { avisoDescargaCorto } from './temporada.js';
 import { subirACuenta } from './cola.js';
 import { marcarPorCerrar } from './cierre-sesion.js';
-import { iniciarDescanso, detenerDescanso, iniciarTramos, avisoViva, pausarDescanso, seguirDescanso, reponerDescanso } from './descanso.js';
+import { iniciarDescanso, detenerDescanso, detenerDescansoDe, hayDescanso, iniciarTramos, avisoViva, pausarDescanso, seguirDescanso, reponerDescanso } from './descanso.js';
 import { ejercicioDeNota } from '../nucleo/cambio-por-nota.js';
 import { dependeDeMaquina, enMaquina, ultimaMaquina, nombreMaquina, calzaCon, maquinaEn } from '../nucleo/maquinas.js';
 import { abrirMaquinas, maquinas, nombresMaquinas } from './maquinas-ui.js';
@@ -139,6 +139,7 @@ function faltaSemanaHtml(plan, f) {
   return r ? `<p class="aviso-semana pequeno" role="note">${esc(r.texto)}</p>` : '';
 }
 
+let desmarcada = null; // la última serie desmarcada, {clave, t}: volver a marcarla al tiro es una corrección (marcarSerie)
 let ultimaMarca = null; // la última marca tocada, para no contar dos veces un doble toque (nucleo/serie-escrita.js)
 // Cada llegada desde el banco se anima una vez: repintar la pantalla con lo mismo no la repite.
 const volteados = new WeakSet();
@@ -2351,6 +2352,10 @@ function enlazar(ir, dia) {
     if (!r.hecho) { r.t ||= Date.now(); empezarSesion(f); } // marcar la primera serie también empieza la sesión
     if (!r.hecho) reanudarSesion(f); // marcar una serie reanuda
     r.hecho = !r.hecho;
+    // Desmarcar y volver a marcar al tiro es corregir: el descanso que ya corría no se detiene ni parte de cero.
+    const clave = `${f}|${id}|${i}`, corrige = r.hecho && desmarcada?.clave === clave && Date.now() - desmarcada.t < 20_000 && r.t < desmarcada.t;
+    const partio = { de: clave, desde: corrige ? r.t : 0 };
+    desmarcada = r.hecho ? null : { clave, t: Date.now() };
     r.consejo = r.hecho && !cardio ? consejo(e, r, lista, i) : null;
     // Con la predicción anotada, la serie de comprobación da la puntería (nucleo/comprobacion-rir.js).
     const nc = E.notas[f]?.[id];
@@ -2375,6 +2380,7 @@ function enlazar(ir, dia) {
     let siguienteSS = null;
     const a = avance(dia);
     if (r.hecho && a.hechas === a.total) { detenerDescanso(); avisar('¡Sesión completa! Toca "Terminar sesión" para guardarla.'); }
+    else if (corrige && hayDescanso()) { /* sigue el descanso que ya corría */ }
     else if (r.hecho) {
       const quedan = lista.slice(0, n).filter(x => !x.hecho).length;
       // Calentamiento: descanso variable (corto entre calentamientos, más largo antes de la primera de trabajo).
@@ -2395,11 +2401,11 @@ function enlazar(ir, dia) {
         if (!sig.descansar) { detenerDescanso(); avisar(`Superserie: sigue con ${quien(sig.siguiente)}, sin descanso.`); siguienteSS = sig.siguiente; }
         else if (vuelta) {
           document.getElementById('aviso-flotante')?.classList.remove('visible');
-          iniciarDescanso(vuelta, sig.siguiente != null ? `Descanso · vuelve a ${etiquetaSuperserie(g[sig.siguiente])}` : 'Descanso · sigue otro ejercicio');
+          iniciarDescanso(vuelta, sig.siguiente != null ? `Descanso · vuelve a ${etiquetaSuperserie(g[sig.siguiente])}` : 'Descanso · sigue otro ejercicio', partio);
         }
-      } else if (seg && t === 'calentamiento') iniciarDescanso(seg, ultimoCal ? 'Calentamiento listo: descanso largo' : `Calentamiento ${jCal + 1} de ${cals.length}: descanso corto`);
-      else if (seg) iniciarDescanso(seg, quedan ? `Descanso · falta${quedan === 1 ? '' : 'n'} ${quedan} serie${quedan === 1 ? '' : 's'}` : 'Descanso · sigue otro ejercicio');
-    } else detenerDescanso();
+      } else if (seg && t === 'calentamiento') iniciarDescanso(seg, ultimoCal ? 'Calentamiento listo: descanso largo' : `Calentamiento ${jCal + 1} de ${cals.length}: descanso corto`, partio);
+      else if (seg) iniciarDescanso(seg, quedan ? `Descanso · falta${quedan === 1 ? '' : 'n'} ${quedan} serie${quedan === 1 ? '' : 's'}` : 'Descanso · sigue otro ejercicio', partio);
+    } else detenerDescansoDe(clave); // desmarcar otra serie no toca el descanso
     const anchoAntes = document.querySelector('#avance .medidor i')?.style.width || '0%';
     // La última serie de trabajo del ejercicio: su Logro sale al dibujar y se pliega en Cinta (app/cierre-animacion.js).
     if (r.hecho && deTrabajo(t) && !lista.slice(0, n).some(x => !x.hecho && deTrabajo(tipoDe(x)))) celebrarAlDibujar(id);
@@ -2866,7 +2872,7 @@ function enlazar(ir, dia) {
       const id = idDe(e, k);
       for (const r of filasDe(f, e, k).filter(x => x.hecho)) {
         const tipo = tipoParaGuardar(r);
-        series.push({ orden: orden++, ejercicio_id: e.ejercicio_id, ejercicio_nombre: e.nombre || indice.porId.get(e.ejercicio_id)?.nombre || id, tipo,
+        series.push({ orden: orden++, ejercicio_id: e.ejercicio_id, ejercicio_nombre: nombrePrincipal(indice.porId.get(e.ejercicio_id)) || e.nombre || id, tipo,
           ...camposGuardados(e, comoUnaSerie(r)),
           rpe: r.rpe ?? null, rir: tipo === 'fallo' ? 0 : r.rpe != null ? 10 - r.rpe : null });
       }

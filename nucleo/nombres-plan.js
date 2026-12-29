@@ -11,3 +11,18 @@ export function ponerNombres(plan, indice) {
   }
   return plan;
 }
+
+/** Pone en el plan el nombre con que la persona ve hoy cada ejercicio (nucleo/nombres-elegidos.js). Cambia el mismo plan. */
+export function renombrarPlan(plan, indice) {
+  for (const d of plan?.dias || []) for (const x of [d, d?.planificado]) for (const e of x?.ejercicios || []) {
+    const nombre = indice?.porId?.get(e.ejercicio_id)?.nombre;
+    if (nombre && e.nombre !== nombre) e.nombre = nombre;
+  }
+  return plan;
+}
+
+/**
+ * El plan como texto, para saber si cambió mientras se sincronizaba. Sin el nombre de los ejercicios: ese es solo lo que
+ * se ve, y elegir otro no puede hacer pasar el plan por editado ni dejar sin bajar el de la cuenta.
+ */
+export const textoPlan = plan => JSON.stringify(plan, function (k, v) { return k === 'nombre' && this.ejercicio_id ? undefined : v; });

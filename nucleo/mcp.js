@@ -9,7 +9,7 @@ import { contextoIA } from './contexto-ia.js';
 import { cicloParaIA } from './ciclo-siguiente.js';
 import { aplicarCambios, ESQUEMA_CAMBIOS } from './cambios.js';
 import { validarPlan, validarCambio } from './validador.js';
-import { tieneEquipo, nivelAlcanza, cargaZonaBloqueada, articulacionesBloqueadas, normalizar } from './catalogo.js';
+import { tieneEquipo, nivelAlcanza, cargaZonaBloqueada, articulacionesBloqueadas, normalizar, nombrePrincipal } from './catalogo.js';
 import { moverSesion, intercambiar, correrSesiones, marcarFaltada, opcionesParaHoy, sesionDe } from './agenda.js';
 import { evaluarDia, TEXTO_RECOMENDACION } from './bienestar.js';
 import { explicarEjercicio } from './explicar.js';
@@ -22,6 +22,9 @@ import { cargaSugerida, registrosParaCarga, TEXTO_DESCARGA, lugaresDe } from './
 import { caparCargas, textoCargasAjustadas } from './red-peso.js';
 import { lugarDeSesion } from './lugar-sesion.js';
 import { instruccionesParaIA } from './panel-entrenador.js';
+import { buscarDeLaPersona } from './nombres-elegidos.js';
+import { leerBusqueda } from './sinonimos-ejercicios.js';
+import { nombreCalza, nombreSuelto, textoNombres, esNombreCompleto } from './orden-banco.js';
 import { REPARTOS, DIAS_PIERNA, DIAS_TORSO } from './division.js';
 
 export const VERSIONES = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -96,13 +99,13 @@ export function diaParaIA(dia, { historial = null, indice = null, lugares = [] }
 }
 
 /** El historial agrupado por ejercicio: cada serie como "40x6 rir2 rpe8" en vez de repetir el ejercicio en cada fila. */
-export function historialParaIA(sesiones = []) {
+export function historialParaIA(sesiones = [], indice = null) {
   const serie = serieTexto;
   return sesiones.map(s => {
     const grupos = new Map();
     for (const x of [...(s.series || [])].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))) {
       const clave = x.ejercicio_id || x.ejercicio_nombre;
-      if (!grupos.has(clave)) grupos.set(clave, { id: x.ejercicio_id || null, nombre: x.ejercicio_nombre || null, maquina: x.maquina || null, series: [] });
+      if (!grupos.has(clave)) grupos.set(clave, { id: x.ejercicio_id || null, nombre: indice?.porId.get(x.ejercicio_id)?.nombre || x.ejercicio_nombre || null, maquina: x.maquina || null, series: [] });
       grupos.get(clave).series.push(serie(x));
     }
     return sinVacios({ fecha: fechaSesion(s), titulo: s.titulo, duracion_min: s.duracion_min, notas: s.notas,
@@ -190,19 +193,20 @@ export const HERRAMIENTAS = [
     inputSchema: { type: 'object', properties: { semanas: { type: 'integer', minimum: 1, maximum: 12, default: 4 }, ejercicio: { type: 'string', maxLength: 80 } } },
     annotations: { readOnlyHint: true },
     async run({ semanas, ejercicio }, { datos, indice }) {
-      if (!ejercicio) return texto(historialParaIA(await datos.historial(Math.min(12, Math.max(1, semanas ?? 4)))));
+      if (!ejercicio) return texto(historialParaIA(await datos.historial(Math.min(12, Math.max(1, semanas ?? 4))), indice));
       // Un ejercicio puntual: por id, por su nombre en Entreno o por el nombre con que se anotó (por ejemplo, de Hevy).
       const n = 52, q = normalizar(ejercicio);
-      const ids = new Set([ejercicio, ...(indice?.ejercicios || []).filter(e => normalizar(e.nombre).includes(q)).map(e => e.id)]);
+      const suyo = indice && buscarDeLaPersona(indice, ejercicio), us = leerBusqueda(ejercicio);
+      const ids = new Set([ejercicio, ...(suyo ? [suyo.id] : []), ...(indice?.ejercicios || []).filter(e => normalizar(e.nombre).includes(q) || us.every(u => nombreCalza(e, u))).map(e => e.id)]);
       const calza = x => ids.has(x.ejercicio_id) || (q.length > 3 && normalizar(x.ejercicio_nombre || '').includes(q));
       const sesiones = (await datos.historial(n)).map(s => ({ ...s, series: (s.series || []).filter(calza) })).filter(s => s.series.length);
-      return texto({ ejercicio, semanas_revisadas: n, sesiones: historialParaIA(sesiones) });
+      return texto({ ejercicio, semanas_revisadas: n, sesiones: historialParaIA(sesiones, indice) });
     },
   },
   {
     name: 'buscar_ejercicios',
     title: 'Buscar ejercicios',
-    description: 'Ejercicios que esta persona puede hacer con su equipamiento, su nivel y sus lesiones, ordenados por coincidencia. texto: palabras sueltas del nombre, el equipo o el músculo (por ejemplo "remo polea" o "espalda"). patron (opcional): tiron_horizontal, tiron_vertical, empuje_horizontal, empuje_vertical, sentadilla, unilateral_pierna, bisagra, extension_cadera, flexion_rodilla, extension_rodilla, hombro_aislado, biceps, triceps o core. Usa solo estos ids al proponer cambios.',
+    description: 'Ejercicios que esta persona puede hacer con su equipamiento, su nivel y sus lesiones, ordenados por coincidencia. texto: palabras sueltas del nombre, el equipo o el músculo (por ejemplo "remo polea" o "espalda"); sirve cualquier nombre, también en inglés o de otro país. patron (opcional): tiron_horizontal, tiron_vertical, empuje_horizontal, empuje_vertical, sentadilla, unilateral_pierna, bisagra, extension_cadera, flexion_rodilla, extension_rodilla, hombro_aislado, biceps, triceps o core. Usa solo estos ids al proponer cambios.',
     inputSchema: { type: 'object', properties: { texto: { type: 'string' }, patron: { type: 'string' } } },
     annotations: { readOnlyHint: true },
     async run({ texto: q = '', patron }, ctx) {
@@ -214,11 +218,13 @@ export const HERRAMIENTAS = [
       const lista = permitidos({ ...ctx, respuestas, derivados })
         .filter(e => !p || normalizar(e.patron || '').replace(/\s+/g, '_').includes(p))
         .map(e => {
-          const pajar = normalizar(`${e.id.replaceAll('_', ' ')} ${e.nombre} ${e.nombre_hevy || ''} ${(e.musculos_primarios || []).join(' ')} ${(e.equipamiento || []).join(' ').replaceAll('_', ' ')}`);
-          return { e, puntos: palabras.filter(w => pajar.includes(w)).length };
+          const pajar = normalizar(`${e.id.replaceAll('_', ' ')} ${textoNombres(e)} ${(e.musculos_primarios || []).join(' ')} ${(e.equipamiento || []).join(' ').replaceAll('_', ' ')}`);
+          // También con las palabras de otro país, en inglés o con el nombre que le puso la persona; escrito entero, va primero.
+          const us = palabras.map(w => leerBusqueda(w)[0]).filter(Boolean);
+          return { e, puntos: palabras.filter((w, i) => pajar.includes(w) || (us[i] && nombreCalza(e, us[i]))).length + (esNombreCompleto(e, q) || nombreSuelto(e, q) ? 10 : 0) };
         })
         .filter(x => !palabras.length || x.puntos > 0).sort((a, b) => b.puntos - a.puntos).slice(0, 25);
-      return texto(lista.map(({ e }) => ({ id: e.id, nombre: e.nombre, patron: e.patron, musculos: e.musculos_primarios })));
+      return texto(lista.map(({ e }) => ({ id: e.id, nombre: e.nombre, ...(e.nombre_principal ? { nombre_en_entreno: e.nombre_principal } : {}), patron: e.patron, musculos: e.musculos_primarios })));
     },
   },
   {
@@ -288,7 +294,7 @@ export const HERRAMIENTAS = [
       if (desconocidos.length) return { ...texto(`No están en el catálogo: ${desconocidos.join(', ')}. Usa buscar_ejercicios.`), isError: true };
       let orden = 0;
       const series = ejercicios.flatMap(e => e.series.map(s => ({
-        orden: orden++, ejercicio_id: e.ejercicio, ejercicio_nombre: indice.porId.get(e.ejercicio).nombre,
+        orden: orden++, ejercicio_id: e.ejercicio, ejercicio_nombre: nombrePrincipal(indice.porId.get(e.ejercicio)),
         tipo: 'efectiva', carga_kg: s.carga_kg ?? null, reps: s.reps, rir: s.rir ?? null,
       })));
       // Con su lugar, el del día del plan o el principal: una máquina solo se compara con la del mismo lugar.

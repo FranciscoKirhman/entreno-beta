@@ -2,7 +2,8 @@
 // cuerpo, con ayuda, con lastre, mancuernas, barra) y al final las máquinas específicas y el banco ampliado. Francisco, 7
 // de diciembre de 2026: "da máquinas muy específicas en vez de poleas con peso, ayuda, lastre, etc.".
 // Es solo el orden en que se muestran: "preferencia" (contenido/ejercicios.json) sigue siendo del generador de planes.
-import { normalizar } from './catalogo.js';
+import { normalizar, nombrePrincipal } from './catalogo.js';
+import { leerBusqueda, calzaUnidad, paraComparar } from './sinonimos-ejercicios.js';
 
 // De más a menos común dentro de cada movimiento. Las variantes de una familia van seguidas.
 const COMUNES = [
@@ -33,7 +34,7 @@ const puesto = e => PUESTO.get(e.id) ?? 1000 + (Number(e.preferencia) || 9);
 // Máquinas que no hay en todos los gimnasios y no se reconocen por la regla de abajo.
 const ESPECIFICAS = new Set(['remo_maquina_cable', 'abductor_de_pie']);
 /** Máquina específica: isolateral (Hammer Strength y parecidas) o una variante rara de otra máquina. */
-export const esEspecifica = e => Boolean(e) && !e.propio && !e.extra && (ESPECIFICAS.has(e.id) || /iso ?lateral/.test(normalizar(`${e.nombre} ${e.nombre_hevy || ''}`))
+export const esEspecifica = e => Boolean(e) && !e.propio && !e.extra && (ESPECIFICAS.has(e.id) || /iso ?lateral/.test(normalizar(`${nombrePrincipal(e)} ${e.nombre_hevy || ''}`))
   || (e.preferencia >= 5 && e.equipamiento.length === 1 && e.equipamiento[0] === 'maquinas'));
 
 /** Con qué se hace, en el orden de los botones del banco. */
@@ -46,8 +47,8 @@ export function tipoDeCarga(e) {
   if (TIPO_FIJO[e.id]) return TIPO_FIJO[e.id];
   if (e.tipo === 'cardio' || e.tipo === 'movilidad') return null;
   const q = e.equipamiento, hay = (...xs) => xs.some(x => q.includes(x));
-  if (e.asistido || (hay('bandas') && (hay('barra_dominadas', 'paralelas') || /\basistid/.test(normalizar(e.nombre))))) return 'ayuda';
-  if (e.lastre || (q.every(x => APOYO.has(x)) && /\bcon (lastre|peso(?! (del cuerpo|corporal)))\b/.test(normalizar(e.nombre)))) return 'lastre';
+  if (e.asistido || (hay('bandas') && (hay('barra_dominadas', 'paralelas') || /\basistid/.test(normalizar(nombrePrincipal(e)))))) return 'ayuda';
+  if (e.lastre || (q.every(x => APOYO.has(x)) && /\bcon (lastre|peso(?! (del cuerpo|corporal)))\b/.test(normalizar(nombrePrincipal(e))))) return 'lastre';
   if (hay('mancuernas', 'kettlebells')) return 'mancuernas';
   if (hay('barra_rack', 'barra_ez')) return 'barra';
   if (hay('poleas', 'jalon')) return 'polea';
@@ -64,18 +65,44 @@ const OTRO_MUSCULO = { core: 'abdominal abdomen core', aductor_abductor: 'aducto
 /** Los nombres con que se busca un músculo, normalizados. */
 export const textoMusculo = (m, nombres = {}) => normalizar(`${m.replaceAll('_', ' ')} ${nombres[m] || ''} ${OTRO_MUSCULO[m] || ''}`);
 
+/** Todos los nombres de un ejercicio: el que ve la persona, el principal, el de Hevy, los otros y los que comparte. */
+export const nombresDe = e => [...new Set([e.nombre, nombrePrincipal(e), e.nombre_hevy, ...(e.alias || []), ...(e.compartidos || [])])].filter(Boolean);
+// Los nombres listos para comparar: con el banco ampliado son unos 5.000, y se busca con cada letra que se escribe.
+const listos = new WeakMap();
+const unaPalabra = n => !normalizar(n).includes(' ');
+function comparables(e) {
+  const firma = `${e.nombre}|${nombrePrincipal(e)}|${e.alias?.length || 0}`;
+  let x = listos.get(e);
+  if (x?.firma !== firma) { const solos = (e.compartidos || []).filter(unaPalabra), ns = nombresDe(e).filter(n => !solos.includes(n)); listos.set(e, x = { firma, visto: [paraComparar(e.nombre)], todos: ns.map(paraComparar), pegados: ns.map(n => normalizar(n).replaceAll(' ', '')), texto: normalizar(ns.join(' ')), solos: solos.map(normalizar) }); }
+  return x;
+}
+/** El texto de todos sus nombres, normalizado. */
+export const textoNombres = e => comparables(e).texto;
+/** ¿Sus nombres dicen esta unidad de la búsqueda, con esas palabras o con las de otro país? */
+export const nombreCalza = (e, u) => calzaUnidad(comparables(e).todos, u) || (u.clave.length >= 7 && !u.palabras && comparables(e).pegados.some(n => n.includes(u.clave)));
+/** Escribió justo un nombre de una palabra que comparte con otro: "planchas" son también las flexiones; "plancha", no. */
+export const nombreSuelto = (e, texto) => Boolean(e.compartidos) && comparables(e).solos.includes(normalizar(texto));
+/** El nombre por el que apareció, si no es el que se ve: "También: Estocadas con mancuernas". */
+export function nombrePorElQueSalio(e, texto) {
+  const us = leerBusqueda(texto), palabras = normalizar(texto).split(' ').filter(Boolean);
+  if (!palabras.length) return null;
+  const literal = n => palabras.every(p => normalizar(n).includes(p));
+  if (literal(e.nombre)) return null;
+  const ns = nombresDe(e).filter(n => n !== e.nombre && (!unaPalabra(n) || !e.compartidos?.includes(n) || nombreSuelto(e, texto)));
+  return ns.find(literal) || (us.every(u => calzaUnidad([paraComparar(e.nombre)], u)) ? null : ns.find(n => us.every(u => calzaUnidad([paraComparar(n)], u)))) || null;
+}
+
 const junto = x => normalizar(x).replaceAll(' ', '');
 /** Escribió el nombre completo de un ejercicio, con más de una palabra. */
 export const esNombreCompleto = (e, texto) => normalizar(texto).includes(' ') && esExacto(e, junto(texto));
 /** Escribió el nombre: en español, el inglés de la máquina (con o sin "Machine") u otro nombre. */
-const esExacto = (e, q) => [e.nombre, e.nombre_hevy, e.nombre_hevy?.replace(/ \(Machine\)$/, ''), ...(e.alias || [])].some(n => n && junto(n) === q);
+const esExacto = (e, q) => [...nombresDe(e), e.nombre_hevy?.replace(/ \(Machine\)$/, '')].some(n => n && junto(n) === q);
 /** Qué tan bien calza: 0 en el nombre o en el músculo que más trabaja; 1 en otro de sus nombres o músculos principales; 2, en lo demás. */
-function calce(e, palabras, nombres) {
+function calce(e, palabras, nombres, us) {
   const todas = t => palabras.every(p => tienePalabra(t, p, true));
   const [primero, ...otros] = e.musculos_primarios.map(m => textoMusculo(m, nombres));
-  if (todas(normalizar(e.nombre)) || (primero && todas(primero))) return 0;
-  const suyos = normalizar([e.nombre, e.nombre_hevy, ...(e.alias || [])].filter(Boolean).join(' '));
-  return todas(suyos) || otros.some(todas) ? 1 : 2;
+  if (todas(normalizar(e.nombre)) || (primero && todas(primero)) || us.every(u => calzaUnidad(comparables(e).visto, u))) return 0;
+  return todas(textoNombres(e)) || us.every(u => nombreCalza(e, u)) || otros.some(todas) || nombreSuelto(e, palabras.join(' ')) ? 1 : 2;
 }
 
 /**
@@ -88,9 +115,9 @@ function calce(e, palabras, nombres) {
  * @param disponible  (e) => false si hoy no se puede agregar (va después de los que sí)
  */
 export function agruparBanco(ejercicios, { texto = '', nombresMusculos = {}, usos = new Map(), favoritos = [], disponible = () => true } = {}) {
-  const palabras = normalizar(texto).split(' ').filter(Boolean), q = palabras.join(''), fav = new Set(favoritos);
+  const palabras = normalizar(texto).split(' ').filter(Boolean), q = palabras.join(''), fav = new Set(favoritos), us = leerBusqueda(texto);
   const xs = ejercicios.map(e => {
-    const nivel = palabras.length ? calce(e, palabras, nombresMusculos) : 0, exacto = Boolean(q) && esExacto(e, q);
+    const nivel = palabras.length ? calce(e, palabras, nombresMusculos, us) : 0, exacto = Boolean(q) && esExacto(e, q);
     // Una sola palabra ("dominadas", "jalón") nombra a toda la familia: ahí manda la variante que la persona usa.
     return { e, nivel, completo: exacto && palabras.length > 1, exacto, mio: nivel < 2 && (usos.has(e.id) || fav.has(e.id) || Boolean(e.propio)), uso: usos.get(e.id) || 0, puede: disponible(e), especifica: esEspecifica(e), puesto: puesto(e) };
   });

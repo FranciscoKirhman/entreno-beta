@@ -27,6 +27,7 @@ import { animacionDe, zonaCadera } from '../nucleo/animaciones.js';
 import { parteEn } from '../nucleo/cuadros-movimiento.js';
 import { cuerpoHtml } from './cuerpo.js';
 import { kgVisto } from '../nucleo/brazos.js';
+import { nombresFichaHtml, elegirNombreEnHoja } from './nombre-ui.js';
 
 const VOLVER = { hoy: 'Hoy', semana: 'Semana', plan: 'Tu plan', progreso: 'Progreso', miplan: 'Mi plan', banco: 'Banco de ejercicios', ejercicio: 'Atrás' };
 const EQUIPO = Object.fromEntries(C.secciones.flatMap(s => s.preguntas || []).find(p => p.equipamiento)?.equipamiento || []);
@@ -213,6 +214,7 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
     ${anim && dibujo && !maquinaArriba ? `<details class="extra ficha-ilustracion"><summary>Ver la ilustración de las dos posiciones</summary><img class="ficha-dibujo" src="${dibujo}" alt="Cómo se hace: ${esc(ej.nombre)}" width="960" height="640" loading="lazy"></details>` : ''}
     <h1>${esc(ej.nombre)}</h1>
     ${nombreIngles(ej) ? `<p class="ficha-ingles suave">En inglés: <span lang="en">${esc(nombreIngles(ej))}</span></p>` : ''}
+    ${nombresFichaHtml(ej)}
     <p class="ficha-musculos-texto suave">${marca('principal')}Principal: ${esc(mayuscula(musculos(ej.musculos_primarios)))}${ej.musculos_secundarios.length ? `<br>${marca('secundario')}Secundarios: ${esc(mayuscula(musculos(ej.musculos_secundarios)))}` : ''}</p>
     ${ej.extra ? '<p><span class="chip chip-sin-revision">Banco ampliado · sin revisión profesional</span></p>' : ''}
     <p class="ficha-sub suave">${esc(ej.propio ? ['Creado por ti', ...ej.equipamiento.map(q => EQUIPO[q]).filter(Boolean).slice(0, 2)].join(' · ') : [...ej.equipamiento.map(q => EQUIPO[q]).filter(Boolean).slice(0, 2), ej.extra ? null : NIVEL[ej.nivel_minimo]].filter(Boolean).join(' · '))}</p>
@@ -295,6 +297,12 @@ export function vistaFicha(ir, { id, desde = 'hoy', antes = null, vuelta = undef
   }
   const atras = () => (antes ? vistaFicha(ir, antes) : ir(desde, vuelta ?? (desde === 'hoy' ? { ej: id } : undefined)));
   $('volver').onclick = atras;
+  $('cambiar-nombre')?.addEventListener('click', ev => elegirNombreEnHoja(ej, { volver: ev.currentTarget, alCambiar: () => {
+    const altura = window.scrollY;
+    vistaFicha(ir, { id, desde, antes });
+    window.scrollTo(0, altura);
+    $('cambiar-nombre')?.focus({ preventScroll: true });
+  } }));
   $('anotar-ajustes')?.addEventListener('click', ev => {
     const actual = E.notasFijas?.[id] || '';
     let texto = actual;

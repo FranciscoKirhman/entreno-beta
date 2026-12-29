@@ -4,7 +4,8 @@
 // lo que se hizo en una máquina (Francisco, 1 de diciembre de 2026). Aquí se reconoce el ejercicio nombrado, en español
 // o con su nombre de Hevy en inglés y con errores de tipeo, para que la sesión viva lo cambie (nucleo/sesion-viva.js)
 // y para corregir una sesión ya guardada (pasarSeriesA).
-import { normalizar, buscar } from './catalogo.js';
+import { normalizar, nombrePrincipal } from './catalogo.js';
+import { buscarDeLaPersona } from './nombres-elegidos.js';
 import { admiteUnBrazo, conMarcaTotal } from './brazos.js';
 
 // Lo que anuncia el cambio. Sin una de estas frases, nombrar otro ejercicio no cuenta ("el remo me duele" no cambia).
@@ -67,8 +68,10 @@ export function ejercicioDeNota(texto, indice, actual = null) {
   if (!nombre) return null;
   const escritas = [...new Set(palabras(nombre))];
   if (!escritas.length) return null;
-  // Escrito igual a uno de sus nombres: es ese.
-  const exacto = buscar(indice, nombre);
+  // Escrito igual a uno de sus nombres, o con el que le puso la persona: es ese. Si calza con dos, y uno es el de la
+  // tarjeta, no hay cambio.
+  if (actual && indice.compartidos?.get(normalizar(nombre))?.includes(actual)) return null;
+  const exacto = buscarDeLaPersona(indice, nombre);
   if (exacto && !exacto.propio && !exacto.extra) return exacto.id === actual ? null : exacto;
   const delActual = actual ? indice.porId.get(actual) : null;
   let mejor = null, puntaje = 0;
@@ -77,7 +80,7 @@ export function ejercicioDeNota(texto, indice, actual = null) {
     // Una palabra suelta ("voy a hacer remo") no dice cuál: sin esto calzaba con "Remo en máquina", uno de sus otros nombres.
     const otros = (ej.alias || []).filter(n => escritas.length > 1 || !normalizar(n).includes(' '));
     // Si calza igual con el nombre de uno y con otro nombre de otro, gana el nombre.
-    let p = Math.max(...[ej.nombre, ej.nombre_hevy].filter(Boolean).map(n => parecido(escritas, n)), ...otros.map(n => parecido(escritas, n) - 0.01));
+    let p = Math.max(...[ej.nombre, nombrePrincipal(ej), ej.nombre_hevy].filter(Boolean).map(n => parecido(escritas, n)), ...otros.map(n => parecido(escritas, n) - 0.01));
     // Con dos parecidos, gana el del mismo movimiento que el de la tarjeta (un remo por otro remo).
     if (delActual && ej.patron === delActual.patron) p += 0.02;
     if (p > puntaje) { mejor = ej; puntaje = p; }
@@ -93,7 +96,7 @@ export function ejercicioDeNota(texto, indice, actual = null) {
 export function pasarSeriesA(sesion, deId, ej) {
   if (!sesion || !ej || deId === ej.id || !(sesion.series || []).some(s => s.ejercicio_id === deId)) return sesion;
   const yaEstaba = (sesion.series || []).some(s => s.ejercicio_id === ej.id);
-  const series = sesion.series.map(s => (s.ejercicio_id === deId ? { ...s, ejercicio_id: ej.id, ejercicio_nombre: ej.nombre } : s));
+  const series = sesion.series.map(s => (s.ejercicio_id === deId ? { ...s, ejercicio_id: ej.id, ejercicio_nombre: nombrePrincipal(ej) } : s));
   // Si el ejercicio nuevo ya tenía nota ese día, se queda con la suya: la del anterior se pierde con él.
   const notas = (sesion.notas || []).flatMap(n => (n.ejercicio_id !== deId ? [n] : yaEstaba && (sesion.notas || []).some(x => x.ejercicio_id === ej.id) ? [] : [{ ...n, ejercicio_id: ej.id }]));
   // Si el nuevo es isolateral, el peso ya viene en total: sin la marca se duplicaría (nucleo/brazos.js).

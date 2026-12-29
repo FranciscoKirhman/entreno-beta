@@ -10,13 +10,16 @@ export function normalizar(nombre) {
     .split(/\s+/).filter(Boolean).join(' ');
 }
 
+/** El nombre de Entreno, aunque la persona vea otro (nucleo/nombres-elegidos.js): para guardar y para las reglas. */
+export const nombrePrincipal = e => e?.nombre_principal || e?.nombre || '';
+
 // Hevy agrega estas palabras a algunas variantes ("Chest Fly — Machine, Spa"); no cambian el ejercicio.
 const MODIFICADORES = new Set(['spa']);
 
 export function crearIndice(catalogo) {
   const ejercicios = catalogo.ejercicios || catalogo;
   const porId = new Map();
-  const porNombre = new Map();
+  const porNombre = new Map(), compartidos = new Map();
   for (const e of ejercicios) {
     porId.set(e.id, e);
     for (const n of [e.nombre_hevy, e.nombre, ...(e.alias || [])].filter(Boolean)) { // sin nombre de Hevy (banco ampliado), se salta
@@ -27,7 +30,9 @@ export function crearIndice(catalogo) {
       porNombre.set(clave, e);
     }
   }
-  return { ejercicios, porId, porNombre };
+  // Nombres que calzan con dos ejercicios ("Planchas" son las flexiones en Perú): al buscar salen los dos y no elige uno.
+  for (const e of ejercicios) for (const n of e.compartidos || []) { const k = normalizar(n); compartidos.set(k, [...(compartidos.get(k) || []), e.id]); }
+  return { ejercicios, porId, porNombre, compartidos };
 }
 
 /** Ejercicio del catálogo para un nombre de Hevy o de la app; null si no se reconoce. */

@@ -3,6 +3,7 @@
 // kg va siempre en kilos; en las series por tiempo, reps son segundos. Al guardar se arma la sesión con el mismo
 // formato que guarda Hoy, así el historial, los récords, el resumen y la cuenta la tratan igual.
 
+import { conNombres } from './series-retiradas.js';
 import { unidadDe, camposGuardados, modoCardio } from './unidades.js';
 import { porLados, delLadoDebil } from './lados.js';
 import { admiteUnBrazo, MARCA_TOTAL } from './brazos.js';
@@ -30,7 +31,7 @@ export function borradorDeSesion(s, indice) {
   for (const x of s.series || []) {
     const clave = x.ejercicio_id || x.ejercicio_nombre;
     let g = ejercicios.find(e => (e.ejercicio_id || e.nombre) === clave);
-    if (!g) ejercicios.push(g = { ejercicio_id: x.ejercicio_id || null, nombre: x.ejercicio_nombre || indice?.porId.get(x.ejercicio_id)?.nombre || 'Ejercicio', unidad: x.reps != null ? 'reps' : x.duracion_seg != null ? 'seg' : x.distancia_m != null ? 'm' : 'reps', series: [] });
+    if (!g) ejercicios.push(g = { ejercicio_id: x.ejercicio_id || null, nombre: indice?.porId.get(x.ejercicio_id)?.nombre_principal ? indice.porId.get(x.ejercicio_id).nombre : x.ejercicio_nombre || indice?.porId.get(x.ejercicio_id)?.nombre || 'Ejercicio', unidad: x.reps != null ? 'reps' : x.duracion_seg != null ? 'seg' : x.distancia_m != null ? 'm' : 'reps', series: [] });
     // Cardio (escaladora, trotadora): pisos o km, y tiempo, como en Entrenar.
     const cardio = modoCardio(x);
     if (cardio) { g.series.push({ dist: cardio === 'pisos' ? x.reps ?? null : x.distancia_m != null ? x.distancia_m / 1000 : null, seg: x.duracion_seg ?? null, tipo: x.tipo || 'efectiva' }); continue; }
@@ -107,5 +108,5 @@ export function sesionDelBorrador(b, nuevoId, indice = null, { mancuernas = null
   const n = Number(b.duracion_min);
   return { id: b.id || nuevoId, ...(b.id_externo ? { id_externo: b.id_externo } : {}), fecha: b.fecha, hora: b.hora || null, // sin hora inventada: la cuenta usa mediodía
     titulo: (b.titulo || '').trim() || 'Sesión',
-    duracion_min: n > 0 ? Math.round(n) : null, comentario: (b.comentario || '').trim() || null, series: seriesDelBorrador(b), notas: notasDelBorrador(b, indice, { mancuernas }) };
+    duracion_min: n > 0 ? Math.round(n) : null, comentario: (b.comentario || '').trim() || null, series: conNombres(seriesDelBorrador(b), indice?.porId), notas: notasDelBorrador(b, indice, { mancuernas }) };
 }

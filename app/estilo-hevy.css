@@ -180,6 +180,13 @@ body:not(.con-mini-sesion) #mini-sesion{display:none}
 .mini-sesion-seguir{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:600;cursor:pointer}
 body.con-mini-sesion main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 150px)}
 body.con-mini-sesion #descanso{display:none!important}
+/* Descansando, la barra es el reloj del descanso: tiempo grande, lo que queda abajo y verde al terminar */
+#mini-sesion.descansando .mini-sesion-textos strong{font-size:24px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+#mini-sesion.descansando:not(.cumplido)::after{content:'';position:absolute;left:28px;right:28px;bottom:3px;height:3px;border-radius:3px;background:linear-gradient(to right,var(--accent) var(--resta,0%),var(--fill) var(--resta,0%));pointer-events:none}
+#mini-sesion.descansando .mini-sesion-textos small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mini-sesion.cumplido{box-shadow:inset 0 0 0 2px var(--good),0 8px 24px rgba(0,0,0,.18)}
+#mini-sesion.cumplido .mini-sesion-textos strong,#mini-sesion.cumplido .mini-sesion-textos small{color:var(--good)}
+#mini-sesion.cumplido .mini-sesion-icono{background:var(--good-soft);color:var(--good)}
 /* Los botones fijos de otras pantallas van sobre la barra de la sesión en curso: quedaban detrás y no se podían tocar. */
 body.con-mini-sesion .ts-barra{bottom:calc(env(safe-area-inset-bottom,0px) + 134px)}
 body.con-mini-sesion .pie-rapido{bottom:calc(env(safe-area-inset-bottom,0px) + 140px)}
@@ -982,6 +989,18 @@ button.cierre-ej{font:inherit;color:var(--ink);width:100%;text-align:left;cursor
 .maquina-fila .maquina-ej{margin:0}
 .maquina-para{font-size:13px}
 .ficha-ingles{margin:-4px 0 8px}
+/* Otros nombres del ejercicio y el que elige la persona (app/nombre-ui.js) */
+body{overflow-wrap:break-word} /* un nombre propio de una sola palabra larga baja de línea en vez de salirse */
+.ficha-nombres{margin:-2px 0 8px;font-size:14px;line-height:1.35}
+.ficha-nombres p{margin:0 0 2px;overflow-wrap:anywhere}
+.ficha-nombres .enlace{min-height:44px;padding:0}
+.nombre-propio{margin:12px 0 4px}
+.nombre-propio>div{display:flex;gap:8px;margin-top:6px}
+.nombre-propio input{flex:1;min-width:0;min-height:48px;padding:0 12px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);font-size:16px}
+.nombre-propio .boton{flex:none;min-height:48px;margin:0}
+.nombre-propio .boton:disabled{opacity:.45}
+.nombre-propio #nombre-propio-aviso:empty{display:none}
+.nombre-o{margin:12px 0 2px;font-weight:600}
 
 /* Cambios por aceptar, arriba en Entrenar (app/propuestas-ui.js) */
 .por-aceptar{border:2px solid var(--accent);padding:20px 18px 10px}

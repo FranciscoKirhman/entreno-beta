@@ -8,6 +8,7 @@ import { sincronizarDatosTelefono, limpiarProgresionSesion } from './datos-nube.
 import { revisarSesionEnCuenta, alReponerSesion } from './sesion-nube.js';
 import { hevyAlAbrir } from './hevy-auto.js';
 import { conPropios, idsPropios } from '../nucleo/propios.js';
+import { textoPlan } from '../nucleo/nombres-plan.js';
 import { planAlSincronizar } from '../nucleo/plan-al-sincronizar.js';
 import { reservaEnEscala } from '../nucleo/esfuerzo.js';
 import { baseParaGuardar, conservarPlanLocal, MENSAJE_CONFLICTO } from '../nucleo/base-plan.js';
@@ -311,7 +312,7 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
   await recuperarCuentaPrincipal();
   const estado = E, usuario = nube.usuarioId();
   let respuestasAlEntrar = JSON.stringify(E.respuestas);
-  let planAlEntrar = JSON.stringify(E.plan);
+  let planAlEntrar = textoPlan(E.plan);
   const preferenciasAlEntrar = JSON.stringify({ unidad: R().unidad, asistente: E.asistente });
   const comprobar = () => { if (E !== estado || nube.usuarioId() !== usuario) throw new Error('La cuenta cambió durante la sincronización.'); };
   const consultar = async fn => {
@@ -325,7 +326,7 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
   let planIntentado = false, planGuardado = false, conflictoPlan = false;
   if (E.chatPorTraer) {
     if (!await consultar(() => actualizarChatConfirmado())) throw new Error('La cuenta cambió al recuperar los cambios del chat.');
-    respuestasAlEntrar = JSON.stringify(E.respuestas); planAlEntrar = JSON.stringify(E.plan);
+    respuestasAlEntrar = JSON.stringify(E.respuestas); planAlEntrar = textoPlan(E.plan);
   }
   if (E.preferenciasPendientes) {
     const enviadas = structuredClone(E.preferenciasPendientes), firma = JSON.stringify(enviadas);
@@ -352,13 +353,13 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
     catch (e) { avisar('Tus preferencias', e); }
   }
   if (E.planPendiente) {
-    const enviado = structuredClone(E.planPendiente), firma = JSON.stringify(enviado);
+    const enviado = structuredClone(E.planPendiente), firma = textoPlan(enviado);
     planIntentado = true;
     try {
       await enviarRespuestas();
       const r = await consultar(() => nube.guardarPlan(enviado, baseParaGuardar(E)));
-      if (JSON.stringify(E.plan) === firma) { E.plan = { ...E.plan, id: r.id }; planAlEntrar = JSON.stringify(E.plan); }
-      if (JSON.stringify(E.planPendiente) === firma) delete E.planPendiente;
+      if (textoPlan(E.plan) === firma) { E.plan = { ...E.plan, id: r.id }; planAlEntrar = textoPlan(E.plan); }
+      if (textoPlan(E.planPendiente) === firma) delete E.planPendiente;
       E.planBase = r.id;
       // El plan que se había cambiado en el teléfono (y quizás rechazado) ya está en la cuenta: la campanita lo dice.
       planGuardado = true; delete E.planRechazado;
@@ -366,9 +367,9 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
     } catch (e) {
       // El plan cambió en la cuenta mientras este teléfono tenía un cambio sin subir: manda el de la cuenta, y lo de
       // este teléfono queda en Cambios del plan para recuperarlo con un toque (nucleo/base-plan.js).
-      if (e.status === 409 && e.datos?.conflicto && JSON.stringify(E.planPendiente) === firma) {
+      if (e.status === 409 && e.datos?.conflicto && textoPlan(E.planPendiente) === firma) {
         conservarPlanLocal(E);
-        planAlEntrar = JSON.stringify(E.plan); // así la lectura de abajo toma el plan de la cuenta
+        planAlEntrar = textoPlan(E.plan); // así la lectura de abajo toma el plan de la cuenta
         conflictoPlan = true;
         guardar();
       } else avisar('Plan', e);
@@ -394,7 +395,7 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
     // Lo que tiene la persona se guarda: en cada día con datos suyos se juntan su sesión y la de la cuenta (se suman los
     // ejercicios que faltan y quedan los suyos con datos, con lo que anotó; nucleo/plan-al-sincronizar.js). Antes
     // Sincronizar ponía el plan de la cuenta tal cual y lo anotado de la sesión dejaba de verse (9 de diciembre de 2026).
-    if (!E.planPendiente && JSON.stringify(E.plan) === planAlEntrar) {
+    if (!E.planPendiente && textoPlan(E.plan) === planAlEntrar) {
       const r = planAlSincronizar(conPropios(plan, E.plan), E);
       E.plan = r.plan; E.retirados = r.retirados; E.planBase = plan.id;
     }
@@ -402,15 +403,15 @@ async function sincronizarAlEntrar({ forzar = false } = {}) {
   }
   else if (!planIntentado && !E.planPendiente && R().objetivo_principal && E.plan?.dias?.length && !E.plan.bloqueado && !E.plan.id && !E.plan.libre) {
     // Perfil local copiado a una cuenta vacía: se sube su plan tal cual (el servidor lo valida), sin armar otro.
-    const enviado = structuredClone(E.plan), firma = JSON.stringify(enviado);
+    const enviado = structuredClone(E.plan), firma = textoPlan(enviado);
     try {
       await enviarRespuestas();
       const r = await consultar(() => nube.guardarPlan(enviado));
-      if (JSON.stringify(E.plan) === firma) E.plan.id = r.id;
+      if (textoPlan(E.plan) === firma) E.plan.id = r.id;
     }
     catch (e) {
       comprobar();
-      if (JSON.stringify(E.plan) === firma) E.planPendiente = enviado;
+      if (textoPlan(E.plan) === firma) E.planPendiente = enviado;
       avisar('Plan', e);
     }
   }

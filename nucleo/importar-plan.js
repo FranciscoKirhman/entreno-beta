@@ -8,7 +8,8 @@
 //
 // Lo que no reconoce con seguridad queda marcado para que la persona (o la IA) lo elija; nunca se adivina en
 // silencio. Para fotos o PDF escaneados, la IA primero los transcribe a este formato.
-import { normalizar, buscar } from './catalogo.js';
+import { normalizar } from './catalogo.js';
+import { buscarDeLaPersona } from './nombres-elegidos.js';
 import { elegirDias } from './motor-plan.js';
 
 const DIAS = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
@@ -43,7 +44,7 @@ const tokens = s => normalizar(s).split(' ').filter(t => t && !VACIAS.has(t));
 /** El ejercicio del catálogo que mejor calza con un nombre escrito a mano, con un puntaje de 0 a 1. */
 export function reconocer(nombre, indice) {
   // Escrito igual a uno de sus nombres: es ese. Comparar por palabras queda para lo demás.
-  const exacto = buscar(indice, nombre);
+  const exacto = buscarDeLaPersona(indice, nombre);
   if (exacto) return { ejercicio: exacto, sugerido: exacto, puntaje: 1 };
   let n = normalizar(nombre);
   for (const [re, canon] of SINONIMOS) if (re.test(n)) { n = n.replace(re, canon); }

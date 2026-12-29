@@ -2,7 +2,7 @@
 // (banco, Hoy, historial, récords, gráficos), pero viven en el teléfono y en el respaldo, no en el catálogo del
 // servidor. Por eso, al subir a la cuenta, el plan va sin ellos y sus series van sin id (con su nombre, como lo
 // importado de Hevy que no calza); al bajar se vuelven a juntar.
-import { normalizar } from './catalogo.js';
+import { normalizar, nombrePrincipal } from './catalogo.js';
 import { REVISADOS_POR_NOMBRE } from './extras.js';
 import { sesionEnTotal } from './brazos.js';
 import { medidaDe } from './motor-plan.js';
@@ -99,7 +99,7 @@ export const sinIdPropio = xs => (xs || []).map(x => (esPropio(x.ejercicio_id) ?
 /** Al bajar las sesiones: las series sin id cuyo nombre es el de un ejercicio propio (o uno del banco ampliado que ya se revisó) recuperan su id.
  *  Además, lo anotado por lado en las isolaterales pasa a total (nucleo/brazos.js). */
 export function idsPropios(sesiones, propios = []) {
-  const porNombre = new Map([...REVISADOS_POR_NOMBRE, ...propios].map(p => [normalizar(p.nombre), p.id]));
+  const porNombre = new Map([...REVISADOS_POR_NOMBRE, ...propios].map(p => [normalizar(nombrePrincipal(p)), p.id]));
   const suyo = n => (!n.ejercicio_id && esPropio(n.respuestas?.ejercicio) ? { ...n, ejercicio_id: n.respuestas.ejercicio } : n);
   return sesiones.map(s => sesionEnTotal({ ...s, ...(s.notas ? { notas: s.notas.map(suyo) } : {}), series: (s.series || []).map(x => (!x.ejercicio_id && porNombre.has(normalizar(x.ejercicio_nombre)) ? { ...x, ejercicio_id: porNombre.get(normalizar(x.ejercicio_nombre)) } : x)) }));
 }

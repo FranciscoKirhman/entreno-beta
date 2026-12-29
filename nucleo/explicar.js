@@ -1,5 +1,6 @@
 import { prioridadEsfuerzo } from './series.js';
 import { descansoDelPlan } from './descanso-ejercicio.js';
+import { nombrePrincipal } from './catalogo.js';
 
 // Botón "¿Por qué?": para cada ejercicio del plan, qué decisión se tomó y qué texto y qué paper la respaldan.
 // Las respuestas salen de contenido/evidencia.json (los mismos textos que lee la persona en la biblioteca), así
@@ -31,7 +32,7 @@ const NOMBRE_MUSCULO = {
 const lista = xs => xs.map(m => NOMBRE_MUSCULO[m] || m).join(', ');
 
 /** Enlace a videos de técnica. Por ahora una búsqueda en YouTube; más adelante, videos elegidos uno por uno. */
-export const enlaceVideo = ej => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${ej.nombre} técnica correcta`)}`;
+export const enlaceVideo = ej => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${nombrePrincipal(ej)} técnica correcta`)}`;
 
 /**
  * @param p.e        ejercicio del plan ({ejercicio_id, series, reps_min, reps_max, rir, descanso_seg, unidad, prioridad, carga_kg})

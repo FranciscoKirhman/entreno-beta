@@ -8,6 +8,8 @@
 // Cada ejercicio con mancuernas, pesas rusas o poleas del catálogo está en una de estas listas. La prueba
 // nucleo/manos.test.js falla si uno nuevo no está: hay que decidir cómo se cuenta antes de agregarlo.
 
+import { nombrePrincipal } from './catalogo.js';
+
 /** Una mancuerna en cada mano, para los brazos: tienen "Dos brazos · Un brazo" cuando se anota el par. */
 const PAR_BRAZOS = new Set([
   'press_banca_mancuernas', 'press_inclinado_mancuernas', 'aperturas_mancuernas', 'press_hombro_mancuernas',
@@ -57,7 +59,7 @@ export function cargaDeManos(ej) {
   if (DOS_POLEAS.has(ej.id) || EXTRA_DOS_POLEAS.has(ej.id)) return 'poleas';
   if (UNA_PESA.has(ej.id) || UNA_POLEA.has(ej.id)) return 'una';
   if (!esExtra(ej.id)) return null;
-  const nombre = ej.nombre || '';
+  const nombre = nombrePrincipal(ej);
   if ((ej.equipamiento || []).includes('mancuernas')) return EXTRA_NO_PAR.has(ej.id) || /con mancuerna(?!s)|goblet|a un brazo|a una mano/i.test(nombre) ? 'una' : 'par';
   return (ej.equipamiento || []).some(q => q === 'kettlebells' || q === 'poleas') ? 'una' : null;
 }

@@ -15,7 +15,9 @@ export function ejerciciosMencionados(texto, indice, { max = 4 } = {}) {
   const t = ` ${normalizar(texto)} `;
   if (t.length < 6 || !indice?.porNombre) return [];
   // Primero los nombres largos: "curl de biceps con mancuernas" gana a "curl de biceps".
-  const claves = (indice.clavesPorLargo ||= [...indice.porNombre.keys()].filter(sirve).sort((a, b) => b.length - a.length));
+  // También los nombres que la persona eligió (nucleo/nombres-elegidos.js): el coach le habla con ellos.
+  const de = clave => indice.personales?.get(clave) || indice.porNombre.get(clave);
+  const claves = (indice.clavesPorLargo ||= [...new Set([...indice.porNombre.keys(), ...(indice.personales?.keys() || [])])].filter(sirve).sort((a, b) => b.length - a.length));
   const tomado = new Uint8Array(t.length), vistos = [];
   for (const clave of claves) {
     const aguja = ` ${clave} `;
@@ -23,7 +25,7 @@ export function ejerciciosMencionados(texto, indice, { max = 4 } = {}) {
       const desde = i + 1, hasta = i + aguja.length - 1;
       if (tomado.subarray(desde, hasta).some(Boolean)) continue;
       tomado.fill(1, desde, hasta);
-      vistos.push({ pos: desde, id: indice.porNombre.get(clave).id });
+      vistos.push({ pos: desde, id: de(clave).id });
     }
   }
   const ids = [];
