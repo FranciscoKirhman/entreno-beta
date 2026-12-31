@@ -1,7 +1,9 @@
 // Tu año: la entrada de fin de año en Entrenar y las historias animadas que abre (app/wrapped/). Sale del 31 de
-// diciembre al 7 de enero, sobre la fecha y nunca con una sesión en curso. Se puede quitar, y vista una vez deja de
-// saltar. Los números salen solo de las sesiones de quien tiene la cuenta abierta (nucleo/wrapped.js).
-import { E, R, guardar, hoy, indice, modoEjemplo } from './comun.js';
+// diciembre al 7 de enero, sobre la fecha y nunca con una sesión en curso. La X la quita hasta que se vuelve a abrir la
+// app, y vista una vez deja de saltar. Los números salen de las sesiones de quien tiene la cuenta abierta
+// (nucleo/wrapped.js); la historia de dos, además, de las veces que coincidió con su pareja anotada en la base.
+import { ambitoDatos, E, R, guardar, hoy, indice, modoEjemplo } from './comun.js';
+import * as nube from './nube.js';
 import { anioDeWrapped, wrappedDe } from '../nucleo/wrapped.js';
 import { enTexto } from '../nucleo/wrapped-texto.js';
 import { codigoDe, conJuntos, leerCodigo, LARGO_MAXIMO } from '../nucleo/wrapped-juntos.js';
@@ -21,8 +23,40 @@ function elAnio() {
 // El código de quien entrena contigo queda solo en este teléfono, y se borra cuando la entrada deja de salir.
 const CLAVE_DOS = 'entreno-tu-anio-dos';
 const codigoGuardado = anio => { try { const x = JSON.parse(localStorage.getItem(CLAVE_DOS) || 'null'); return x?.anio === anio ? x.codigo : null; } catch { return null; } };
-const olvidarCodigo = () => { try { localStorage.removeItem(CLAVE_DOS); } catch { /* sin almacenamiento */ } };
-const conDos = ({ anio, w }) => conJuntos(w, { sesiones: E.sesiones || [], anio, codigo: codigoGuardado(anio) });
+const olvidarCodigo = () => { try { localStorage.removeItem(CLAVE_DOS); localStorage.removeItem(CLAVE_CUENTA); } catch { /* sin almacenamiento */ } };
+const conDos = ({ anio, w }) => conJuntos(w, { sesiones: E.sesiones || [], anio, codigo: codigoGuardado(anio), cuenta: deLaCuenta(anio)?.datos });
+
+// Con pareja anotada en la base la historia de dos sale sola. Lo último que contestó la cuenta queda en este teléfono, para
+// verla también sin señal, y se borra junto con el código.
+const CLAVE_CUENTA = 'entreno-tu-anio-cuenta', ESPERA_CUENTA = 7000;
+let pedido = null, pedidoEn = 0, pedidoDe = '';
+const deLaCuenta = anio => { try { const x = JSON.parse(localStorage.getItem(CLAVE_CUENTA) || 'null'); return x?.anio === anio && x.de === ambitoDatos ? x : null; } catch { return null; } };
+const conSesion = () => nube.conectado() && nube.usuarioId() === ambitoDatos;
+
+/** Pregunta por la pareja apenas la cuenta conecta. Falle o demore, nada se detiene: sigue lo que ya se sabía. */
+function preguntar(x) {
+  const clave = `${ambitoDatos}|${x.anio}|${E.sesiones?.length}`;
+  if (pedido || (pedidoDe === clave && Date.now() - pedidoEn < 300000)) return pedido;
+  return (pedido = (async () => {
+    for (let i = 0; i < 60 && !conSesion(); i++) await new Promise(r => setTimeout(r, 250));
+    if (!conSesion() || navigator.onLine === false) return;
+    const de = ambitoDatos, datos = await conPlazo(nube.miAnioDeDos(x.anio), 15000);
+    if (de !== ambitoDatos) return;
+    pedidoEn = Date.now(); pedidoDe = clave;
+    const antes = JSON.stringify(deLaCuenta(x.anio)?.datos ?? null);
+    try { localStorage.setItem(CLAVE_CUENTA, JSON.stringify({ anio: x.anio, de, datos })); } catch { return; }
+    if (JSON.stringify(datos ?? null) !== antes) setTimeout(() => alDia(x)); // después de quien ya esperaba la respuesta
+  })().catch(e => console.warn('la historia de dos', e?.message || e)).finally(() => { pedido = null; }));
+}
+
+/** Llegó algo nuevo cuando ya se preparaba, o ya estaba lista: se prepara otra vez, sin perder el toque de quien espera. */
+function alDia(x) {
+  const c = carga, y = elAnio();
+  if (!c || abierto || !y || y.anio !== x.anio || c.clave === JSON.stringify(elMio(y))) return;
+  const q = c.toque; c.toque = null; soltar();
+  const n = preparar(y);
+  if (q) { n.toque = q; n.o?.apura(); pintar(); }
+}
 
 /** El año como lo leen las historias: con la de dos si está el código, y si no, con la invitación en su lugar. */
 const elMio = x => { const w = { ...conDos(x), anio: x.anio }; if (!w.juntos) w.invita = true; return w; };
@@ -71,7 +105,7 @@ function sumarADos(x, abrir) {
 }
 
 /** Los estilos y la letra de los números se piden solo cuando la entrada sale: el resto del año no pesan nada. */
-let vestido = null;
+let vestido = null, vestida = false;
 const vestir = () => (vestido ||= (async () => {
   const hoja = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./wrapped/wrapped.css', import.meta.url).href });
   const puesta = new Promise(r => { hoja.onload = hoja.onerror = r; });
@@ -79,6 +113,7 @@ const vestir = () => (vestido ||= (async () => {
   const letra = new FontFace('Anybody', `url(${new URL('./wrapped/anybody.woff2', import.meta.url).href}) format("woff2")`, { weight: '100 900', stretch: '50% 150%' });
   document.fonts.add(letra);
   await Promise.all([puesta, letra.load().catch(() => {})]);
+  vestida = true;
 })());
 
 // El cero del año es un disco de pesas, la marca de estas historias.
@@ -89,11 +124,16 @@ export function entradaAnioHtml({ enCurso = false } = {}) {
   if (enCurso) soltar();
   const x = enCurso ? null : elAnio();
   if (!x && !anioDeWrapped(hoy())) olvidarCodigo();
-  if (!x || E.tuAnio?.[x.anio] === 'quitado') return '';
+  if (!x) return '';
   return `<section class="wre" id="tu-anio" data-anio="${x.anio}" aria-label="Tu año en Entreno" hidden>
     <button type="button" class="wre-abre"><span class="wre-n" aria-hidden="true">${[...String(x.anio)].map((n, i) => (i === 1 && n === '0' ? `<i class="di" style="--i:1">${DISCO}</i>` : `<i style="--i:${i}">${n}</i>`)).join('')}</span><span class="wre-t"><b>Mi ${x.anio} en Entreno</b><span class="wre-que"></span></span><span class="wre-barra" role="progressbar" aria-label="Preparando" aria-valuemin="0" aria-valuemax="100"><i></i></span></button>
     <button type="button" class="wre-x" aria-label="Quitar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></section>`;
 }
+
+// La X dura mientras la app sigue abierta: al cerrarla, o al salir de ella y volver, la entrada sale de nuevo.
+let quitada = false;
+const mostrar = () => { const el = banda(), x = el && elAnio(); if (!x || !vestida || quitada) return; el.hidden = false; pintar(); if (!visto(x.anio)) setTimeout(() => el.isConnected && !quitada && preparar(x), 400); };
+document.addEventListener('visibilitychange', () => { if (document.hidden || !quitada) return; quitada = false; mostrar(); });
 
 const marcar = (anio, como) => { E.tuAnio = { ...E.tuAnio, [anio]: como }; guardar(); };
 const visto = anio => E.tuAnio?.[anio] === 'visto';
@@ -102,11 +142,12 @@ export function enlazarEntradaAnio(raiz) {
   const el = raiz.querySelector('#tu-anio'), x = el && elAnio();
   if (!x) return;
   // Se prepara sola si todavía no se ha visto; ya vista, recién al tocarla.
-  vestir().then(() => { if (!el.isConnected) return; el.hidden = false; pintar(); if (!visto(x.anio)) setTimeout(() => el.isConnected && preparar(x), 400); });
+  preguntar(x);
+  vestir().then(() => { if (el.isConnected) mostrar(); });
   el.querySelector('.wre-abre').onclick = () => { const r = el.getBoundingClientRect(); tocar(x, { x: r.left + r.width * 0.25, y: r.top + r.height / 2 }); };
   el.querySelector('.wre-x').onclick = () => {
-    marcar(x.anio, 'quitado'); soltar();
-    const fin = () => el.remove();
+    quitada = true; soltar();
+    const fin = () => { el.hidden = quitada; };
     if (sinMovimiento()) return fin();
     el.animate([{ height: `${el.offsetHeight}px`, opacity: 1 }, { height: '0px', opacity: 0, marginTop: 0, marginBottom: 0 }], { duration: 220, easing: 'ease-in' }).onfinish = fin;
   };
@@ -167,10 +208,16 @@ function preparar(x) {
   (async () => {
     if (sinGraficos) throw Error('sin-graficos');
     const [{ prepararWrapped }, { usarObrero }, { guardaMalla }] = await conPlazo(Promise.all([import('./wrapped/preparar.js'), import('./wrapped/liquido.js'), import('./wrapped/pelis.js'), import('./wrapped/motor.js'), vestir()]), 20000);
+    // Sin saber todavía si hay pareja, se espera a la cuenta un momento: así la historia de dos entra de una vez.
+    if (ambitoDatos !== 'local' && !deLaCuenta(x.anio) && navigator.onLine !== false && preguntar(x)) {
+      await conPlazo(pedido, ESPERA_CUENTA).catch(() => {});
+      if (carga !== c) return;
+      c.w = elMio(x); c.clave = JSON.stringify(c.w);
+    }
     if (carga !== c) return;
     c.obrero = usarObrero;
     try { c.hilo = new Worker(new URL('./wrapped/calculo.js', import.meta.url), { type: 'module' }); usarObrero(c.hilo, guardaMalla); } catch { /* sin hilo aparte calcula aquí mismo */ }
-    c.o = prepararWrapped({ w, puede: aLaVista, alAvance: f => { if (carga === c) { c.avance = f; avanzar(); } } });
+    c.o = prepararWrapped({ w: c.w, puede: aLaVista, alAvance: f => { if (carga === c) { c.avance = f; avanzar(); } } });
     // El teléfono puede quitarle la tarjeta gráfica a la app cuando está atrás: se prepara otra vez, sin insistir.
     c.o.alPerder = () => { if (carga !== c || abierto) return; const q = c.toque; c.toque = null; soltar(); if (++perdidas < 3 && !visto(x.anio)) { const n = preparar(x); if (q) { n.toque = q; n.o?.apura(); } } else q?.audio?.close?.(); pintar(); };
     if (c.toque) c.o.apura();

@@ -481,6 +481,9 @@ export async function cargarConsentimientos() {
   return Object.fromEntries(filas.map(f => [f.tipo, f.otorgado]));
 }
 
+// La historia de dos en Mi año: null si la cuenta no tiene pareja anotada (supabase/migrations/20261231125516_anio_de_dos.sql).
+export const miAnioDeDos = async anio => { const a = ambitoActual(); return ok(await a.consultar(() => a.cliente.rpc('mi_anio_de_dos', { anio }))); };
+
 // ── Entrenador y alumnos (docs/57-entrenador.md) ───────────────────────────
 // Los vínculos y las invitaciones van por funciones de la base (comprueban quién pide); el panel, por la función entrenador.
 export const misVinculosEntrenador = async () => ok(await supa.rpc('mis_vinculos_entrenador'));

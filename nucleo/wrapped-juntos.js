@@ -1,7 +1,9 @@
-// La historia de dos en Mi año: cada teléfono solo tiene las sesiones de su dueño, y así se queda. Cada persona manda, si
-// quiere, un código de texto con la hora en que partió cada entrenamiento y los récords con barra; el cruce se hace en el
-// teléfono de quien lo pega. Nada pasa por la base. El código no lleva ejercicios, títulos, medidas ni salud.
+// La historia de dos en Mi año. Dos cuentas anotadas como pareja en la base la ven sola: la función mi_anio_de_dos entrega
+// el apodo de la otra y a qué hora partieron las veces que coincidieron, nada más. El resto puede sumarla a mano: cada
+// persona manda un código de texto con la hora en que partió cada entrenamiento y los récords con barra, y el cruce se hace
+// en el teléfono de quien lo pega. Ninguno de los dos caminos lleva títulos, medidas ni salud.
 import { esDeTrabajoGuardada } from './registro.js';
+import { sesionDelServidor } from './sincronizacion.js';
 
 export const LARGO_MAXIMO = 8000;
 const MARCA = 'ENTRENO', CERCA = 30, MINIMO = 12; // juntos: partieron con 30 minutos o menos de diferencia
@@ -46,13 +48,23 @@ export function leerCodigo(texto, anio) {
     let h = 0; const horas = o.h.split('.').slice(0, 1500).map(x => (h += parseInt(x, 36)));
     if (!horas.length || horas.some(x => !Number.isInteger(x) || x < 0 || x >= 367 * 1440)) return null;
     const records = {}; for (const id of Object.keys(CON_BARRA)) records[id] = (Array.isArray(o.r?.[id]) ? o.r[id] : []).slice(0, 60).map(x => [Number(x?.[0]), Number(x?.[1])]).filter(([kg, d]) => kg > 0 && kg < 1000 && d >= 0 && d < 367);
-    return { nombre: (typeof o.n === 'string' ? o.n : '').replace(/[<>&"]/g, '').trim().slice(0, 14) || 'La otra persona', horas, records };
+    return { nombre: aNombre(o.n), horas, records };
   } catch { return null; }
 }
 
-/** Suma al año la historia de dos. Sin un código válido, o con pocos días juntos, devuelve el mismo año. */
-export function conJuntos(w, { sesiones = [], anio, codigo }) {
-  const otra = leerCodigo(codigo, anio);
+const aNombre = n => (typeof n === 'string' ? n : '').replace(/[<>&"]/g, '').trim().slice(0, 14) || 'La otra persona';
+
+/** Lo que entrega mi_anio_de_dos, en la misma forma que un código leído. Null si la cuenta no tiene pareja ese año. */
+export function leerCuenta(datos, anio) {
+  if (!Array.isArray(datos?.partidas)) return null;
+  const horas = datos.partidas.slice(0, 1500).filter(i => Number.isFinite(Date.parse(i))).map(inicio => sesionDelServidor({ inicio, origen: 'app' }))
+    .filter(s => s.fecha.startsWith(`${anio}-`)).map(s => diaDelAnio(s.fecha) * 1440 + Number(s.hora.slice(0, 2)) * 60 + Number(s.hora.slice(3, 5)));
+  return horas.length ? { nombre: aNombre(datos.nombre), horas, records: {} } : null;
+}
+
+/** Suma al año la historia de dos, con lo de la cuenta o con un código. Sin ninguno, o con pocos días juntos, devuelve el mismo año. */
+export function conJuntos(w, { sesiones = [], anio, codigo, cuenta }) {
+  const otra = leerCuenta(cuenta, anio) || leerCodigo(codigo, anio);
   if (!w || !otra) return w;
   const mia = partidas(sesiones, anio), libres = new Set(otra.horas.keys()), carrera = [], juntas = new Set();
   for (const [q, h] of mia.horas.entries()) {
@@ -67,7 +79,7 @@ export function conJuntos(w, { sesiones = [], anio, codigo }) {
   if (carrera.length < MINIMO) return w;
   // El mismo récord el mismo día: el más pesado de todos los que calcen.
   let empate = null;
-  for (const [id, nombre] of Object.entries(CON_BARRA)) for (const [kg, d] of mia.records[id] || []) if (otra.records[id].some(r => r[0] === kg && r[1] === d) && kg > (empate?.kg || 0)) { const f = fecha(anio, d); empate = { kg, texto: `El ${f.getUTCDate()} de ${MESES[f.getUTCMonth()]} llegaron al mismo peso en ${nombre}, el mismo día.` }; }
+  for (const [id, nombre] of Object.entries(CON_BARRA)) for (const [kg, d] of mia.records[id] || []) if (otra.records[id]?.some(r => r[0] === kg && r[1] === d) && kg > (empate?.kg || 0)) { const f = fecha(anio, d); empate = { kg, texto: `El ${f.getUTCDate()} de ${MESES[f.getUTCMonth()]} llegaron al mismo peso en ${nombre}, el mismo día.` }; }
   const lista = w.lista.map(([m], i) => [m, juntas.has(i) ? 1 : 0]);
   return { ...w, lista, juntos: { n: carrera.length, otro: otra.nombre, de10: Math.round(carrera.length / w.sesiones * 10), carrera, ...(empate && { empate }) } };
 }
