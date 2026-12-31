@@ -12,10 +12,14 @@ export const discosDe = kg => { let q = (kg - 20) / 2; const o = []; for (const 
 const TON = { ...TINTE, azul: [.012, .10, .80], rojo: [.80, .035, .03] };
 /** Las mallas esculpidas llegan del hilo aparte; si no, se hacen aquí. */
 const G = {}; export const guardaMalla = (n, m) => { G[n] = m; }; const malla = n => G[n] ||= ESCULPIDAS[n]();
+/** Qué mallas pide cada escena, para esperar al hilo antes de armarla. */
+export const PIDE = { isla: ['moai', 'moaiLejos'], cielo: ['cerro'], torre: ['atleta', 'brazo'], estudio: [], gimnasio: [] }, tieneMalla = n => !!G[n];
 export function crearPelis(gl) {
   const K = crearCine(gl), hechas = {}, P = { K }; let le = null; const letras = w => le ||= letrasDisco(K, w.nombre, w.juntos?.otro, w.anio);
+  /** Cambió un nombre: las mismas letras se vuelven a dibujar en la misma imagen, y todas las escenas las ven. */
+  P.renombra = w => { if (le) letrasDisco(K, w.nombre, w.juntos?.otro, w.anio, le); };
   P.lista = n => !!hechas[n];
-  P.escena = (n, w) => hechas[n] ||= n === 'isla' ? crearIsla(K, { moai: malla('moai'), moaiLejos: malla('moaiLejos') }, Math.min(w.moais, 240), letras(w)) : n === 'estudio' ? crearEstudio(K, letras(w)) : n === 'gimnasio' ? crearGimnasio(K, letras(w)) : n === 'cielo' ? crearCielo(K) : crearTorre(K, { atleta: malla('atleta'), brazo: malla('brazo') }, letras(w));
+  P.escena = (n, w) => hechas[n] ||= n === 'isla' ? crearIsla(K, { moai: malla('moai'), moaiLejos: malla('moaiLejos') }, Math.min(w.moais, 240), letras(w)) : n === 'estudio' ? crearEstudio(K, letras(w)) : n === 'gimnasio' ? crearGimnasio(K, letras(w)) : n === 'cielo' ? crearCielo(K, malla('cerro')) : crearTorre(K, { atleta: malla('atleta'), brazo: malla('brazo') }, letras(w));
   const polvo = (E, x, y, z, n, f = 1, c = [.55, .36, .22]) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, v = (1.2 + Math.random() * 2.2) * f; E.humo.push({ p: [x + Math.cos(a) * .8, y + .15, z + Math.sin(a) * .8], v: [Math.cos(a) * v, .5 + Math.random() * 1.3 * f, Math.sin(a) * v], r: .35 * f, dr: 1.9 * f, c, a: .5, a0: .5, e: 0, vida: 1 + Math.random() * .8, giro: a, s: Math.random() * 9 }); } if (E.humo.length > 170) E.humo.splice(0, E.humo.length - 170); };
   P.polvo = polvo;
   P.humea = (E, dt) => { for (let i = E.humo.length - 1; i >= 0; i--) { const q = E.humo[i]; if (!q.v) continue; q.e += dt; const k = q.e / q.vida; if (k >= 1) { E.humo.splice(i, 1); continue; } const f = Math.exp(-2.4 * dt); for (let j = 0; j < 3; j++) { q.v[j] *= f; q.p[j] += q.v[j] * dt; } q.r += q.dr * dt * (1 - k); q.a = q.a0 * (1 - k) * Math.min(1, k * 12); q.giro += dt * .4; } };

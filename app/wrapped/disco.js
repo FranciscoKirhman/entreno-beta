@@ -14,11 +14,11 @@ s.emi=s.alb*EMI;
 #endif
 }`;
 /** Las letras del disco: tres anillos en los tres canales de una imagen. */
-export function letrasDisco(K, tu = '', otro = '', anio = 2026) {
+export function letrasDisco(K, tu = '', otro = '', anio = 2026, en) {
   const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), M = N / 2, f = N / .45; g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const arco = (z, col, centro, abajo, tam, max) => { g.font = `900 expanded ${tam}px "Anybody","Arial Black",sans-serif`; const r = .152 * f, an = [...z].map(l => g.measureText(l).width + tam * .06), tot = an.reduce((a, b) => a + b, 0), k = Math.min(1, max * r / tot); let x = -tot * k / 2; [...z].forEach((l, i) => { const a = (x + an[i] * k / 2) / r; x += an[i] * k; g.save(); g.translate(M, M); g.rotate(centro + (abajo ? -a : a)); g.translate(0, abajo ? r : -r); g.scale(k, 1); g.fillStyle = col; g.fillText(l, 0, 0); g.restore(); }); };
   const T = .068 * f, par = (col, a, b) => { arco(a, col, 0, false, T, 2.5); arco(b, col, 0, true, T, 2.3); };
-  par('#f00', 'ENTRENO', 'TODO SUMA'); par('#0f0', (tu || 'ENTRENO').toUpperCase(), String(anio)); par('#00f', (otro || 'ENTRENO').toUpperCase(), String(anio)); return K.imagen(c);
+  par('#f00', 'ENTRENO', 'TODO SUMA'); par('#0f0', (tu || 'ENTRENO').toUpperCase(), String(anio)); par('#00f', (otro || 'ENTRENO').toUpperCase(), String(anio)); return K.imagen(c, en);
 }
 /** La barra del ícono, y la firma al pie de cada imagen. g dibuja en 1080 de ancho. */
 export function barrita(g, x, y, e, c) { g.save(); g.translate(x, y); g.scale(e, e); g.fillStyle = c; for (const [a, b, w, h] of [[0, 0, 40, 150], [50, 30, 28, 90], [78, 63, 184, 24], [262, 30, 28, 90], [300, 0, 40, 150]]) g.fillRect(a, b - 75, w, h); g.restore(); }
