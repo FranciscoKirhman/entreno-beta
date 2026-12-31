@@ -482,7 +482,12 @@ export async function cargarConsentimientos() {
 }
 
 // La historia de dos en Mi año: null si la cuenta no tiene pareja anotada (supabase/migrations/20261231125516_anio_de_dos.sql).
-export const miAnioDeDos = async anio => { const a = ambitoActual(); return ok(await a.consultar(() => a.cliente.rpc('mi_anio_de_dos', { anio }))); };
+// Las cifras de los dos van aparte: si fallan, la historia sale igual con los días juntos.
+export const miAnioDeDos = async anio => {
+  const a = ambitoActual(), [dos, cifras] = await a.consultar(() => Promise.all([a.cliente.rpc('mi_anio_de_dos', { anio }), a.cliente.rpc('mi_anio_de_dos_cifras', { anio })]));
+  const datos = ok(dos);
+  return datos && { ...datos, ...(!cifras.error && cifras.data && { cifras: cifras.data }) };
+};
 
 // ── Entrenador y alumnos (docs/57-entrenador.md) ───────────────────────────
 // Los vínculos y las invitaciones van por funciones de la base (comprueban quién pide); el panel, por la función entrenador.

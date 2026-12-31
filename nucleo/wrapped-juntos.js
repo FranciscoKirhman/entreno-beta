@@ -59,7 +59,25 @@ export function leerCuenta(datos, anio) {
   if (!Array.isArray(datos?.partidas)) return null;
   const horas = datos.partidas.slice(0, 1500).filter(i => Number.isFinite(Date.parse(i))).map(inicio => sesionDelServidor({ inicio, origen: 'app' }))
     .filter(s => s.fecha.startsWith(`${anio}-`)).map(s => diaDelAnio(s.fecha) * 1440 + Number(s.hora.slice(0, 2)) * 60 + Number(s.hora.slice(3, 5)));
-  return horas.length ? { nombre: aNombre(datos.nombre), horas, records: {} } : null;
+  return horas.length ? { nombre: aNombre(datos.nombre), horas, records: {}, cifras: leerCifras(datos.cifras) } : null;
+}
+
+const num = x => { const n = Number(x); return x !== null && Number.isFinite(n) && n >= 0 ? n : 0; };
+const minutos = t => { const m = /^(\d\d):(\d\d)$/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const deFecha = f => (/^\d{4}-\d\d-\d\d$/.test(f || '') ? f : null);
+/** "Hip thrust con barra" se lee "hip thrust" en medio de una frase. */
+const deEjercicio = n => { const t = String(n || '').replace(/[<>&"]/g, '').replace(/\s*\([^)]*\)/g, '').replace(/ (con barra|de piernas|libre)\b/g, '').trim().slice(0, 34); return t && t[0].toLowerCase() + t.slice(1); };
+/** Las cifras de mi_anio_de_dos_cifras, revisadas. Lo que no viene o viene raro queda afuera, y su historia no sale. */
+export function leerCifras(c) {
+  const lado = l => l && { sesiones: num(l.sesiones), series: num(l.series), reps: num(l.reps), kg: num(l.kg), ejercicios: num(l.ejercicios), hora: num(l.hora),
+    madrugon: deFecha(l.madrugon?.[0]) && minutos(l.madrugon[1]) !== null ? [l.madrugon[0], minutos(l.madrugon[1])] : null,
+    tope: deEjercicio(l.tope?.[1]) && num(l.tope[2]) ? [deEjercicio(l.tope[1]), num(l.tope[2]), num(l.tope[3])] : null };
+  const yo = lado(c?.yo), otra = lado(c?.otra);
+  if (!yo?.sesiones || !otra?.sesiones || !yo.kg || !otra.kg) return null;
+  const p = c.pesado, x = c.comun;
+  return { yo, otra, pesado: deFecha(p?.dia) && num(p.yo) && num(p.otra) ? { dia: p.dia, yo: num(p.yo), otra: num(p.otra) } : null,
+    dias: { n: num(c.dias?.n), kg: num(c.dias?.kg) }, meses: Object.fromEntries(Object.entries(c.meses || {}).filter(([m]) => Number(m) >= 1 && Number(m) <= 12).map(([m, n]) => [m, num(n)])),
+    comun: deEjercicio(x?.nombre) && num(x.yo?.[0]) && num(x.otra?.[0]) && num(x.yo[1]) && num(x.otra[1]) ? { nombre: deEjercicio(x.nombre), yo: x.yo.slice(0, 2).map(num), otra: x.otra.slice(0, 2).map(num) } : null };
 }
 
 /** Suma al año la historia de dos, con lo de la cuenta o con un código. Sin ninguno, o con pocos días juntos, devuelve el mismo año. */
@@ -81,5 +99,5 @@ export function conJuntos(w, { sesiones = [], anio, codigo, cuenta }) {
   let empate = null;
   for (const [id, nombre] of Object.entries(CON_BARRA)) for (const [kg, d] of mia.records[id] || []) if (otra.records[id]?.some(r => r[0] === kg && r[1] === d) && kg > (empate?.kg || 0)) { const f = fecha(anio, d); empate = { kg, texto: `El ${f.getUTCDate()} de ${MESES[f.getUTCMonth()]} llegaron al mismo peso en ${nombre}, el mismo día.` }; }
   const lista = w.lista.map(([m], i) => [m, juntas.has(i) ? 1 : 0]);
-  return { ...w, lista, juntos: { n: carrera.length, otro: otra.nombre, de10: Math.round(carrera.length / w.sesiones * 10), carrera, ...(empate && { empate }) } };
+  return { ...w, lista, juntos: { n: carrera.length, otro: otra.nombre, de10: Math.round(carrera.length / w.sesiones * 10), carrera, ...(empate && { empate }), ...(otra.cifras && { cifras: otra.cifras }) } };
 }
